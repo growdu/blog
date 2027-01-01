@@ -206,13 +206,13 @@ flowchart TB
 | --- | --- |
 | 7.1 (2001) | 完整 WAL + XLogWrite/XLogFlush |
 | 7.2 | Background WAL Writer |
-| 8.0 | PITR  |
+| 8.0 | PITR |
 | 8.3 | group commit |
 | 9.0 | wal_level = replica + streaming replication |
 | 9.6 | group commit 限速 |
 | 13 | wal_receiver_timeout / wal_sender_timeout |
 | 14 | summarize_walfd |
-| 15 |  WAL 归档 / pg_basebackup 集成 |
+| 15 | WAL 归档 / pg_basebackup 集成 |
 
 > **9.0 是 WAL 变革性改造**  —— 现在说 WAL 还是为 「PG streaming replication / logical replication / 备机 replay 」 服务的。
 
@@ -363,7 +363,7 @@ synchronous_standby_names = '*'
 | --- | --- | --- | --- |
 | `async` | primary fsync 本地 WAL 即返回 | 高 | 主机 crash 可能丢 |
 | `sync (on)` | 等 standby fsync | 低 | 不会 |
-| `remote_write` | 等 standby OS write（不 fsync）| 中 | standby crash 可能丢 |
+| `remote_write` | 等 standby OS write（不 fsync） | 中 | standby crash 可能丢 |
 
 #### 2.3.4 演化版本
 
@@ -631,7 +631,7 @@ flowchart TB
 | 类型 | 语法 | 适用场景 |
 | --- | --- | --- |
 | **RANGE** | `PARTITION BY RANGE (col)` | 时间分区、数值区间 |
-| **LIST** | `PARTITION BY LIST (col)` | 枚举（地区、状态）|
+| **LIST** | `PARTITION BY LIST (col)` | 枚举（地区、状态） |
 | **HASH** | `PARTITION BY HASH (col)` | 均匀分布 |
 | **MULTI** | 14+ 多源数据混用 | 复杂业务 |
 

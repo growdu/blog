@@ -63,14 +63,14 @@ PG 18 里它们全在 `src/backend/utils/misc/guc.c`：
 
 | 函数 | PG 18 位置 |
 | --- | --- |
-| `DefineCustomBoolVariable` | `src/backend/utils/misc/guc.c:5138` |
-| `DefineCustomIntVariable` | `src/backend/utils/misc/guc.c:5164` |
-| `DefineCustomRealVariable` | `src/backend/utils/misc/guc.c:5194` |
-| `DefineCustomStringVariable` | `src/backend/utils/misc/guc.c:5224` |
-| `DefineCustomEnumVariable` | `src/backend/utils/misc/guc.c:5249` |
+| `DefineCustomBoolVariable` | `src/backend/utils/misc/guc.c:DefineCustomBoolVariable` |
+| `DefineCustomIntVariable` | `src/backend/utils/misc/guc.c:DefineCustomIntVariable` |
+| `DefineCustomRealVariable` | `src/backend/utils/misc/guc.c:DefineCustomRealVariable` |
+| `DefineCustomStringVariable` | `src/backend/utils/misc/guc.c:DefineCustomStringVariable` |
+| `DefineCustomEnumVariable` | `src/backend/utils/misc/guc.c:DefineCustomEnumVariable` |
 
 顺带一提，PG 18 把 GUC 的静态表拆了出去：原生参数清单在 `src/backend/utils/misc/guc_tables.c`，
-`DateStyle` 就在 `src/backend/utils/misc/guc_tables.c:4340`。
+`DateStyle` 就在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesString`。
 「去 guc.c 里找 DateStyle」这种老经验在 PG 18 已经不成立。
 
 ### 参数怎么读
@@ -96,7 +96,7 @@ DefineCustomBoolVariable(const char *name,
 `PGC_POSTMASTER` 只能在启动阶段改。
 
 **坑**：`PGC_POSTMASTER` 的自定义变量如果不是在 `shared_preload_libraries` 加载阶段注册的，
-会直接 `elog(FATAL)`，连接都来不及建立。检查在 `init_custom_variable()`（`src/backend/utils/misc/guc.c:4876`）里：
+会直接 `elog(FATAL)`，连接都来不及建立。检查在 `init_custom_variable()`（`src/backend/utils/misc/guc.c:init_custom_variable`）里：
 
 ```c
 // src/backend/utils/misc/guc.c:4893-4895
@@ -106,7 +106,7 @@ DefineCustomBoolVariable(const char *name,
 ```
 
 同一处还有一条：`GUC_LIST_QUOTE` 标志的自定义变量是被禁止的，
-原因写在 `src/backend/utils/misc/guc.c:4904`——扩展没加载时这类值没法安全地 dump 或还原。
+原因写在 `src/backend/utils/misc/guc.c:init_custom_variable`——扩展没加载时这类值没法安全地 dump 或还原。
 
 ### 怎么验证注册成功了
 
@@ -124,13 +124,13 @@ RegisterBackgroundWorker() 是 PostgreSQL Background Worker Framework 的核心�
 
 ### 源码位置与调用时机
 
-PG 18 里它在 `src/backend/postmaster/bgworker.c:940`。
+PG 18 里它在 `src/backend/postmaster/bgworker.c:RegisterBackgroundWorker`。
 函数头的注释把约束写得很清楚：只能从 postmaster 进程本身，或者从
 `shared_preload_libraries` 里模块的 `_PG_init` 中直接调用，否则不生效。
 
 被 `RegisterBackgroundWorker()` 记下来的结构体是 `BackgroundWorker`
-（定义在 `src/include/postmaster/bgworker.h:89`），其中 `bgw_start_time`
-决定 worker 什么时候被拉起来，取值见 `src/include/postmaster/bgworker.h:79`：
+（定义在 `src/include/postmaster/bgworker.h:BackgroundWorker`），其中 `bgw_start_time`
+决定 worker 什么时候被拉起来，取值见 `BgWorkerStart_PostmasterStart`：
 
 | 枚举值 | 含义 |
 | --- | --- |
@@ -139,7 +139,7 @@ PG 18 里它在 `src/backend/postmaster/bgworker.c:940`。
 | `BgWorkerStart_RecoveryFinished` | 回放结束后起（备库常用） |
 
 **取舍**：静态注册（`RegisterBackgroundWorker`）和动态注册
-（`RegisterDynamicBackgroundWorker`，在 `src/backend/postmaster/bgworker.c:1046`）只能选一个。
+（`RegisterDynamicBackgroundWorker`，在 `src/backend/postmaster/bgworker.c:RegisterDynamicBackgroundWorker`）只能选一个。
 
 动态注册可以在普通 backend 里调用，代价是 worker 进程不随 postmaster 存活，
 postmaster 重启后要自己再注册一遍。
@@ -165,18 +165,18 @@ postmaster 重启后要自己再注册一遍。
 
 | SQL 函数 | C 入口 | PG 18 位置 |
 | --- | --- | --- |
-| `nextval(regclass)` | `nextval_oid` | `src/backend/commands/sequence.c:627` |
-| `currval(regclass)` | `currval_oid` | `src/backend/commands/sequence.c:878` |
-| `setval(regclass, bigint)` | `setval_oid` | `src/backend/commands/sequence.c:1061` |
-| `setval(regclass, bigint, boolean)` | `setval3_oid` | `src/backend/commands/sequence.c:1076` |
+| `nextval(regclass)` | `nextval_oid` | `src/backend/commands/sequence.c:nextval_oid` |
+| `currval(regclass)` | `currval_oid` | `src/backend/commands/sequence.c:currval_oid` |
+| `setval(regclass, bigint)` | `setval_oid` | `src/backend/commands/sequence.c:setval_oid` |
+| `setval(regclass, bigint, boolean)` | `setval3_oid` | `src/backend/commands/sequence.c:setval3_oid` |
 
-目录里的映射写在 `src/include/catalog/pg_proc.dat:3411` 起。
+目录里的映射写在 `src/include/catalog/pg_proc.dat` 起。
 注意 `provolatile => 'v'`：这三个函数是 VOLATILE 的，优化器不会把结果常量折叠掉，
 所以 `DEFAULT nextval('s')` 每次插入都会真的取一个新值。
 
 ### nextval 与缓存：为什么会跳号
 
-`nextval()` 的真正干活的地方是 `nextval_internal()`，在 `src/backend/commands/sequence.c:635`。
+`nextval()` 的真正干活的地方是 `nextval_internal()`，在 `src/backend/commands/sequence.c:nextval_internal`。
 
 关键在于它一次不是取一个数，而是按 `CACHE` 取一批：
 
@@ -186,7 +186,7 @@ postmaster 重启后要自己再注册一遍。
 	fetch = cache;
 ```
 
-`cache` 来自序列的 `CACHE` 选项（`src/backend/commands/sequence.c:697`）。
+`cache` 来自序列的 `CACHE` 选项（`src/backend/commands/sequence.c:nextval_internal`）。
 一批号取走后缓存在 backend 本地内存里（`elm->last` / `elm->cached`），
 后续调用直接从内存里发号，不再碰共享页。
 
@@ -225,7 +225,7 @@ postmaster 重启后要自己再注册一遍。
 						RelationGetRelationName(seqrel))));
 ```
 
-这行报错在 `src/backend/commands/sequence.c:898`。
+这行报错在 `src/backend/commands/sequence.c:currval_oid`。
 错误码是 `ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE`，语义就是「前置条件没满足」。
 
 **坑**：在连接池场景下，「上一个请求用过 `currval`」不代表「这个请求能用」。
@@ -247,8 +247,8 @@ INSERT INTO t (id) VALUES (DEFAULT) RETURNING id;
 
 两者的差别就是「n 本身算不算已经发出去」。两参数版本等价于 `setval(seq, n, true)`。
 
-源码里三参数版本是 `setval3_oid()`（`src/backend/commands/sequence.c:1076`），
-它和两参数版本共用同一个内部函数 `do_setval()`（`src/backend/commands/sequence.c:957`）。
+源码里三参数版本是 `setval3_oid()`，
+它和两参数版本共用同一个内部函数 `do_setval()`（`src/backend/commands/sequence.c:do_setval`）。
 注释写得很清楚：这个三参数形式「只给 pg_dump 用」，
 是数据恢复时唯一能把 `is_called` 标志清掉的途径。
 
@@ -263,10 +263,10 @@ INSERT INTO t (id) VALUES (DEFAULT) RETURNING id;
 
 | 重载 | PG 18 位置 |
 | --- | --- |
-| `generate_series(int, int[, int])` | `src/backend/utils/adt/int.c:1532` |
-| `generate_series(bigint, bigint[, bigint])` | `src/backend/utils/adt/int8.c:1407` |
-| `generate_series(numeric, numeric[, numeric])` | `src/backend/utils/adt/numeric.c:1709` |
-| `generate_series(timestamp, timestamp[, interval])` | `src/backend/utils/adt/timestamp.c:6680` |
+| `generate_series(int, int[, int])` | `src/backend/utils/adt/int.c:generate_series_int4` |
+| `generate_series(bigint, bigint[, bigint])` | `src/backend/utils/adt/int8.c:generate_series_int8` |
+| `generate_series(numeric, numeric[, numeric])` | `src/backend/utils/adt/numeric.c:generate_series_numeric` |
+| `generate_series(timestamp, timestamp[, interval])` | `src/backend/utils/adt/timestamp.c:generate_series_timestamp` |
 
 `src/backend/utils/adt/tablefunc.c` 这个文件在 PG 18 已经不存在了。
 
@@ -283,21 +283,21 @@ SRF 有两种形态：物化成 tuplestore，或者每次调用吐一行。
 #define SRF_PERCALL_SETUP() per_MultiFuncCall(fcinfo)
 ```
 
-`generate_series_int4` 的实现见 `src/backend/utils/adt/int.c:1532`，
+`generate_series_int4` 的实现见 `src/backend/utils/adt/int.c:generate_series_int4`，
 它把 `current` / `finish` / `step` 三个值挂在 `user_fctx` 上，
 每算出一个值就 `SRF_RETURN_NEXT()` 一次。
 
 代价是：SRF 是在 `FROM` 里被拉起来的，代价不在函数本身，
-而在执行器的 `FunctionScan` 节点（`src/backend/executor/nodeFunctionscan.c:265`）。
+而在执行器的 `FunctionScan` 节点（`src/backend/executor/nodeFunctionscan.c:ExecFunctionScan`）。
 行数多的时候（比如 `generate_series(1, 100000000)`），它就是一个巨大的 Nested Loop。
 
 ### 坑
 
 坑一：`step` 不能为 0，源码里直接报错
-（`src/backend/utils/adt/int.c:1558` 的 `step size cannot equal zero`）。
+（`src/backend/utils/adt/int.c:generate_series_step_int4` 的 `step size cannot equal zero`）。
 
 坑二：规划器其实知道这个函数会返回多少行。
-`generate_series_int4_support()` 在 `src/backend/utils/adt/int.c:1614`，
+`generate_series_int4_support()` 在 `int.c:generate_series_int4_support`，
 它给常量参数算出精确行数，让优化器能选更合适的 join 策略。
 所以 `generate_series(1, 10)` 和 `generate_series(1, 1000000)` 的执行计划可能完全不同。
 
@@ -309,9 +309,9 @@ SRF 有两种形态：物化成 tuplestore，或者每次调用吐一行。
 
 | SQL | C 入口 | PG 18 位置 |
 | --- | --- | --- |
-| `date_trunc(text, timestamp)` | `timestamp_trunc` | `src/backend/utils/adt/timestamp.c:4689` |
-| `date_trunc(text, timestamptz)` | `timestamptz_trunc` | `src/backend/utils/adt/timestamp.c:5105` |
-| `date_trunc(text, timestamptz, text)` | `timestamptz_trunc_zone` | `src/backend/utils/adt/timestamp.c:5120` |
+| `date_trunc(text, timestamp)` | `timestamp_trunc` | `src/backend/utils/adt/timestamp.c:timestamp_trunc` |
+| `date_trunc(text, timestamptz)` | `timestamptz_trunc` | `src/backend/utils/adt/timestamp.c:timestamptz_trunc` |
+| `date_trunc(text, timestamptz, text)` | `timestamptz_trunc_zone` | `src/backend/utils/adt/timestamp.c:timestamptz_trunc_zone` |
 
 带时区的版本用的是**会话时区**，不是 UTC：
 
@@ -338,29 +338,29 @@ timestamptz_trunc(PG_FUNCTION_ARGS)
 ### to_char 走的是模板，不是 DateStyle
 
 `to_char()` 的输出由模板串完全决定，和 `DateStyle` 无关。
-模板关键字表 `DCH_keywords` 在 `src/backend/utils/adt/formatting.c:802`。
+模板关键字表 `DCH_keywords` 在 `src/backend/utils/adt/formatting.c:DCH_keywords`。
 
 | SQL | C 入口 | PG 18 位置 |
 | --- | --- | --- |
-| `to_char(timestamp, text)` | `timestamp_to_char` | `src/backend/utils/adt/formatting.c:4126` |
-| `to_char(timestamptz, text)` | `timestamptz_to_char` | `src/backend/utils/adt/formatting.c:4161` |
+| `to_char(timestamp, text)` | `timestamp_to_char` | `src/backend/utils/adt/formatting.c:timestamp_to_char` |
+| `to_char(timestamptz, text)` | `timestamptz_to_char` | `src/backend/utils/adt/formatting.c:timestamptz_to_char` |
 
 带时区的版本先用 `timestamp2tm()` 把时间戳换算成会话时区的墙上时间，再套模板
-（`src/backend/utils/adt/formatting.c:4178`）。
+（`src/backend/utils/adt/formatting.c:timestamptz_to_char`）。
 
 `DateStyle` 影响的是日期时间**类型输出成文本**时的默认格式，
 影响 `to_char()` 模板本身。两者别混。
 
 但模板里写 `Month`（英文月份全称）就会牵扯到 locale：
-`to_char` 用的是 `localized_full_months`（`src/backend/utils/adt/pg_locale.c:126`），
-这份表由 `cache_locale_time()`（`src/backend/utils/adt/pg_locale.c:728`）按 `lc_time` 缓存。
+`to_char` 用的是 `localized_full_months`，
+这份表由 `cache_locale_time()`（`src/backend/utils/adt/pg_locale.c:cache_locale_time`）按 `lc_time` 缓存。
 
 **坑**：`to_char(ts, 'Month')` 的输出随 `lc_time` 变。
 要在报表里做字符串比对，用 `FMMonth` 之外更稳的做法是数字化的 `'MM'`。
 
 ## 聚合函数里的 ORDER BY：string_agg 与 array_agg
 
-`string_agg()` 的转型函数是 `string_agg_transfn()`，在 `src/backend/utils/adt/varlena.c:5454`。
+`string_agg()` 的转型函数是 `string_agg_transfn()`，在 `src/backend/utils/adt/varlena.c:string_agg_transfn`。
 它的 transition type 被声明成 `internal`，源码里有解释：
 
 ```c
@@ -371,13 +371,13 @@ timestamptz_trunc(PG_FUNCTION_ARGS)
 	 */
 ```
 
-`array_agg()` 的对应实现是 `array_agg_transfn()`，在 `src/backend/utils/adt/array_userfuncs.c:562`，
-同样用 `internal`（注释在 `src/backend/utils/adt/array_userfuncs.c:600`）。
+`array_agg()` 的对应实现是 `array_agg_transfn()`，在 `src/backend/utils/adt/array_userfuncs.c:array_agg_transfn`，
+同样用 `internal`（注释在 `array_agg_transfn()`）。
 
 ### ORDER BY 写在哪一层
 
 聚合里的 `ORDER BY` 不是聚合函数的参数，是**聚合节点**的一个子句。
-执行器在 `build_pertrans_for_aggref()`（`src/backend/executor/nodeAgg.c:443`）里决定要不要排序：
+执行器在 `build_pertrans_for_aggref()`（`src/backend/executor/nodeAgg.c:build_pertrans_for_aggref`）里决定要不要排序：
 
 ```c
 // src/backend/executor/nodeAgg.c:4273-4279
@@ -410,7 +410,7 @@ SELECT string_agg(name, ', ') FROM t;
 
 ## regexp_replace：四参数时的歧义
 
-`regexp_replace()` 在目录里注册了五个重载（`src/include/catalog/pg_proc.dat:3746` 起），
+`regexp_replace()` 在目录里注册了五个重载（`src/include/catalog/pg_proc.dat` 起），
 其中最容易踩的是四参数形式：
 
 | 参数个数 | 含义 |
@@ -435,7 +435,7 @@ SELECT string_agg(name, ', ') FROM t;
 	 */
 ```
 
-错误提示在 `src/backend/utils/adt/regexp.c:683`，它明确告诉你把第四个参数显式 cast 成 integer。
+错误提示在 `src/backend/utils/adt/regexp.c:textregexreplace`，它明确告诉你把第四个参数显式 cast 成 integer。
 
 **校验**：写四参数形式时，把选项串写成字面量（`'g'`）而不是变量。
 写成变量就变成 UNKNOWN，歧义就回来了。
@@ -445,7 +445,7 @@ SELECT string_agg(name, ', ') FROM t;
 ### jsonb 存的是什么
 
 `json` 存的是原始文本，`jsonb` 存的是解析后的二进制结构。
-顶层结构定义在 `src/include/utils/jsonb.h:212`：
+顶层结构定义在 `src/include/utils/jsonb.h:vl_len_`：
 
 ```c
 // src/include/utils/jsonb.h:212-216
@@ -456,11 +456,11 @@ typedef struct
 } Jsonb;
 ```
 
-`JsonbContainer`（`src/include/utils/jsonb.h:190`）的 header 里既有元素个数，也有
+`JsonbContainer`（`src/include/utils/jsonb.h:JsonbContainer`）的 header 里既有元素个数，也有
 scalar / object / array 三个标志位，后面跟一个 `JEntry` 数组，子节点的数据排在数组之后。
 
 因为是二进制结构，**对象的键是排序存放的**，
-`getKeyJsonValueFromContainer()`（`src/backend/utils/adt/jsonb_util.c:402`）用二分查找定位键：
+`getKeyJsonValueFromContainer()`（`src/backend/utils/adt/jsonb_util.c:getKeyJsonValueFromContainer`）用二分查找定位键：
 
 ```c
 // src/backend/utils/adt/jsonb_util.c:421-427
@@ -480,8 +480,8 @@ scalar / object / array 三个标志位，后面跟一个 `JEntry` 数组，子�
 
 | 运算符 | C 入口 | PG 18 位置 | 返回 |
 | --- | --- | --- | --- |
-| `->` | `jsonb_object_field` | `src/backend/utils/adt/jsonfuncs.c:862` | `jsonb` |
-| `->>` | `jsonb_object_field_text` | `src/backend/utils/adt/jsonfuncs.c:900` | `text` |
+| `->` | `jsonb_object_field` | `src/backend/utils/adt/jsonfuncs.c:jsonb_object_field` | `jsonb` |
+| `->>` | `jsonb_object_field_text` | `src/backend/utils/adt/jsonfuncs.c:jsonb_object_field_text` | `text` |
 
 两个函数的差别只有一处，但是很要命：
 `->>` 在取到的值是 JSON `null` 时返回 **SQL NULL**，`->` 则返回 jsonb 的 `null`。
@@ -494,19 +494,19 @@ scalar / object / array 三个标志位，后面跟一个 `JEntry` 数组，子�
 	PG_RETURN_NULL();
 ```
 
-这段判断在 `src/backend/utils/adt/jsonfuncs.c:915`。
+这段判断在 `src/backend/utils/adt/jsonfuncs.c:jsonb_object_field_text`。
 `->` 那边没有这个判断，所以 JSON `null` 和 SQL NULL 会被 `->` 混成同一个东西。
 
 另外，两个函数在根节点不是对象时都返回 NULL 而不是报错
-（`src/backend/utils/adt/jsonfuncs.c:869` 的 `JB_ROOT_IS_OBJECT` 判断）。
+（`src/backend/utils/adt/jsonfuncs.c:jsonb_object_field` 的 `JB_ROOT_IS_OBJECT` 判断）。
 
 ### jsonb_build_object 怎么造对象
 
-`jsonb_build_object()` 的入口在 `src/backend/utils/adt/jsonb.c:1188`，
-真正干活的是 `jsonb_build_object_worker()`（`src/backend/utils/adt/jsonb.c:1136`）。
+`jsonb_build_object()` 的入口在 `src/backend/utils/adt/jsonb.c:jsonb_build_object`，
+真正干活的是 `jsonb_build_object_worker()`（`src/backend/utils/adt/jsonb.c:jsonb_build_object_worker`）。
 
 参数必须**成对**：键和值交替，数量为奇数会报错
-（检查在 `src/backend/utils/adt/jsonb.c:1142`）。键不允许为 NULL，值允许。
+（检查在 `src/backend/utils/adt/jsonb.c:jsonb_build_object_worker`）。键不允许为 NULL，值允许。
 
 ```sql
 SELECT jsonb_build_object('id', 1, 'name', 'x');

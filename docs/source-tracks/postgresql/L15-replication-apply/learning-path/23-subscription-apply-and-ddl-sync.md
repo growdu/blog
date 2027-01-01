@@ -38,7 +38,7 @@ difficulty: 3
 
 ## 1 三种 apply worker：一个订阅会起哪些进程
 
-订阅端不是单进程。`src/include/replication/worker_internal.h:29-35` 把
+订阅端不是单进程。`src/include/replication/worker_internal.h:LogicalRepWorkerType` 把
 apply 侧的 worker 分成三类：
 
 ```c
@@ -60,10 +60,10 @@ typedef enum LogicalRepWorkerType
 
 三种 worker 共享同一块共享内存里的槽位表 `LogicalRepCtx->workers`，每个槽位
 带一个 `generation` 计数器和一把自旋锁，用来判断「我看到的这个 worker 还是不是我
-认识的那个」。槽位本身定义在 `src/include/replication/worker_internal.h:37-95`。
+认识的那个」。槽位本身定义在 `src/include/replication/worker_internal.h:LogicalRepWorker`。
 
-拉起它们的是 **apply launcher**。`src/backend/replication/logical/launcher.c:1131-1258`
-的 `ApplyLauncherMain` 是唯一注册的后台进程（`src/backend/replication/logical/launcher.c:928-956`
+拉起它们的是 **apply launcher**。`src/backend/replication/logical/launcher.c:ApplyLauncherMain`
+的 `ApplyLauncherMain` 是唯一注册的后台进程（`src/backend/replication/logical/launcher.c:ApplyLauncherRegister`
 的 `ApplyLauncherRegister`）。
 
 它的循环很短：拿到启用中的订阅列表，对每个订阅检查「有没有 worker 在跑」，
@@ -87,7 +87,7 @@ typedef enum LogicalRepWorkerType
 把它拉起来，而是等这段时间过去。设计意图是防止一个坏订阅把 launcher 变成
 一个疯狂 fork 的进程。
 
-真正「注册一个后台进程」的动作在 `src/backend/replication/logical/launcher.c:309-530`
+真正「注册一个后台进程」的动作在 `src/backend/replication/logical/launcher.c:logicalrep_worker_launch`
 的 `logicalrep_worker_launch`，三种 worker 类型在这里分叉成三个不同的入口函数：
 
 ```c
@@ -147,7 +147,7 @@ graph TD
 
 ## 2 ApplyWorkerMain：apply worker 的四步
 
-leader apply worker 的入口很短，`src/backend/replication/logical/worker.c:4850-4865`：
+leader apply worker 的入口很短，`src/backend/replication/logical/worker.c:ApplyWorkerMain`：
 
 ```c
 // src/backend/replication/logical/worker.c:4850-4865
@@ -171,20 +171,20 @@ ApplyWorkerMain(Datum main_arg)
 
 `main_arg` 是共享内存里的槽位号。四步分别是：
 
-1. **`SetupApplyOrSyncWorker`**（`src/backend/replication/logical/worker.c:4814-4848`）：
+1. **`SetupApplyOrSyncWorker`**（`src/backend/replication/logical/worker.c:SetupApplyOrSyncWorker`）：
 
    挂上槽位、装信号处理、把统计初值填成当前时间、加载 `libpqwalreceiver`、
    调 `InitializeLogRepWorker`，最后注册 `SUBSCRIPTIONRELMAP` 的 syscache 回调。
 
    订阅里的表状态变了要能第一时间知道。
 
-2. **`InitializeLogRepWorker`**（`src/backend/replication/logical/worker.c:4696` 起）：
+2. **`InitializeLogRepWorker`**（`src/backend/replication/logical/worker.c:InitializeLogRepWorker` 起）：
    连上本地库、把 `session_replication_role` 设成 `replica`。
 
-3. **`run_apply_worker`**（`src/backend/replication/logical/worker.c:4583-4687`）：
+3. **`run_apply_worker`**（`src/backend/replication/logical/worker.c:run_apply_worker`）：
    建 origin、连发布端、`startstreaming`、按需开启 two_phase，然后进主循环。
 
-4. **`start_apply`**（`src/backend/replication/logical/worker.c:4543-4576`）：
+4. **`start_apply`**（`src/backend/replication/logical/worker.c:start_apply`）：
    调主循环，并用 `PG_TRY/PG_CATCH` 包住——出错时先把 origin 状态回滚，
    再决定是禁用订阅还是抛出去。
 
@@ -219,7 +219,7 @@ ApplyWorkerMain(Datum main_arg)
 	}
 ```
 
-`replorigin_reset` 在 `src/backend/replication/logical/worker.c:4806-4811`，它把
+`replorigin_reset` 在 `src/backend/replication/logical/worker.c:replorigin_reset`，它把
 三个全局变量清零：`replorigin_session_origin`、`replorigin_session_origin_lsn`、
 `replorigin_session_origin_timestamp`。
 
@@ -244,7 +244,7 @@ ApplyWorkerMain(Datum main_arg)
 	CommitTransactionCommand();
 ```
 
-origin 的名字由 `src/backend/replication/logical/worker.c:419-433` 生成：
+origin 的名字由 `src/backend/replication/logical/worker.c:ReplicationOriginNameForLogicalRep` 生成：
 leader apply worker 用 `pg_<订阅 OID>`，tablesync worker 用 `pg_<订阅 OID>_<表 OID>`。
 
 所以每个订阅在本地对应一个 origin，每个「订阅+表」的初始同步又对应一个独立的
@@ -252,45 +252,45 @@ origin——这两类 origin 后面会分别被清理。
 
 ## 3 LogicalRepApplyLoop：收包与分发
 
-主循环在 `src/backend/replication/logical/worker.c:3611` 起的 `LogicalRepApplyLoop`。
+主循环在 `src/backend/replication/logical/worker.c:LogicalRepApplyLoop` 起的 `LogicalRepApplyLoop`。
 它做三件事：等数据、认协议帧、交给分发器。
 
 等数据用 `walrcv_receive`；拿到一段字节后，先看第一个字节：
 
 - `'w'`（XLogData）：**数据帧**。前面带 `start_lsn / end_lsn / send_time`，
-  后面是协议消息体，交给 `apply_dispatch`（`src/backend/replication/logical/worker.c:3703-3722`）。
+  后面是协议消息体，交给 `apply_dispatch`（`src/backend/replication/logical/worker.c:LogicalRepApplyLoop`）。
 - `'k'`（CopyData）：**心跳/状态帧**，只更新收到的位置，不含协议消息。
 
-主循环还建了两个内存上下文（`src/backend/replication/logical/worker.c:3623-3633`）：
+主循环还建了两个内存上下文（`src/backend/replication/logical/worker.c:LogicalRepApplyLoop`）：
 `ApplyMessageContext` 每处理完一条协议消息就重置，`LogicalStreamingContext`
 保存流式事务期间的数据。两者都挂在 `ApplyContext` 底下。
 
-真正的「协议消息 → 处理函数」映射表是 `src/backend/replication/logical/worker.c:3405-3510`
+真正的「协议消息 → 处理函数」映射表是 `src/backend/replication/logical/worker.c:apply_dispatch`
 的 `apply_dispatch`。这是整个订阅端最该背下来的一个 switch：
 
 | 协议消息 | 字节 | 处理函数 | 位置 |
 | --- | --- | --- | --- |
-| BEGIN | `'B'` | `apply_handle_begin` | `worker.c:1001` |
-| COMMIT | `'C'` | `apply_handle_commit` | `worker.c:1026` |
-| INSERT | `'I'` | `apply_handle_insert` | `worker.c:2404` |
-| UPDATE | `'U'` | `apply_handle_update` | `worker.c:2558` |
-| DELETE | `'D'` | `apply_handle_delete` | `worker.c:2773` |
-| TRUNCATE | `'T'` | `apply_handle_truncate` | `worker.c:3277` |
-| RELATION | `'R'` | `apply_handle_relation` | `worker.c:2334` |
-| TYPE | `'Y'` | `apply_handle_type` | `worker.c:2357` |
-| ORIGIN | `'O'` | `apply_handle_origin` | `worker.c:1441` |
-| MESSAGE | `'M'` | **空分支** | `worker.c:3457` |
-| STREAM_START | `'S'` | `apply_handle_stream_start` | `worker.c:1500` |
-| STREAM_STOP | `'E'` | `apply_handle_stream_stop` | `worker.c:1660` |
-| STREAM_ABORT | `'A'` | `apply_handle_stream_abort` | `worker.c:1846` |
-| STREAM_COMMIT | `'c'` | `apply_handle_stream_commit` | `worker.c:2164` |
-| BEGIN_PREPARE | `'b'` | `apply_handle_begin_prepare` | `worker.c:1052` |
-| PREPARE | `'P'` | `apply_handle_prepare` | `worker.c:1118` |
-| COMMIT_PREPARED | `'K'` | `apply_handle_commit_prepared` | `worker.c:1189` |
-| ROLLBACK_PREPARED | `'r'` | `apply_handle_rollback_prepared` | `worker.c:1238` |
-| STREAM_PREPARE | `'p'` | `apply_handle_stream_prepare` | `worker.c:1296` |
+| BEGIN | `'B'` | `apply_handle_begin` | `worker.c` |
+| COMMIT | `'C'` | `apply_handle_commit` | `worker.c` |
+| INSERT | `'I'` | `apply_handle_insert` | `worker.c` |
+| UPDATE | `'U'` | `apply_handle_update` | `worker.c` |
+| DELETE | `'D'` | `apply_handle_delete` | `worker.c` |
+| TRUNCATE | `'T'` | `apply_handle_truncate` | `worker.c` |
+| RELATION | `'R'` | `apply_handle_relation` | `worker.c` |
+| TYPE | `'Y'` | `apply_handle_type` | `worker.c` |
+| ORIGIN | `'O'` | `apply_handle_origin` | `worker.c` |
+| MESSAGE | `'M'` | **空分支** | `worker.c` |
+| STREAM_START | `'S'` | `apply_handle_stream_start` | `worker.c` |
+| STREAM_STOP | `'E'` | `apply_handle_stream_stop` | `worker.c` |
+| STREAM_ABORT | `'A'` | `apply_handle_stream_abort` | `worker.c` |
+| STREAM_COMMIT | `'c'` | `apply_handle_stream_commit` | `worker.c` |
+| BEGIN_PREPARE | `'b'` | `apply_handle_begin_prepare` | `worker.c` |
+| PREPARE | `'P'` | `apply_handle_prepare` | `worker.c` |
+| COMMIT_PREPARED | `'K'` | `apply_handle_commit_prepared` | `worker.c` |
+| ROLLBACK_PREPARED | `'r'` | `apply_handle_rollback_prepared` | `worker.c` |
+| STREAM_PREPARE | `'p'` | `apply_handle_stream_prepare` | `worker.c` |
 
-这张表的字节值来自 `src/include/replication/logicalproto.h:57-78`：
+这张表的字节值来自 `src/include/replication/logicalproto.h:LogicalRepMsgType`：
 
 ```c
 // src/include/replication/logicalproto.h:57-78
@@ -336,7 +336,7 @@ typedef enum LogicalRepMsgType
 ```
 
 发布端的 `pgoutput` 插件是**会**发 generic message 的
-（`src/backend/replication/pgoutput/pgoutput.c:1721-1760` 的 `pgoutput_message`），
+（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_message` 的 `pgoutput_message`），
 但订阅端收到就丢。这一行是 15 节的引子。
 
 整个分发过程可以画成：
@@ -360,7 +360,7 @@ graph TD
 这一节是整章的骨头。答案是：**一条远端事务对应本地的一个事务，但这个本地事务
 不是收到 BEGIN 就开的**。
 
-`apply_handle_begin`（`src/backend/replication/logical/worker.c:1001-1019`）只记了几个
+`apply_handle_begin`（`src/backend/replication/logical/worker.c:apply_handle_begin`）只记了几个
 标志位，**没有** `StartTransactionCommand`：
 
 ```c
@@ -386,7 +386,7 @@ apply_handle_begin(StringInfo s)
 }
 ```
 
-真正开事务的是 `begin_replication_step`，`src/backend/replication/logical/worker.c:499-513`：
+真正开事务的是 `begin_replication_step`，`src/backend/replication/logical/worker.c:begin_replication_step`：
 
 ```c
 // src/backend/replication/logical/worker.c:499-513
@@ -414,14 +414,14 @@ begin_replication_step(void)
 
 2. **`PushActiveSnapshot(GetTransactionSnapshot())`**——每一步都压一个快照。
 
-   对应地 `end_replication_step`（`src/backend/replication/logical/worker.c:522-528`）
+   对应地 `end_replication_step`（`src/backend/replication/logical/worker.c:end_replication_step`）
    会 `PopActiveSnapshot()` 并 `CommandCounterIncrement()`，
    让上一步的写入对下一步可见。
 
 3. **事务是懒开的**：如果一条远端事务里没有任何一条要落地的 DML（比如全部被
    `should_apply_changes_for_rel` 挡掉，或者全部被 skip），本地就**没有事务**。
 
-提交在 `apply_handle_commit_internal`（`src/backend/replication/logical/worker.c:2274-2324`）：
+提交在 `apply_handle_commit_internal`（`src/backend/replication/logical/worker.c:apply_handle_commit_internal`）：
 
 ```c
 // src/backend/replication/logical/worker.c:2274-2324
@@ -488,13 +488,13 @@ apply_handle_commit_internal(LogicalRepCommitData *commit_data)
 
 回给发布端的确认位置不是「远端发到哪了」，
 而是「远端发到的那部分，本地已经落盘到哪了」。映射表的实现是
-`src/backend/replication/logical/worker.c:3526` 的 `get_flush_position` 与
-`src/backend/replication/logical/worker.c:3570` 的 `store_flush_position`。
+`src/backend/replication/logical/worker.c:get_flush_position` 的 `get_flush_position` 与
+`src/backend/replication/logical/worker.c:store_flush_position` 的 `store_flush_position`。
 
 ### 1 ApplyExecutionData：一次 DML 需要的执行器上下文
 
 每条 DML 都要一个执行器上下文来放 slot、索引、`ResultRelInfo`。
-这个结构定义在 `src/backend/replication/logical/worker.c:201-211`：
+这个结构定义在 `src/backend/replication/logical/worker.c:ApplyExecutionData`：
 
 ```c
 // src/backend/replication/logical/worker.c:201-211
@@ -511,8 +511,8 @@ typedef struct ApplyExecutionData
 } ApplyExecutionData;
 ```
 
-它由 `create_edata_for_relation`（`src/backend/replication/logical/worker.c:644`）
-按需创建，由 `finish_edata`（`src/backend/replication/logical/worker.c:702`）销毁。
+它由 `create_edata_for_relation`（`src/backend/replication/logical/worker.c:create_edata_for_relation`）
+按需创建，由 `finish_edata`（`src/backend/replication/logical/worker.c:finish_edata`）销毁。
 
 注意它**不是**跨消息复用的——每条 DML 重新建一个 `EState`。原因在字段注释里写着
 「used to track resources」：每条消息用完就要把执行器资源放掉，不能攒着。
@@ -523,7 +523,7 @@ typedef struct ApplyExecutionData
 
 ### 2 should_apply_changes_for_rel：哪些变化要落地
 
-不是所有收到的变化都要落地。`src/backend/replication/logical/worker.c:459-490`
+不是所有收到的变化都要落地。`src/backend/replication/logical/worker.c:should_apply_changes_for_rel`
 按 worker 类型给出三种判断：
 
 ```c
@@ -582,7 +582,7 @@ should_apply_changes_for_rel(LogicalRepRelMapEntry *rel)
 
 ### 3 三个全局变量
 
-`src/include/replication/origin.h:43-45`：
+`src/include/replication/origin.h:replorigin_session_origin`：
 
 ```c
 // src/include/replication/origin.h:43-45
@@ -597,22 +597,22 @@ extern PGDLLIMPORT TimestampTz replorigin_session_origin_timestamp;
 
 这三个变量是**进程级**的。apply worker 进程在 `run_apply_worker` 里把
 `replorigin_session_origin` 设成订阅对应的 origin
-（`src/backend/replication/logical/worker.c:4615`），然后在每条消息处理时更新后两个。
+（`src/backend/replication/logical/worker.c:run_apply_worker`），然后在每条消息处理时更新后两个。
 
 更新点一共四处。
 
-prepare（`src/backend/replication/logical/worker.c:1109-1110`）、
-commit prepared（`src/backend/replication/logical/worker.c:1209-1210`）。
+prepare（`src/backend/replication/logical/worker.c:apply_handle_prepare_internal`）、
+commit prepared（`src/backend/replication/logical/worker.c:apply_handle_commit_prepared`）。
 
-rollback prepared（`src/backend/replication/logical/worker.c:1264-1265`）、
-普通 commit（`src/backend/replication/logical/worker.c:2301-2302`）。
+rollback prepared（`src/backend/replication/logical/worker.c:apply_handle_rollback_prepared`）、
+普通 commit（`src/backend/replication/logical/worker.c:apply_handle_commit_internal`）。
 
 这四个点之外，origin 的进度就靠 `replorigin_session_advance` 随本地提交推进
-（`src/backend/replication/logical/origin.c:1241-1253`）。
+（`src/backend/replication/logical/origin.c:replorigin_session_advance`）。
 
 ### 4 origin 怎么被写进本地行
 
-关键是本地提交记录里带了 origin。`src/backend/access/transam/xact.c:1419-1420`
+关键是本地提交记录里带了 origin。`src/backend/access/transam/xact.c:RecordTransactionCommit`
 先判断本会话是否在用 origin：
 
 ```c
@@ -623,9 +623,9 @@ rollback prepared（`src/backend/replication/logical/worker.c:1264-1265`）、
 
 然后在提交时做两件事：
 
-1. `src/backend/access/transam/xact.c:1454-1457` 调 `replorigin_session_advance`，
+1. `src/backend/access/transam/xact.c:RecordTransactionCommit` 调 `replorigin_session_advance`，
    把 origin 的进度推到本地提交点；
-2. `src/backend/access/transam/xact.c:1469-1474` 把提交时间戳与 origin 一起写进
+2. `RecordTransactionCommit()` 把提交时间戳与 origin 一起写进
    commit timestamp：
 
 ```c
@@ -639,7 +639,7 @@ rollback prepared（`src/backend/replication/logical/worker.c:1264-1265`）、
 ```
 
 于是「这一行是谁写的」这个信息落在 `pg_commit_ts` 里，而不是落在行本身。
-读回来的路径是 `src/backend/replication/logical/conflict.c:61-85` 的
+读回来的路径是 `src/backend/replication/logical/conflict.c:GetTupleTransactionInfo` 的
 `GetTupleTransactionInfo`：
 
 ```c
@@ -674,7 +674,7 @@ GetTupleTransactionInfo(TupleTableSlot *localslot, TransactionId *xmin,
 **这里有一个必须说清楚的限制**：`track_commit_timestamp` 关闭时，
 `GetTupleTransactionInfo` 直接返回 false，origin 也拿不到。
 
-而冲突检测里的「origin 不同」判断（`src/backend/replication/logical/worker.c:2717-2719`）
+而冲突检测里的「origin 不同」判断（`src/backend/replication/logical/worker.c:apply_handle_update_internal`）
 是 `GetTupleTransactionInfo(...) && conflicttuple.origin != replorigin_session_origin`
 ——前者为假，后者就不判。
 
@@ -683,14 +683,14 @@ GetTupleTransactionInfo(TupleTableSlot *localslot, TransactionId *xmin,
 
 ### 5 origin 槽位的分配
 
-`replorigin_session_setup` 在 `src/backend/replication/logical/origin.c:1119-1204`。
+`replorigin_session_setup` 在 `src/backend/replication/logical/origin.c:replorigin_session_setup`。
 它从共享内存的 origin 槽位表里找一个空位或者同名槽位，绑到本会话上。
 
 值得注意的是它支持**多个进程共享同一个 origin**：第一个进程传 `acquired_by = 0`，
 后来的进程传第一个进程的 PID。
 
 parallel apply worker 就是这么干的
-（`src/backend/replication/logical/applyparallelworker.c:972`）：
+（`src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerMain`）：
 
 ```c
 // src/backend/replication/logical/applyparallelworker.c:968-973
@@ -702,7 +702,7 @@ parallel apply worker 就是这么干的
 	replorigin_session_origin = originid;
 ```
 
-注释在 `src/backend/replication/logical/origin.c:1112-1117` 说明了理由：
+注释在 `src/backend/replication/logical/origin.c` 说明了理由：
 多个并行 apply 进程可以安全地共用一个 origin，前提是它们**靠锁把提交顺序排好**，
 同一时刻只允许一个进程提交。
 
@@ -724,16 +724,16 @@ graph LR
 
 ### 6 INSERT
 
-`apply_handle_insert`（`src/backend/replication/logical/worker.c:2404-2488`）的流程：
+`apply_handle_insert`（`src/backend/replication/logical/worker.c:apply_handle_insert`）的流程：
 
 1. `is_skipping_changes()` 或 `handle_streamed_transaction(...)` 命中就早退
-   （`src/backend/replication/logical/worker.c:2421-2423`）——前者是「这个事务被
+   （`src/backend/replication/logical/worker.c:apply_handle_insert`）——前者是「这个事务被
    skip 掉了」，后者是「这条消息属于流式事务，交给流式路径」。
 
 2. `begin_replication_step()`——开事务、压快照。
 
 3. `logicalrep_read_insert` 解出远端 OID 与新行，`logicalrep_rel_open` 把远端
-   OID 映射成本地关系（`src/backend/replication/logical/relation.c:349`）。
+   OID 映射成本地关系（`src/backend/replication/logical/relation.c:logicalrep_rel_open`）。
 
 4. `should_apply_changes_for_rel` 判断要不要落地。
 
@@ -744,7 +744,7 @@ graph LR
 
 7. 分区表走 `apply_handle_tuple_routing`，普通表走 `ExecSimpleRelationInsert`。
 
-真正的插入在 `apply_handle_insert_internal`（`src/backend/replication/logical/worker.c:2495-2514`）：
+真正的插入在 `apply_handle_insert_internal`（`src/backend/replication/logical/worker.c:apply_handle_insert_internal`）：
 
 ```c
 // src/backend/replication/logical/worker.c:2495-2514
@@ -776,7 +776,7 @@ apply_handle_insert_internal(ApplyExecutionData *edata,
 
 ### 7 找行：FindReplTupleInLocalRel
 
-UPDATE 和 DELETE 都要先找到本地对应的那一行。`src/backend/replication/logical/worker.c:2938-2998`：
+UPDATE 和 DELETE 都要先找到本地对应的那一行。`src/backend/replication/logical/worker.c:FindReplTupleInLocalRel`：
 
 ```c
 // src/backend/replication/logical/worker.c:2938-2998
@@ -856,7 +856,7 @@ FindReplTupleInLocalRel(ApplyExecutionData *edata, Relation localrel,
 
 ### 8 UPDATE 与冲突报告
 
-`apply_handle_update_internal`（`src/backend/replication/logical/worker.c:2682-2766`）
+`apply_handle_update_internal`（`src/backend/replication/logical/worker.c:apply_handle_update_internal`）
 是冲突检测的主要现场：
 
 ```c
@@ -958,7 +958,7 @@ apply_handle_update_internal(ApplyExecutionData *edata,
 `INJECTION_POINT("apply-update-before-open-indices", NULL)` 是给测试用的注入点，
 位置在 `ExecOpenIndices` 之前，可以用来构造「索引打开就失败」这类场景。
 
-DELETE 的对应逻辑在 `src/backend/replication/logical/worker.c:2867-2925`：
+DELETE 的对应逻辑在 `src/backend/replication/logical/worker.c:apply_handle_delete_internal`：
 找到行且 origin 不同 → `CT_DELETE_ORIGIN_DIFFERS`；找不到行 →
 `CT_DELETE_MISSING`，不做事。
 
@@ -966,13 +966,13 @@ DELETE 的对应逻辑在 `src/backend/replication/logical/worker.c:2867-2925`�
 
 分区表不能直接往父表写。
 
-`apply_handle_tuple_routing`（`src/backend/replication/logical/worker.c:3004` 起）
+`apply_handle_tuple_routing`（`src/backend/replication/logical/worker.c:apply_handle_tuple_routing` 起）
 用一个「假」的 `ModifyTableState`（就是 `ApplyExecutionData` 里的 `mtstate` 字段）
 驱动 `ExecFindPartition`，把行路由到具体分区，
 再对分区调用同一套 insert/update/delete 内部函数。
 
 字段注释写得很清楚：`/* dummy ModifyTable state */`
-（`src/backend/replication/logical/worker.c:209`）。
+（`src/backend/replication/logical/worker.c:mtstate`）。
 
 ## 7 流式事务：spool 文件与回放
 
@@ -981,7 +981,7 @@ DELETE 的对应逻辑在 `src/backend/replication/logical/worker.c:2867-2925`�
 
 ### 10 五种事务处理动作
 
-`src/backend/replication/logical/worker.c:260-270` 定义了五种 `TransApplyAction`：
+`src/backend/replication/logical/worker.c:TRANS_LEADER_APPLY` 定义了五种 `TransApplyAction`：
 
 ```c
 // src/backend/replication/logical/worker.c:260-270
@@ -1006,7 +1006,7 @@ typedef enum
 | `TRANS_LEADER_PARTIAL_SERIALIZE` | leader，流式 | 前半段送并行 worker，后半段写文件 |
 | `TRANS_PARALLEL_APPLY` | 并行 worker | 直接落地 |
 
-判定入口是 `src/backend/replication/logical/worker.c:5232-5273`：
+判定入口是 `src/backend/replication/logical/worker.c:get_transaction_apply_action`：
 
 ```c
 // src/backend/replication/logical/worker.c:5232-5273
@@ -1056,14 +1056,14 @@ get_transaction_apply_action(TransactionId xid, ParallelApplyWorkerInfo **winfo)
 
 ### 11 spool 文件与回放
 
-消息落盘由 `stream_write_change`（`src/backend/replication/logical/worker.c:4429`）
+消息落盘由 `stream_write_change`（`src/backend/replication/logical/worker.c:stream_write_change`）
 完成，文件放在 worker 自己的 `FileSet` 里（`MyLogicalRepWorker->stream_fileset`，
-字段定义在 `src/include/replication/worker_internal.h:78`）。
+字段定义在 `src/include/replication/worker_internal.h:stream_fileset`）。
 
 子事务的信息另写一份文件，`SubXactInfo` 结构在
-`src/backend/replication/logical/worker.c:336-341`。
+`src/backend/replication/logical/worker.c:SubXactInfo`。
 
-回放在 `apply_spooled_messages`（`src/backend/replication/logical/worker.c:2034-2159`），
+回放在 `apply_spooled_messages`（`src/backend/replication/logical/worker.c:apply_spooled_messages`），
 核心是把文件里的记录一条一条再喂给 `apply_dispatch`：
 
 ```c
@@ -1119,7 +1119,7 @@ get_transaction_apply_action(TransactionId xid, ParallelApplyWorkerInfo **winfo)
 （`handle_streamed_transaction` 的注释说：publisher 未必在流式事务后补发
 relation/type 消息，所以 leader 与 parallel worker 都得自己处理）。
 
-事务结束时，`apply_handle_stream_commit`（`src/backend/replication/logical/worker.c:2164-2269`）
+事务结束时，`apply_handle_stream_commit`（`src/backend/replication/logical/worker.c:apply_handle_stream_commit`）
 在 `TRANS_LEADER_APPLY` 分支里先 `apply_spooled_messages` 回放，再
 `apply_handle_commit_internal` 提交：
 
@@ -1148,7 +1148,7 @@ relation/type 消息，所以 leader 与 parallel worker 都得自己处理）�
 
 ### 12 流式事务与 skip 的关系
 
-`src/backend/replication/logical/worker.c:316-331` 有一段长注释讲清楚了限制：
+`src/backend/replication/logical/worker.c:skip_xact_finish_lsn` 有一段长注释讲清楚了限制：
 
 > 一旦开始 skip 某个远端事务，就一直 skip 到它结束，即使 `pg_subscription`
 > 被改、`skiplsn` 被重置也一样。而且在 streaming 模式下（streaming = on），
@@ -1156,7 +1156,7 @@ relation/type 消息，所以 leader 与 parallel worker 都得自己处理）�
 > …**并行 apply worker 用不了 skip**，因为拿不到事务的结束 LSN 就没法判断。
 
 这就是为什么 `pa_can_start` 里有一条 `if (!XLogRecPtrIsInvalid(MySubscription->skiplsn)) return false;`
-（`src/backend/replication/logical/applyparallelworker.c:302-303`）。
+（`src/backend/replication/logical/applyparallelworker.c:pa_can_start`）。
 
 ## 8 两阶段提交
 
@@ -1167,14 +1167,14 @@ relation/type 消息，所以 leader 与 parallel worker 都得自己处理）�
 
 | 消息 | 函数 | 位置 |
 | --- | --- | --- |
-| BEGIN PREPARE (`'b'`) | `apply_handle_begin_prepare` | `worker.c:1052` |
-| PREPARE (`'P'`) | `apply_handle_prepare` | `worker.c:1118` |
-| COMMIT PREPARED (`'K'`) | `apply_handle_commit_prepared` | `worker.c:1189` |
-| ROLLBACK PREPARED (`'r'`) | `apply_handle_rollback_prepared` | `worker.c:1238` |
-| STREAM PREPARE (`'p'`) | `apply_handle_stream_prepare` | `worker.c:1296` |
+| BEGIN PREPARE (`'b'`) | `apply_handle_begin_prepare` | `worker.c` |
+| PREPARE (`'P'`) | `apply_handle_prepare` | `worker.c` |
+| COMMIT PREPARED (`'K'`) | `apply_handle_commit_prepared` | `worker.c` |
+| ROLLBACK PREPARED (`'r'`) | `apply_handle_rollback_prepared` | `worker.c` |
+| STREAM PREPARE (`'p'`) | `apply_handle_stream_prepare` | `worker.c` |
 
 `apply_handle_prepare` 的核心在 `apply_handle_prepare_internal`
-（`src/backend/replication/logical/worker.c:1081-1113`）：
+（`src/backend/replication/logical/worker.c:apply_handle_prepare_internal`）：
 
 ```c
 // src/backend/replication/logical/worker.c:1081-1113
@@ -1222,22 +1222,22 @@ apply_handle_prepare_internal(LogicalRepPreparedTxnData *prepare_data)
 2. **prepare 也要写 origin**。origin 的进度要在 prepare 点就推进，
    否则崩溃重启后会重复 prepare。
 
-`apply_handle_commit_prepared`（`src/backend/replication/logical/worker.c:1189-1227`）
+`apply_handle_commit_prepared`（`src/backend/replication/logical/worker.c:apply_handle_commit_prepared`）
 调 `FinishPreparedTransaction(gid, true)` 真正把本地 prepared xact 提交掉。
 
 然后 `store_flush_position(prepare_data.end_lsn, XactLastCommitEnd)`。
 
 提交之前，origin 的 LSN 与时间戳也被推到 prepare 点
-（`src/backend/replication/logical/worker.c:1209-1210`）。
+（`src/backend/replication/logical/worker.c:apply_handle_commit_prepared`）。
 
-`apply_handle_rollback_prepared`（`src/backend/replication/logical/worker.c:1238-1291`）
+`apply_handle_rollback_prepared`（`src/backend/replication/logical/worker.c:apply_handle_rollback_prepared`）
 有一处容错：它先 `LookupGXact` 查本地有没有这个 prepared xact，
 **查不到就整段跳过**。
 
 理由是 prepare 可能发生在 walsender 还没到一致点之前，
 订阅端压根没收到过 PREPARE。
 
-two_phase 不是一上来就生效的。`src/backend/replication/logical/worker.c:4643-4671`
+two_phase 不是一上来就生效的。`src/backend/replication/logical/worker.c:run_apply_worker`
 写得很清楚：即使用户设了 two_phase，它先停在 `PENDING` 状态，
 **等所有表的同步都到了 READY** 才切到 `ENABLED` 并重启 apply worker：
 
@@ -1318,7 +1318,7 @@ WHERE s.subname = 'orders_sub';
 `received_lsn` 来自该表的同步进程。进程退出后，左连接保留表状态，进程字段为空。若长时间停在 `d`，查看订阅端日志和 `sync_error_count`，检查发布端的 SELECT 权限以及目标表是否已有冲突行。
 
 一张新表加入订阅后，要经历「先搬存量、再补增量」两个阶段。状态机定义在
-`src/include/catalog/pg_subscription_rel.h:62-74`：
+`src/include/catalog/pg_subscription_rel.h:SUBREL_STATE_INIT`：
 
 ```c
 // src/include/catalog/pg_subscription_rel.h:62-74
@@ -1343,12 +1343,12 @@ WHERE s.subname = 'orders_sub';
 ### 13 COPY 阶段
 
 tablesync worker 的入口是 `LogicalRepSyncTableStart`
-（`src/backend/replication/logical/tablesync.c:1318-1598`）。它做的事情按顺序是：
+（`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`）。它做的事情按顺序是：
 
 1. 读当前状态，已经是 `SYNCDONE` / `READY` / `UNKNOWN` 就直接退出。
 
 2. 算 tablesync 自己的 slot 名（`ReplicationSlotNameForTablesync`，
-   `src/backend/replication/logical/tablesync.c:1302-1308`，格式
+   `src/backend/replication/logical/tablesync.c:ReplicationSlotNameForTablesync`，格式
    `pg_<subid>_sync_<relid>_<system_identifier>`）。
 
 3. 连发布端，用 **slot 名**当 application_name，这样同步复制能区分
@@ -1360,7 +1360,7 @@ tablesync worker 的入口是 `LogicalRepSyncTableStart`
 5. 在发布端建一个**持久逻辑槽**（`walrcv_create_slot` 的 temporary 参数传
    `false`，用于支持同步中断后恢复），用
    `CRS_USE_SNAPSHOT`——让槽的快照与 COPY 看到的数据一致
-   （`src/backend/replication/logical/tablesync.c:1490-1494`）。
+   （`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`）。
 
 6. 把 origin 推进到槽的位置，并 `replorigin_session_setup`。
 
@@ -1368,7 +1368,7 @@ tablesync worker 的入口是 `LogicalRepSyncTableStart`
 
 8. 把状态置成 `FINISHEDCOPY`，等 leader 说「可以追了」。
 
-`copy_table`（`src/backend/replication/logical/tablesync.c:1142-1283`）会根据情况拼
+`copy_table`（`src/backend/replication/logical/tablesync.c:copy_table`）会根据情况拼
 不同的 COPY 命令。
 
 普通表且无行过滤 → `COPY tbl (cols) TO STDOUT`；
@@ -1382,10 +1382,10 @@ COPY 做完不等于可以收增量了。COPY 只覆盖了「快照那一时刻�
 补到 apply 已经追上的位置，才算完。
 
 这部分在 `process_syncing_tables_for_apply`
-（`src/backend/replication/logical/tablesync.c:418-689`）。
+（`src/backend/replication/logical/tablesync.c:process_syncing_tables_for_apply`）。
 
 它由 leader apply worker 在每次提交后调用（`process_syncing_tables`，
-`src/backend/replication/logical/tablesync.c:694-720`）。
+`src/backend/replication/logical/tablesync.c:process_syncing_tables`）。
 
 状态流转：
 
@@ -1401,7 +1401,7 @@ stateDiagram-v2
     READY --> [*]: "正常增量复制"
 ```
 
-`SYNCDONE → READY` 这一步在 `src/backend/replication/logical/tablesync.c:468-520`：
+`SYNCDONE → READY` 这一步在 `src/backend/replication/logical/tablesync.c:process_syncing_tables_for_apply`：
 
 ```c
 // src/backend/replication/logical/tablesync.c:468-480
@@ -1449,7 +1449,7 @@ tablesync worker 用的是独立 origin（`pg_<subid>_<relid>`），
 `pg_replication_slots` 里带 `failover` 标记的槽，把这些槽的信息（LSN、catalog_xmin、
 two_phase、失效原因）同步到本地；如果本地没有这个槽，就建一个。
 
-查询语句在 `src/backend/replication/logical/slotsync.c:836-852`：
+查询语句在 `src/backend/replication/logical/slotsync.c:synchronize_slots`：
 
 ```c
 // src/backend/replication/logical/slotsync.c:836-852
@@ -1474,7 +1474,7 @@ synchronize_slots(WalReceiverConn *wrconn)
 
 注意 `WHERE failover and NOT temporary`——同步的是**永久的 failover 槽**。
 
-逐槽同步在 `synchronize_one_slot`（`src/backend/replication/logical/slotsync.c:652-829`）。
+逐槽同步在 `synchronize_one_slot`（`src/backend/replication/logical/slotsync.c:synchronize_one_slot`）。
 它有一段安全检查：
 
 ```c
@@ -1504,11 +1504,11 @@ synchronize_slots(WalReceiverConn *wrconn)
 
 **本地 WAL 没收到那个位置，就不能同步槽**——否则槽的 LSN 会指向本地还没有的 WAL。
 `slot sync` 的 worker 入口是 `ReplSlotSyncWorkerMain`
-（`src/backend/replication/logical/slotsync.c:1457`）。
+（`src/backend/replication/logical/slotsync.c:ReplSlotSyncWorkerMain`）。
 
 槽位同步与表同步是**两回事**，别混：
 
-| | 表同步（tablesync） | 槽位同步（slotsync） |
+|  | 表同步（tablesync） | 槽位同步（slotsync） |
 | --- | --- | --- |
 | 解决什么 | 新表加进订阅后搬存量数据 | 备库接管 failover 逻辑槽 |
 | 在哪 | `tablesync.c` | `slotsync.c` |
@@ -1548,7 +1548,7 @@ synchronize_slots(WalReceiverConn *wrconn)
 
 ### 16 冲突类型
 
-`src/include/replication/conflict.h:31-59`：
+`src/include/replication/conflict.h:CT_INSERT_EXISTS`：
 
 ```c
 // src/include/replication/conflict.h:31-59
@@ -1588,14 +1588,14 @@ typedef enum
 | 冲突类型 | 触发条件 | 报在哪 |
 | --- | --- | --- |
 | `CT_INSERT_EXISTS` | 插入的行撞上本地已有行的唯一键 | `apply_handle_insert_internal` 走 `ExecSimpleRelationInsert`，由唯一约束触发 |
-| `CT_UPDATE_ORIGIN_DIFFERS` | 要更新的行被**别的 origin** 改过 | `worker.c:2729` |
+| `CT_UPDATE_ORIGIN_DIFFERS` | 要更新的行被**别的 origin** 改过 | `worker.c` |
 | `CT_UPDATE_EXISTS` | 更新后的值撞上唯一键 | `ExecSimpleRelationUpdate` 触发 |
-| `CT_UPDATE_MISSING` | 要更新的行不存在 | `worker.c:2759` |
-| `CT_DELETE_ORIGIN_DIFFERS` | 要删的行被**别的 origin** 改过 | `worker.c:2902` |
-| `CT_DELETE_MISSING` | 要删的行不存在 | `worker.c:2919` |
+| `CT_UPDATE_MISSING` | 要更新的行不存在 | `worker.c` |
+| `CT_DELETE_ORIGIN_DIFFERS` | 要删的行被**别的 origin** 改过 | `worker.c` |
+| `CT_DELETE_MISSING` | 要删的行不存在 | `worker.c` |
 | `CT_MULTIPLE_UNIQUE_CONFLICTS` | 同时撞上多个唯一索引 | `InitConflictIndexes` 收集多个 arbiter 时 |
 
-类型到名字的映射在 `src/backend/replication/logical/conflict.c:26-34`：
+类型到名字的映射在 `src/backend/replication/logical/conflict.c:ConflictTypeNames`：
 
 ```c
 // src/backend/replication/logical/conflict.c:26-34
@@ -1610,12 +1610,12 @@ static const char *const ConflictTypeNames[] = {
 };
 ```
 
-**枚举顺序不能随便改**。`src/include/replication/conflict.h:22-30` 的注释说明了：
+**枚举顺序不能随便改**。`src/include/replication/conflict.h` 的注释说明了：
 这个枚举的顺序直接对应统计项的下标。
 
 ### 17 报冲突
 
-`ReportApplyConflict`（`src/backend/replication/logical/conflict.c:102-131`）：
+`ReportApplyConflict`（`src/backend/replication/logical/conflict.c:ReportApplyConflict`）：
 
 ```c
 // src/backend/replication/logical/conflict.c:102-131
@@ -1653,19 +1653,19 @@ ReportApplyConflict(EState *estate, ResultRelInfo *relinfo, int elevel,
 
 `elevel` 由调用方传入。只搜 `worker.c` 会漏掉执行器的 `ERROR` 分支。可从源码根目录运行 `git grep -n -A2 'ReportApplyConflict(' -- src/backend` 对照。
 
-错误码的选择在 `src/backend/replication/logical/conflict.c:167-185`：
+错误码的选择在 `src/backend/replication/logical/conflict.c:errcode_apply_conflict`：
 唯一键冲突用 `ERRCODE_UNIQUE_VIOLATION`，其余用
 `ERRCODE_T_R_SERIALIZATION_FAILURE`。
 
 详情文本由 `errdetail_apply_conflict`
-（`src/backend/replication/logical/conflict.c:197-308`）拼装，分两部分：
+（`src/backend/replication/logical/conflict.c:errdetail_apply_conflict`）拼装，分两部分：
 冲突类型说明（含本地行的 xmin、origin 名字、提交时间），以及
 冲突键值、本地行、远端行、replica identity 的展示。
 
 ### 18 统计记账
 
 冲突计数落在 `pg_stat_subscription_stats`。上报入口是
-`src/backend/utils/activity/pgstat_subscription.c:45-55`：
+`src/backend/utils/activity/pgstat_subscription.c:pgstat_report_subscription_conflict`：
 
 ```c
 // src/backend/utils/activity/pgstat_subscription.c:45-55
@@ -1682,10 +1682,10 @@ pgstat_report_subscription_conflict(Oid subid, ConflictType type)
 }
 ```
 
-数组定义在 `src/include/pgstat.h:418`：
+数组定义在 `src/include/pgstat.h:conflict_count`：
 `PgStat_Counter conflict_count[CONFLICT_NUM_TYPES];`
 
-视图定义在 `src/backend/catalog/system_views.sql:1384-1399`：
+视图定义在 `src/backend/catalog/system_views.sql:pg_stat_get_subscription_stats`：
 
 ```sql
 -- src/backend/catalog/system_views.sql:1384-1399
@@ -1729,7 +1729,7 @@ FROM pg_stat_subscription_stats WHERE subname = 'orders_sub';
 
 ### 20 三块共享内存
 
-`src/include/replication/worker_internal.h:138-183` 的 `ParallelApplyWorkerShared`
+`src/include/replication/worker_internal.h:ParallelApplyWorkerShared` 的 `ParallelApplyWorkerShared`
 是 leader 与并行 worker 之间共享的段：
 
 ```c
@@ -1785,17 +1785,17 @@ typedef struct ParallelApplyWorkerShared
 三段状态：
 
 - `xact_state`（`PARALLEL_TRANS_UNKNOWN` / `STARTED` / `FINISHED`，
-  枚举在 `src/include/replication/worker_internal.h:103-108`）——**提交顺序的闸门**。
+  枚举在 `src/include/replication/worker_internal.h:ParallelTransState`）——**提交顺序的闸门**。
   并行 worker 处理完事务收尾命令后置 `FINISHED`，leader 在处理
   STREAM_COMMIT / STREAM_PREPARE / STREAM_ABORT 之前要等它。
 - `pending_stream_count`——还有几段流没被并行 worker 取走。
 - `fileset_state`（`FS_EMPTY` / `FS_SERIALIZE_IN_PROGRESS` / `FS_SERIALIZE_DONE` /
-  `FS_READY`，枚举在 `src/include/replication/worker_internal.h:126-132`）——
+  `FS_READY`，枚举在 `src/include/replication/worker_internal.h:PartialFileSetState`）——
   文件集在 leader 与并行 worker 之间的交接状态。
 
 除了这段共享结构，还有两个共享内存队列：一个传数据（leader → worker），
 一个传错误（worker → leader）。它们在 `pa_setup_dsm`
-（`src/backend/replication/logical/applyparallelworker.c:326-397`）里创建：
+（`src/backend/replication/logical/applyparallelworker.c:pa_setup_dsm`）里创建：
 
 ```c
 // src/backend/replication/logical/applyparallelworker.c:375-390
@@ -1819,7 +1819,7 @@ typedef struct ParallelApplyWorkerShared
 
 ### 21 什么时候能起并行 worker
 
-`pa_can_start`（`src/backend/replication/logical/applyparallelworker.c:264-316`）
+`pa_can_start`（`src/backend/replication/logical/applyparallelworker.c:pa_can_start`）
 有五道闸门：
 
 ```c
@@ -1884,7 +1884,7 @@ pa_can_start(void)
 | 闸门 | 原因 |
 | --- | --- |
 | 必须是 leader apply worker | 并行 worker 不能再拉并行 worker |
-| 订阅开了 parallel apply | 协议要 PG 16+ 才支持（`LOGICALREP_PROTO_STREAM_PARALLEL_VERSION_NUM`，`logicalproto.h:44`） |
+| 订阅开了 parallel apply | 协议要 PG 16+ 才支持（`LOGICALREP_PROTO_STREAM_PARALLEL_VERSION_NUM`，`logicalproto.h:LOGICALREP_PROTO_STREAM_PARALLEL_VERSION_NUM`） |
 | 没有设 `skiplsn` | skip 需要事务结束 LSN，并行路径拿不到 |
 | 所有表都 READY | 并行路径拿不到 `remote_final_lsn` |
 
@@ -1907,10 +1907,10 @@ graph TD
 「顺序一致」是靠锁做出来的，不是靠消息队列的 FIFO 保证的。
 
 leader 用 `pa_lock_transaction` / `pa_unlock_transaction`
-（`src/include/replication/worker_internal.h:321-322`）把同一时刻只放行一个
+（`src/include/replication/worker_internal.h:pa_lock_transaction`）把同一时刻只放行一个
 并行 worker 提交。
 
-`src/backend/replication/logical/worker.c:2244-2251` 的注释点明了顺序要求：
+`src/backend/replication/logical/worker.c:apply_handle_stream_commit` 的注释点明了顺序要求：
 
 ```c
 // src/backend/replication/logical/worker.c:2244-2251
@@ -1937,22 +1937,22 @@ leader 用 `pa_lock_transaction` / `pa_unlock_transaction`
 
 ### 23 上游现状：协议里没有 DDL 消息
 
-第一节已经列过 `src/include/replication/logicalproto.h:57-78` 的
+第一节已经列过 `src/include/replication/logicalproto.h:LogicalRepMsgType` 的
 `LogicalRepMsgType` 全表：十九个值，**没有一个是 DDL**。
 
 再看解码侧。`src/backend/replication/logical/proto.c` 提供了一整套
 `logicalrep_read_*` 函数。
 
-`logicalrep_read_begin`（`:63`）、`logicalrep_read_commit`（`:98`）、
-`logicalrep_read_insert`（`:428`）、`logicalrep_read_update`（`:487`）、
-`logicalrep_read_delete`（`:561`）、`logicalrep_read_truncate`（`:615`）。
+`logicalrep_read_begin`（`src/backend/replication/logical/proto.c:logicalrep_read_begin`）、`logicalrep_read_commit`（`src/backend/replication/logical/proto.c:logicalrep_read_commit`）、
+`logicalrep_read_insert`（`src/backend/replication/logical/proto.c:logicalrep_read_insert`）、`logicalrep_read_update`（`src/backend/replication/logical/proto.c:logicalrep_read_update`）、
+`logicalrep_read_delete`（`src/backend/replication/logical/proto.c:logicalrep_read_delete`）、`logicalrep_read_truncate`（`src/backend/replication/logical/proto.c:logicalrep_read_truncate`）。
 
-还有 `logicalrep_read_rel`（`:698`）、`logicalrep_read_stream_start`（`:1079`）……
+还有 `logicalrep_read_rel`（`src/backend/replication/logical/proto.c:logicalrep_read_rel`）、`logicalrep_read_stream_start`（`src/backend/replication/logical/proto.c:logicalrep_read_stream_start`）……
 
 **没有一个是 DDL。**
 
 `src/backend/replication/logical/message.c` 整个文件只有两个函数：
-`LogLogicalMessage`（`:42`）与 `logicalmsg_redo`（`:86`）。前者把一段二进制
+`LogLogicalMessage`（`src/backend/replication/logical/message.c:LogLogicalMessage`）与 `logicalmsg_redo`（`src/backend/replication/logical/message.c:logicalmsg_redo`）。前者把一段二进制
 payload 写成 **generic logical message** 记录进 WAL：
 
 ```c
@@ -1992,8 +1992,8 @@ LogLogicalMessage(const char *prefix, const char *message, size_t size,
 不是 DDL。`logicalmsg_redo` 是 no-op，因为这类记录只给 logical decoding 看。
 
 发布端确实能把 generic message 发到线上：`pgoutput` 插件的
-`pgoutput_message`（`src/backend/replication/pgoutput/pgoutput.c:1721-1760`）
-调 `logicalrep_write_message`（`src/backend/replication/logical/proto.c:639-661`）：
+`pgoutput_message`（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_message`）
+调 `logicalrep_write_message`（`src/backend/replication/logical/proto.c:logicalrep_write_message`）：
 
 ```c
 // src/backend/replication/logical/proto.c:639-661
@@ -2023,21 +2023,21 @@ logicalrep_write_message(StringInfo out, TransactionId xid, XLogRecPtr lsn,
 ```
 
 但订阅端收到 `'M'` 消息**直接丢掉**——就是 3 节引的那段空分支
-（`src/backend/replication/logical/worker.c:3457-3464`）。
+（`src/backend/replication/logical/worker.c:apply_dispatch`）。
 
 所以上游的现状可以列成一张确凿的表：
 
 | 能力 | 上游 REL_18_7 | 证据 |
 | --- | --- | --- |
-| 复制 INSERT/UPDATE/DELETE | 有 | `logicalproto.h:62-64`、`worker.c:2404/2558/2773` |
-| 复制 TRUNCATE | 有 | `logicalproto.h:65`、`worker.c:3277` |
-| 复制关系/类型元数据 | 有 | `logicalproto.h:66-67`、`worker.c:2334/2357` |
-| 传输 generic message | 发布端会发 | `pgoutput.c:1721`、`proto.c:639` |
-| 订阅端执行 generic message | **没有** | `worker.c:3457-3464` 是空分支 |
-| 复制 DDL（CREATE TABLE 等） | **没有** | `logicalproto.h:57-78` 无 DDL 消息类型 |
-| DDL 的 WAL 记录编码 | **没有专用格式** | `message.c:42` 只有通用消息格式 |
+| 复制 INSERT/UPDATE/DELETE | 有 | `logicalproto.h:LogicalRepMsgType`、`worker.c` |
+| 复制 TRUNCATE | 有 | `logicalproto.h:LOGICAL_REP_MSG_TRUNCATE`、`worker.c` |
+| 复制关系/类型元数据 | 有 | `LogicalRepMsgType`、`worker.c` |
+| 传输 generic message | 发布端会发 | `pgoutput.c:pgoutput_message`、`proto.c:logicalrep_write_message` |
+| 订阅端执行 generic message | **没有** | `worker.c` 是空分支 |
+| 复制 DDL（CREATE TABLE 等） | **没有** | `LogicalRepMsgType` 无 DDL 消息类型 |
+| DDL 的 WAL 记录编码 | **没有专用格式** | `message.c:LogLogicalMessage` 只有通用消息格式 |
 | DDL 的解码器 | **没有** | `proto.c` 无 `logicalrep_read_ddl` |
-| DDL 的 apply 处理函数 | **没有** | `worker.c:3405-3510` 的 switch 无 DDL 分支 |
+| DDL 的 apply 处理函数 | **没有** | `worker.c` 的 switch 无 DDL 分支 |
 
 ### 24 仓库里的设计稿讲了什么
 
@@ -2076,7 +2076,7 @@ logicalrep_write_message(StringInfo out, TransactionId xid, XLogRecPtr lsn,
 payload（设计稿里前缀写成 `"pg_ddl"`），订阅端在 `apply_dispatch` 的 `'M'`
 分支里按前缀分派。
 
-好处是**不用改协议版本协商**（`logicalproto.h:40-45`），
+好处是**不用改协议版本协商**（`logicalproto.h:LOGICALREP_PROTO_MIN_VERSION_NUM`），
 也不用给第三方 output plugin 加新回调。
 
 缺点是 `'M'` 分支现在是空的，要动它就得改上游行为。
@@ -2099,7 +2099,7 @@ transactional logical message 写进 WAL，WAL 就是它的账本，
 | 关注点 | 上游 REL_18_7 现有机制 | 设计稿里的对应想法 |
 | --- | --- | --- |
 | DDL 从哪来 | 没有捕获点 | 在 `ProcessUtility` 里捕获 |
-| DDL 怎么进 WAL | 只有 generic message（`message.c:42`） | 复用 `LogLogicalMessage()` 写 transactional message |
+| DDL 怎么进 WAL | 只有 generic message（`message.c:LogLogicalMessage`） | 复用 `LogLogicalMessage()` 写 transactional message |
 | DDL 怎么上线 | 没有 DDL 消息类型 | 派 A 加协议字节值 / 派 B 复用 `'M'` 加前缀 |
 | DDL 怎么解码 | `proto.c` 无 DDL 解码函数 | 新增 `logicalrep_read_ddl` |
 | DDL 怎么执行 | `apply_dispatch` 无 DDL 分支 | 新增 `apply_handle_ddl` |
@@ -2115,8 +2115,8 @@ transactional logical message 写进 WAL，WAL 就是它的账本，
 2. **设计稿里的机制与上游现有机制的关系是「复用」而不是「替换」。**
 
    派 B 的核心就是把 DDL 塞进 `LOGICAL_REP_MSG_MESSAGE` 这条**已经存在**的通道；
-   `pgoutput` 已经会发这类消息（`pgoutput.c:1721`），
-   `pgoutput` 的 `message_cb` 回调已经接好了（`pgoutput.c:267`）。
+   `pgoutput` 已经会发这类消息（`pgoutput.c:pgoutput_message`），
+   `pgoutput` 的 `message_cb` 回调已经接好了（`pgoutput.c:_PG_output_plugin_init`）。
 
    `pg_subscription` / `pg_publication` 的 `WITH (...)` 参数模型也已经是现成的
    扩展位——`ai_coding/逻辑复制支持DDL概要设计.md` 说的「与现有
@@ -2124,7 +2124,7 @@ transactional logical message 写进 WAL，WAL 就是它的账本，
    就是这个意思。
 
 3. **订阅端的缺口是实打实的。** 哪怕发布端用某种方式把 DDL 塞进了 `'M'` 消息，
-   订阅端也会在 `worker.c:3457-3464` 把它丢掉。要让 DDL 落地，
+   订阅端也会在 `worker.c` 把它丢掉。要让 DDL 落地，
    `apply_dispatch` 必须改。
 
 所以正确的说法是：
@@ -2153,8 +2153,8 @@ SELECT external_id, local_id, remote_lsn, local_lsn FROM pg_replication_origin_s
 ```
 
 `pg_stat_subscription_stats` 的定义在
-`src/backend/catalog/system_views.sql:1384`，数据来自
-`pgstat_get_subscription_stats()`（`src/backend/utils/adt/pgstatfuncs.c:2206`）。
+`src/backend/catalog/system_views.sql`，数据来自
+`pgstat_get_subscription_stats()`（`src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_subscription_stats`）。
 
 ### 27 看 origin
 
@@ -2180,7 +2180,7 @@ break GetTupleTransactionInfo
 
 `apply_handle_update_internal` 里有个注入点
 `INJECTION_POINT("apply-update-before-open-indices", NULL)`
-（`src/backend/replication/logical/worker.c:2699`），可以在打开索引之前注入错误，
+（`src/backend/replication/logical/worker.c:apply_handle_update_internal`），可以在打开索引之前注入错误，
 用来测 apply 失败后的 origin 回滚与订阅禁用路径。
 
 ### 29 手工核对一条事务
@@ -2194,15 +2194,15 @@ break GetTupleTransactionInfo
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
-| 订阅端表结构没跟上发布端 | 上游不支持 DDL 复制 | `logicalproto.h:57-78` 无 DDL 消息 | 手工在订阅端执行 DDL；或按 13 的设计自行实现 |
-| `update_origin_differs` 从不出现 | 未记录提交时间或记录已不可用 | `worker.c:2717-2719` 的 `&&` 短路 | 检查 track_commit_timestamp |
-| apply 卡在「并行 worker 会 stop」 | 有表还没到 READY | `worker.c:471-475` | 等表同步完成，或先手工同步 schema |
-| two_phase 一直是 pending | 仍有表没 READY | `worker.c:4652-4653` | 同上；表全 READY 后 apply 会重启 |
-| 大事务迟迟不落地 | 流式事务先落 spool 文件，提交时才回放 | `worker.c:2187-2194` | 正常行为；看 `pg_stat_activity` 与磁盘 |
-| spool 文件占满磁盘 | 大流式事务 × 事务数 | `worker.c:4429` 的 `stream_write_change` | 限制并发流式事务；监控 `pg_wal` 目录所在分区 |
-| 订阅反复重启 | worker 挂了 launcher 按间隔重拉 | `launcher.c:1204-1224` | 看 `pg_stat_subscription_stats.apply_error_count` 与日志 |
+| 订阅端表结构没跟上发布端 | 上游不支持 DDL 复制 | `logicalproto.h:LogicalRepMsgType` 无 DDL 消息 | 手工在订阅端执行 DDL；或按 13 的设计自行实现 |
+| `update_origin_differs` 从不出现 | 未记录提交时间或记录已不可用 | `worker.c` 的 `&&` 短路 | 检查 track_commit_timestamp |
+| apply 卡在「并行 worker 会 stop」 | 有表还没到 READY | `worker.c` | 等表同步完成，或先手工同步 schema |
+| two_phase 一直是 pending | 仍有表没 READY | `worker.c` | 同上；表全 READY 后 apply 会重启 |
+| 大事务迟迟不落地 | 流式事务先落 spool 文件，提交时才回放 | `worker.c` | 正常行为；看 `pg_stat_activity` 与磁盘 |
+| spool 文件占满磁盘 | 大流式事务 × 事务数 | `worker.c` 的 `stream_write_change` | 限制并发流式事务；监控 `pg_wal` 目录所在分区 |
+| 订阅反复重启 | worker 挂了 launcher 按间隔重拉 | `launcher.c:ApplyLauncherMain` | 看 `pg_stat_subscription_stats.apply_error_count` 与日志 |
 | 唯一键冲突反复重试 | 本地已有相同键 | `execReplication.c` 的 ERROR 分支 | 核对数据归属，修复冲突并验证回放 |
-| `pg_stat_subscription_stats` 整行为空 | 统计还没被刷出去 | `pgstat_subscription.c:116-121` 的 flush 回调 | `pg_stat_force_next_flush()` |
+| `pg_stat_subscription_stats` 整行为空 | 统计还没被刷出去 | `pgstat_subscription.c:pgstat_subscription_flush_cb` 的 flush 回调 | `pg_stat_force_next_flush()` |
 
 ## 16 常见误区
 
@@ -2214,14 +2214,14 @@ INSERT/UPDATE/DELETE，靠 replica identity 或主键找行。发布端的触发
 **误区二：「BEGIN 消息一到，本地事务就开了」。**
 本地事务是**懒开**的：`apply_handle_begin` 只设标志位，
 真正 `StartTransactionCommand` 的是第一条要落地的 DML
-（`worker.c:499-513`）。一条全被跳过的远端事务在本地不产生任何事务。
+（`worker.c`）。一条全被跳过的远端事务在本地不产生任何事务。
 
 **误区三：「冲突会被解决」。**
 唯一键冲突使事务失败，行缺失跳过该行，来源不同仍尝试更新。三者都可能需要业务对账。
 
 **误区四：「replication origin 存在行里」。**
 不在。origin 存在**提交时间戳**里（`pg_commit_ts`），行的 `xmin` 指向那个事务，
-`TransactionIdGetCommitTsData` 再把 origin 取出来（`conflict.c:84`）。
+`TransactionIdGetCommitTsData` 再把 origin 取出来（`conflict.c:GetTupleTransactionInfo`）。
 所以不开 `track_commit_timestamp` 就查不出 origin。
 
 **误区五：「表同步完了就等于能收增量」。**
@@ -2235,12 +2235,12 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 **误区七：「并行 apply 会打乱提交顺序」。**
 不会。顺序由 `ParallelApplyWorkerShared.xact_state` 加
 `pa_lock_transaction` / `pa_unlock_transaction` 这把锁保证
-（`worker_internal.h:144-153`）。并行 worker 只能并行**做 DML**，
+（`worker_internal.h:ParallelApplyWorkerShared`）。并行 worker 只能并行**做 DML**，
 提交还是一个一个来。
 
 **误区八：「generic message 通道可以拿来传 DDL，所以上游已经支持 DDL 复制了」。**
 发布端会发 generic message，订阅端**收到就丢**
-（`worker.c:3457-3464` 是空分支）。通道存在不等于功能存在。
+（`worker.c` 是空分支）。通道存在不等于功能存在。
 
 ## 17 反模式
 
@@ -2260,116 +2260,116 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
-| worker 类型枚举 | `src/include/replication/worker_internal.h:29-35` | `LogicalRepWorkerType` |
-| worker 槽位结构 | `src/include/replication/worker_internal.h:37-95` | `LogicalRepWorker` |
-| 并行共享结构 | `src/include/replication/worker_internal.h:138-183` | `ParallelApplyWorkerShared` |
-| 事务状态枚举 | `src/include/replication/worker_internal.h:103-108` | `ParallelTransState` |
-| 文件集状态枚举 | `src/include/replication/worker_internal.h:126-132` | `PartialFileSetState` |
-| worker 类型判定 | `src/include/replication/worker_internal.h:334-352` | `am_tablesync_worker` 等 |
-| apply worker 入口 | `src/backend/replication/logical/worker.c:4850-4865` | `ApplyWorkerMain` |
-| worker 公共初始化 | `src/backend/replication/logical/worker.c:4814-4848` | `SetupApplyOrSyncWorker` |
-| worker 库初始化 | `src/backend/replication/logical/worker.c:4696` | `InitializeLogRepWorker` |
-| leader 主流程 | `src/backend/replication/logical/worker.c:4583-4687` | `run_apply_worker` |
-| 错误处理与 origin 回滚 | `src/backend/replication/logical/worker.c:4543-4576` | `start_apply` |
-| origin 名字生成 | `src/backend/replication/logical/worker.c:419-433` | `ReplicationOriginNameForLogicalRep` |
-| origin 重置 | `src/backend/replication/logical/worker.c:4806-4811` | `replorigin_reset` |
-| 收包主循环 | `src/backend/replication/logical/worker.c:3611` | `LogicalRepApplyLoop` |
-| 协议分发 | `src/backend/replication/logical/worker.c:3405-3510` | `apply_dispatch` |
-| 执行器上下文 | `src/backend/replication/logical/worker.c:201-211` | `ApplyExecutionData` |
-| 事务步进 | `src/backend/replication/logical/worker.c:499-528` | `begin/end_replication_step` |
-| BEGIN 处理 | `src/backend/replication/logical/worker.c:1001-1019` | `apply_handle_begin` |
-| COMMIT 处理 | `src/backend/replication/logical/worker.c:1026-1047` | `apply_handle_commit` |
-| 提交与 origin 记账 | `src/backend/replication/logical/worker.c:2274-2324` | `apply_handle_commit_internal` |
-| 哪些关系要落地 | `src/backend/replication/logical/worker.c:459-490` | `should_apply_changes_for_rel` |
-| INSERT 处理 | `src/backend/replication/logical/worker.c:2404-2488` | `apply_handle_insert` |
-| INSERT 落地 | `src/backend/replication/logical/worker.c:2495-2514` | `apply_handle_insert_internal` |
-| UPDATE 处理 | `src/backend/replication/logical/worker.c:2558-2675` | `apply_handle_update` |
-| UPDATE 落地与冲突 | `src/backend/replication/logical/worker.c:2682-2766` | `apply_handle_update_internal` |
-| DELETE 处理 | `src/backend/replication/logical/worker.c:2773-2860` | `apply_handle_delete` |
-| DELETE 落地与冲突 | `src/backend/replication/logical/worker.c:2867-2925` | `apply_handle_delete_internal` |
-| 找本地对应行 | `src/backend/replication/logical/worker.c:2938-2998` | `FindReplTupleInLocalRel` |
-| 分区路由 | `src/backend/replication/logical/worker.c:3004` | `apply_handle_tuple_routing` |
-| TRUNCATE 处理 | `src/backend/replication/logical/worker.c:3277` | `apply_handle_truncate` |
-| 流式事务分发 | `src/backend/replication/logical/worker.c:550-609` | `handle_streamed_transaction` |
-| 流式事务动作枚举 | `src/backend/replication/logical/worker.c:260-270` | `TransApplyAction` |
-| 动作判定 | `src/backend/replication/logical/worker.c:5232-5273` | `get_transaction_apply_action` |
-| STREAM START | `src/backend/replication/logical/worker.c:1500` | `apply_handle_stream_start` |
-| STREAM COMMIT | `src/backend/replication/logical/worker.c:2164-2269` | `apply_handle_stream_commit` |
-| spool 回放 | `src/backend/replication/logical/worker.c:2034-2159` | `apply_spooled_messages` |
-| 两阶段 BEGIN | `src/backend/replication/logical/worker.c:1052-1076` | `apply_handle_begin_prepare` |
-| 两阶段 PREPARE | `src/backend/replication/logical/worker.c:1118-1178` | `apply_handle_prepare` |
-| 两阶段 GID 与 origin | `src/backend/replication/logical/worker.c:1081-1113` | `apply_handle_prepare_internal` |
-| 两阶段 COMMIT | `src/backend/replication/logical/worker.c:1189-1227` | `apply_handle_commit_prepared` |
-| 两阶段 ROLLBACK | `src/backend/replication/logical/worker.c:1238-1291` | `apply_handle_rollback_prepared` |
-| 流式两阶段 | `src/backend/replication/logical/worker.c:1296-1434` | `apply_handle_stream_prepare` |
-| ORIGIN 消息 | `src/backend/replication/logical/worker.c:1441-1454` | `apply_handle_origin` |
-| RELATION 消息 | `src/backend/replication/logical/worker.c:2334-2347` | `apply_handle_relation` |
-| 远端→本地映射 | `src/backend/replication/logical/relation.c:349` | `logicalrep_rel_open` |
-| origin 会话变量 | `src/include/replication/origin.h:43-45` | 三个全局变量 |
-| origin 槽位分配 | `src/backend/replication/logical/origin.c:1119-1204` | `replorigin_session_setup` |
-| origin 进度推进 | `src/backend/replication/logical/origin.c:1241-1253` | `replorigin_session_advance` |
-| 提交时写 origin | `src/backend/access/transam/xact.c:1419-1420` | `replorigin` 判定 |
-| 提交时写 origin | `src/backend/access/transam/xact.c:1469-1474` | `TransactionTreeSetCommitTsData` |
-| origin 写进 WAL 记录 | `src/backend/access/transam/xloginsert.c:846-852` | `XLR_BLOCK_ID_ORIGIN` |
-| 冲突类型枚举 | `src/include/replication/conflict.h:31-59` | `ConflictType` |
-| 冲突类型计数 | `src/include/replication/conflict.h:61` | `CONFLICT_NUM_TYPES` |
-| 冲突元信息结构 | `src/include/replication/conflict.h:66-77` | `ConflictTupleInfo` |
-| 冲突类型名 | `src/backend/replication/logical/conflict.c:26-34` | `ConflictTypeNames` |
-| 读 origin 与提交时间 | `src/backend/replication/logical/conflict.c:61-85` | `GetTupleTransactionInfo` |
-| 上报冲突 | `src/backend/replication/logical/conflict.c:102-131` | `ReportApplyConflict` |
-| 收集唯一索引 | `src/backend/replication/logical/conflict.c:137-162` | `InitConflictIndexes` |
-| 冲突错误码 | `src/backend/replication/logical/conflict.c:167-185` | `errcode_apply_conflict` |
-| 冲突详情拼装 | `src/backend/replication/logical/conflict.c:197-308` | `errdetail_apply_conflict` |
-| 冲突计数上报 | `src/backend/utils/activity/pgstat_subscription.c:45-55` | `pgstat_report_subscription_conflict` |
-| 冲突统计刷新 | `src/backend/utils/activity/pgstat_subscription.c:116-121` | flush 回调 |
-| 冲突统计列 | `src/backend/utils/adt/pgstatfuncs.c:2206` | `confl_insert_exists` 等 |
-| 冲突统计视图 | `src/backend/catalog/system_views.sql:1384-1399` | `pg_stat_subscription_stats` |
-| 表同步状态常量 | `src/include/catalog/pg_subscription_rel.h:62-74` | `SUBREL_STATE_*` |
-| 表 COPY | `src/backend/replication/logical/tablesync.c:1142-1283` | `copy_table` |
-| 表同步主流程 | `src/backend/replication/logical/tablesync.c:1318-1598` | `LogicalRepSyncTableStart` |
-| 表同步 slot 名 | `src/backend/replication/logical/tablesync.c:1302-1308` | `ReplicationSlotNameForTablesync` |
-| 同步状态推进 | `src/backend/replication/logical/tablesync.c:418-689` | `process_syncing_tables_for_apply` |
-| SYNCDONE → READY | `src/backend/replication/logical/tablesync.c:468-520` | 状态切换与 origin 清理 |
-| 同步入口分发 | `src/backend/replication/logical/tablesync.c:694-720` | `process_syncing_tables` |
-| 槽位同步查询 | `src/backend/replication/logical/slotsync.c:836-852` | `synchronize_slots` |
-| 槽位同步单槽 | `src/backend/replication/logical/slotsync.c:652-829` | `synchronize_one_slot` |
-| 槽位同步 worker | `src/backend/replication/logical/slotsync.c:1457` | `ReplSlotSyncWorkerMain` |
-| launcher 主循环 | `src/backend/replication/logical/launcher.c:1131-1258` | `ApplyLauncherMain` |
-| worker 注册 | `src/backend/replication/logical/launcher.c:309-530` | `logicalrep_worker_launch` |
-| 三种 worker 入口名 | `src/backend/replication/logical/launcher.c:475-507` | bgw 函数名分叉 |
-| launcher 注册 | `src/backend/replication/logical/launcher.c:928-956` | `ApplyLauncherRegister` |
-| 并行启动条件 | `src/backend/replication/logical/applyparallelworker.c:264-316` | `pa_can_start` |
-| 并行共享内存 | `src/backend/replication/logical/applyparallelworker.c:326-397` | `pa_setup_dsm` |
-| 并行 worker 拉起 | `src/backend/replication/logical/applyparallelworker.c:403-459` | `pa_launch_parallel_worker` |
-| 并行 worker 分配 | `src/backend/replication/logical/applyparallelworker.c:469-512` | `pa_allocate_worker` |
-| 并行 worker 入口 | `src/backend/replication/logical/applyparallelworker.c:865-995` | `ParallelApplyWorkerMain` |
-| 协议消息枚举 | `src/include/replication/logicalproto.h:57-78` | `LogicalRepMsgType` |
-| 协议版本 | `src/include/replication/logicalproto.h:40-45` | 版本号常量 |
-| generic message 写 WAL | `src/backend/replication/logical/message.c:42-81` | `LogLogicalMessage` |
-| generic message 编解码 | `src/backend/replication/logical/proto.c:639-661` | `logicalrep_write_message` |
-| 发布端发 message | `src/backend/replication/pgoutput/pgoutput.c:1721-1760` | `pgoutput_message` |
-| 订阅创建/刷新 | `src/backend/commands/subscriptioncmds.c:565`、`:846` | `CreateSubscription`、`AlterSubscription_refresh` |
-| 复制 worker 相关 GUC | `src/backend/utils/misc/guc_tables.c:3362-3392` | `max_logical_replication_workers` 等 |
+| worker 类型枚举 | `src/include/replication/worker_internal.h:LogicalRepWorkerType` | `LogicalRepWorkerType` |
+| worker 槽位结构 | `src/include/replication/worker_internal.h:LogicalRepWorker` | `LogicalRepWorker` |
+| 并行共享结构 | `src/include/replication/worker_internal.h:ParallelApplyWorkerShared` | `ParallelApplyWorkerShared` |
+| 事务状态枚举 | `src/include/replication/worker_internal.h:ParallelTransState` | `ParallelTransState` |
+| 文件集状态枚举 | `src/include/replication/worker_internal.h:PartialFileSetState` | `PartialFileSetState` |
+| worker 类型判定 | `src/include/replication/worker_internal.h:am_tablesync_worker` | `am_tablesync_worker` 等 |
+| apply worker 入口 | `src/backend/replication/logical/worker.c:ApplyWorkerMain` | `ApplyWorkerMain` |
+| worker 公共初始化 | `src/backend/replication/logical/worker.c:SetupApplyOrSyncWorker` | `SetupApplyOrSyncWorker` |
+| worker 库初始化 | `src/backend/replication/logical/worker.c:InitializeLogRepWorker` | `InitializeLogRepWorker` |
+| leader 主流程 | `src/backend/replication/logical/worker.c:run_apply_worker` | `run_apply_worker` |
+| 错误处理与 origin 回滚 | `src/backend/replication/logical/worker.c:start_apply` | `start_apply` |
+| origin 名字生成 | `src/backend/replication/logical/worker.c:ReplicationOriginNameForLogicalRep` | `ReplicationOriginNameForLogicalRep` |
+| origin 重置 | `src/backend/replication/logical/worker.c:replorigin_reset` | `replorigin_reset` |
+| 收包主循环 | `src/backend/replication/logical/worker.c:LogicalRepApplyLoop` | `LogicalRepApplyLoop` |
+| 协议分发 | `src/backend/replication/logical/worker.c:apply_dispatch` | `apply_dispatch` |
+| 执行器上下文 | `src/backend/replication/logical/worker.c:ApplyExecutionData` | `ApplyExecutionData` |
+| 事务步进 | `src/backend/replication/logical/worker.c:begin_replication_step` | `begin/end_replication_step` |
+| BEGIN 处理 | `src/backend/replication/logical/worker.c:apply_handle_begin` | `apply_handle_begin` |
+| COMMIT 处理 | `src/backend/replication/logical/worker.c:apply_handle_commit` | `apply_handle_commit` |
+| 提交与 origin 记账 | `src/backend/replication/logical/worker.c:apply_handle_commit_internal` | `apply_handle_commit_internal` |
+| 哪些关系要落地 | `src/backend/replication/logical/worker.c:should_apply_changes_for_rel` | `should_apply_changes_for_rel` |
+| INSERT 处理 | `src/backend/replication/logical/worker.c:apply_handle_insert` | `apply_handle_insert` |
+| INSERT 落地 | `src/backend/replication/logical/worker.c:apply_handle_insert_internal` | `apply_handle_insert_internal` |
+| UPDATE 处理 | `src/backend/replication/logical/worker.c:apply_handle_update` | `apply_handle_update` |
+| UPDATE 落地与冲突 | `src/backend/replication/logical/worker.c:apply_handle_update_internal` | `apply_handle_update_internal` |
+| DELETE 处理 | `src/backend/replication/logical/worker.c:apply_handle_delete` | `apply_handle_delete` |
+| DELETE 落地与冲突 | `src/backend/replication/logical/worker.c:apply_handle_delete_internal` | `apply_handle_delete_internal` |
+| 找本地对应行 | `src/backend/replication/logical/worker.c:FindReplTupleInLocalRel` | `FindReplTupleInLocalRel` |
+| 分区路由 | `src/backend/replication/logical/worker.c:apply_handle_tuple_routing` | `apply_handle_tuple_routing` |
+| TRUNCATE 处理 | `src/backend/replication/logical/worker.c:apply_handle_truncate` | `apply_handle_truncate` |
+| 流式事务分发 | `src/backend/replication/logical/worker.c:handle_streamed_transaction` | `handle_streamed_transaction` |
+| 流式事务动作枚举 | `src/backend/replication/logical/worker.c:TRANS_LEADER_APPLY` | `TransApplyAction` |
+| 动作判定 | `src/backend/replication/logical/worker.c:get_transaction_apply_action` | `get_transaction_apply_action` |
+| STREAM START | `src/backend/replication/logical/worker.c:apply_handle_stream_start` | `apply_handle_stream_start` |
+| STREAM COMMIT | `src/backend/replication/logical/worker.c:apply_handle_stream_commit` | `apply_handle_stream_commit` |
+| spool 回放 | `src/backend/replication/logical/worker.c:apply_spooled_messages` | `apply_spooled_messages` |
+| 两阶段 BEGIN | `src/backend/replication/logical/worker.c:apply_handle_begin_prepare` | `apply_handle_begin_prepare` |
+| 两阶段 PREPARE | `src/backend/replication/logical/worker.c:apply_handle_prepare` | `apply_handle_prepare` |
+| 两阶段 GID 与 origin | `src/backend/replication/logical/worker.c:apply_handle_prepare_internal` | `apply_handle_prepare_internal` |
+| 两阶段 COMMIT | `src/backend/replication/logical/worker.c:apply_handle_commit_prepared` | `apply_handle_commit_prepared` |
+| 两阶段 ROLLBACK | `src/backend/replication/logical/worker.c:apply_handle_rollback_prepared` | `apply_handle_rollback_prepared` |
+| 流式两阶段 | `src/backend/replication/logical/worker.c:apply_handle_stream_prepare` | `apply_handle_stream_prepare` |
+| ORIGIN 消息 | `src/backend/replication/logical/worker.c:apply_handle_origin` | `apply_handle_origin` |
+| RELATION 消息 | `src/backend/replication/logical/worker.c:apply_handle_relation` | `apply_handle_relation` |
+| 远端→本地映射 | `src/backend/replication/logical/relation.c:logicalrep_rel_open` | `logicalrep_rel_open` |
+| origin 会话变量 | `src/include/replication/origin.h:replorigin_session_origin` | 三个全局变量 |
+| origin 槽位分配 | `src/backend/replication/logical/origin.c:replorigin_session_setup` | `replorigin_session_setup` |
+| origin 进度推进 | `src/backend/replication/logical/origin.c:replorigin_session_advance` | `replorigin_session_advance` |
+| 提交时写 origin | `src/backend/access/transam/xact.c:RecordTransactionCommit` | `replorigin` 判定 |
+| 提交时写 origin | 同上 | `TransactionTreeSetCommitTsData` |
+| origin 写进 WAL 记录 | `src/backend/access/transam/xloginsert.c:XLogRecordAssemble` | `XLR_BLOCK_ID_ORIGIN` |
+| 冲突类型枚举 | `src/include/replication/conflict.h:CT_INSERT_EXISTS` | `ConflictType` |
+| 冲突类型计数 | `src/include/replication/conflict.h:CONFLICT_NUM_TYPES` | `CONFLICT_NUM_TYPES` |
+| 冲突元信息结构 | `src/include/replication/conflict.h:ConflictTupleInfo` | `ConflictTupleInfo` |
+| 冲突类型名 | `src/backend/replication/logical/conflict.c:ConflictTypeNames` | `ConflictTypeNames` |
+| 读 origin 与提交时间 | `src/backend/replication/logical/conflict.c:GetTupleTransactionInfo` | `GetTupleTransactionInfo` |
+| 上报冲突 | `src/backend/replication/logical/conflict.c:ReportApplyConflict` | `ReportApplyConflict` |
+| 收集唯一索引 | `src/backend/replication/logical/conflict.c:InitConflictIndexes` | `InitConflictIndexes` |
+| 冲突错误码 | `src/backend/replication/logical/conflict.c:errcode_apply_conflict` | `errcode_apply_conflict` |
+| 冲突详情拼装 | `src/backend/replication/logical/conflict.c:errdetail_apply_conflict` | `errdetail_apply_conflict` |
+| 冲突计数上报 | `src/backend/utils/activity/pgstat_subscription.c:pgstat_report_subscription_conflict` | `pgstat_report_subscription_conflict` |
+| 冲突统计刷新 | `src/backend/utils/activity/pgstat_subscription.c:pgstat_subscription_flush_cb` | flush 回调 |
+| 冲突统计列 | `src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_subscription_stats` | `confl_insert_exists` 等 |
+| 冲突统计视图 | `src/backend/catalog/system_views.sql` | `pg_stat_subscription_stats` |
+| 表同步状态常量 | `src/include/catalog/pg_subscription_rel.h:SUBREL_STATE_INIT` | `SUBREL_STATE_*` |
+| 表 COPY | `src/backend/replication/logical/tablesync.c:copy_table` | `copy_table` |
+| 表同步主流程 | `src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart` | `LogicalRepSyncTableStart` |
+| 表同步 slot 名 | `src/backend/replication/logical/tablesync.c:ReplicationSlotNameForTablesync` | `ReplicationSlotNameForTablesync` |
+| 同步状态推进 | `src/backend/replication/logical/tablesync.c:process_syncing_tables_for_apply` | `process_syncing_tables_for_apply` |
+| SYNCDONE → READY | 同上 | 状态切换与 origin 清理 |
+| 同步入口分发 | `src/backend/replication/logical/tablesync.c:process_syncing_tables` | `process_syncing_tables` |
+| 槽位同步查询 | `src/backend/replication/logical/slotsync.c:synchronize_slots` | `synchronize_slots` |
+| 槽位同步单槽 | `src/backend/replication/logical/slotsync.c:synchronize_one_slot` | `synchronize_one_slot` |
+| 槽位同步 worker | `src/backend/replication/logical/slotsync.c:ReplSlotSyncWorkerMain` | `ReplSlotSyncWorkerMain` |
+| launcher 主循环 | `src/backend/replication/logical/launcher.c:ApplyLauncherMain` | `ApplyLauncherMain` |
+| worker 注册 | `src/backend/replication/logical/launcher.c:logicalrep_worker_launch` | `logicalrep_worker_launch` |
+| 三种 worker 入口名 | 同上 | bgw 函数名分叉 |
+| launcher 注册 | `src/backend/replication/logical/launcher.c:ApplyLauncherRegister` | `ApplyLauncherRegister` |
+| 并行启动条件 | `src/backend/replication/logical/applyparallelworker.c:pa_can_start` | `pa_can_start` |
+| 并行共享内存 | `src/backend/replication/logical/applyparallelworker.c:pa_setup_dsm` | `pa_setup_dsm` |
+| 并行 worker 拉起 | `src/backend/replication/logical/applyparallelworker.c:pa_launch_parallel_worker` | `pa_launch_parallel_worker` |
+| 并行 worker 分配 | `src/backend/replication/logical/applyparallelworker.c:pa_allocate_worker` | `pa_allocate_worker` |
+| 并行 worker 入口 | `src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerMain` | `ParallelApplyWorkerMain` |
+| 协议消息枚举 | `src/include/replication/logicalproto.h:LogicalRepMsgType` | `LogicalRepMsgType` |
+| 协议版本 | `src/include/replication/logicalproto.h:LOGICALREP_PROTO_MIN_VERSION_NUM` | 版本号常量 |
+| generic message 写 WAL | `src/backend/replication/logical/message.c:LogLogicalMessage` | `LogLogicalMessage` |
+| generic message 编解码 | `src/backend/replication/logical/proto.c:logicalrep_write_message` | `logicalrep_write_message` |
+| 发布端发 message | `src/backend/replication/pgoutput/pgoutput.c:pgoutput_message` | `pgoutput_message` |
+| 订阅创建/刷新 | `src/backend/commands/subscriptioncmds.c:CreateSubscription`、`src/backend/commands/subscriptioncmds.c:AlterSubscription_refresh` | `CreateSubscription`、`AlterSubscription_refresh` |
+| 复制 worker 相关 GUC | `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt` | `max_logical_replication_workers` 等 |
 
 ## 19 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| 订阅端有几个进程 | launcher 一个 + leader 一个 + tablesync 每表一个 + parallel 按需 | `launcher.c:1131`、`worker.c:4850` |
-| 协议消息怎么分发 | `apply_dispatch` 按 `LogicalRepMsgType` 的字节值 switch | `worker.c:3405` |
-| 一条远端事务对应几个本地事务 | 一个；且本地事务是懒开的 | `worker.c:499-513`、`worker.c:2274-2324` |
-| 执行器上下文是什么 | `ApplyExecutionData`，每条 DML 重建 | `worker.c:201-211` |
-| 怎么认出自家写入 | origin 写进 commit timestamp，读回靠 `GetTupleTransactionInfo` | `origin.h:43`、`conflict.c:61-85` |
-| origin 在哪落账 | `pg_commit_ts`，不是行里 | `xact.c:1469-1474` |
-| UPDATE/DELETE 怎么找行 | replica identity / 主键索引，没有则顺序扫描 | `worker.c:2938-2998` |
-| 流式事务怎么办 | 先落 spool 文件，事务结束时回放 | `worker.c:2034-2159` |
-| 两阶段怎么办 | 本地重算 GID，PREPARE + COMMIT PREPARED | `worker.c:1081-1113` |
-| 表同步怎么交接 | `DATASYNC → FINISHEDCOPY → SYNCWAIT → CATCHUP → SYNCDONE → READY` | `tablesync.c:468-520` |
-| 冲突有哪些类型 | 七种，顺序对应统计下标 | `conflict.h:31-59` |
+| 订阅端有几个进程 | launcher 一个 + leader 一个 + tablesync 每表一个 + parallel 按需 | `launcher.c:ApplyLauncherMain`、`worker.c` |
+| 协议消息怎么分发 | `apply_dispatch` 按 `LogicalRepMsgType` 的字节值 switch | `worker.c` |
+| 一条远端事务对应几个本地事务 | 一个；且本地事务是懒开的 | `worker.c`、`worker.c` |
+| 执行器上下文是什么 | `ApplyExecutionData`，每条 DML 重建 | `worker.c` |
+| 怎么认出自家写入 | origin 写进 commit timestamp，读回靠 `GetTupleTransactionInfo` | `origin.h:replorigin_session_origin`、`conflict.c:GetTupleTransactionInfo` |
+| origin 在哪落账 | `pg_commit_ts`，不是行里 | `xact.c:RecordTransactionCommit` |
+| UPDATE/DELETE 怎么找行 | replica identity / 主键索引，没有则顺序扫描 | `worker.c` |
+| 流式事务怎么办 | 先落 spool 文件，事务结束时回放 | `worker.c` |
+| 两阶段怎么办 | 本地重算 GID，PREPARE + COMMIT PREPARED | `worker.c` |
+| 表同步怎么交接 | `DATASYNC → FINISHEDCOPY → SYNCWAIT → CATCHUP → SYNCDONE → READY` | `tablesync.c:process_syncing_tables_for_apply` |
+| 冲突有哪些类型 | 七种，顺序对应统计下标 | `conflict.h:CT_INSERT_EXISTS` |
 | 冲突怎么处理 | 来源差异仍尝试更新，缺行跳过，唯一键冲突使事务失败 | `worker.c`、`execReplication.c` |
-| 并行 apply 靠什么保序 | `xact_state` + `pa_lock_transaction` | `worker_internal.h:144-153` |
-| 上游支持 DDL 复制吗 | **不支持**；协议里没有 DDL 消息 | `logicalproto.h:57-78` |
-| 订阅端怎么处理 `'M'` 消息 | 收到就丢 | `worker.c:3457-3464` |
+| 并行 apply 靠什么保序 | `xact_state` + `pa_lock_transaction` | `worker_internal.h:ParallelApplyWorkerShared` |
+| 上游支持 DDL 复制吗 | **不支持**；协议里没有 DDL 消息 | `logicalproto.h:LogicalRepMsgType` |
+| 订阅端怎么处理 `'M'` 消息 | 收到就丢 | `worker.c` |
 | 仓库里那批 DDL 文档是什么 | 内部设计稿，不是已实现功能 | L15 目录下的设计文档 |
 
 ## 20 同系列前后文

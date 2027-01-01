@@ -74,7 +74,7 @@ flowchart TB
 
 三套 pglogical 进程的分工：supervisor 随 postmaster 常驻，按需拉起 manager 与 apply；manager 每个装了扩展的数据库一个；apply 每条订阅一个。
 
-原生那侧的 `logical replication launcher` 也是 background worker，注册现场在 `src/backend/replication/logical/launcher.c:927-957`——内核在 postmaster 启动序列里替它把名字写死。两个实例的进程列表里各有一个，与 pglogical 无关。
+原生那侧的 `logical replication launcher` 也是 background worker，注册现场在 `src/backend/replication/logical/launcher.c:ApplyLauncherRegister`——内核在 postmaster 启动序列里替它把名字写死。两个实例的进程列表里各有一个，与 pglogical 无关。
 
 supervisor 这种进程是静态 worker，注册走 `RegisterBackgroundWorker`，而内核注释写得很直白：这条路只有 postmaster 与「被 shared_preload_libraries 装载的模块的 _PG_init」能走，否则注册直接没有效果：
 
@@ -146,7 +146,7 @@ max_wal_senders = 10
 shared_preload_libraries = 'pglogical'
 ```
 
-五个参数个个有内核户口。`wal_level` 默认不是 logical 而是 replica，登记处见 `src/backend/utils/misc/guc_tables.c:5268-5276`：
+五个参数个个有内核户口。`wal_level` 默认不是 logical 而是 replica，登记处见 `src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum`：
 
 ```c
 /* src/backend/utils/misc/guc_tables.c:5268-5276（节选） */
@@ -157,9 +157,9 @@ shared_preload_libraries = 'pglogical'
 
 `PGC_POSTMASTER` 意味着改完必须重启实例；默认值那行的 `WAL_LEVEL_REPLICA` 就是「不配就起不来逻辑解码」的出处。
 
-`max_wal_senders` 与 `max_replication_slots` 的登记在 `src/backend/utils/misc/guc_tables.c:3071-3090`，默认都是 10——管的是同时能跑的 walsender 数与同时能定义的槽数。
+`max_wal_senders` 与 `max_replication_slots` 的登记在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`，默认都是 10——管的是同时能跑的 walsender 数与同时能定义的槽数。
 
-真正容易漏的是 `max_worker_processes`，默认只有 8（登记在 `src/backend/utils/misc/guc_tables.c:3349-3359`）。pglogical 的 supervisor、每个库的 manager、每条订阅的 apply，全从同一个 worker 数组抢位，数组长度就是这个参数。静态注册阶段超了会直接拒掉，报错与提示的原文如下：
+真正容易漏的是 `max_worker_processes`，默认只有 8（登记在 `guc_tables.c:ConfigureNamesInt`）。pglogical 的 supervisor、每个库的 manager、每条订阅的 apply，全从同一个 worker 数组抢位，数组长度就是这个参数。静态注册阶段超了会直接拒掉，报错与提示的原文如下：
 
 ```c
 /* src/backend/postmaster/bgworker.c:994-1011（节选） */
@@ -183,13 +183,13 @@ shared_preload_libraries = 'pglogical'
 	process_shared_preload_libraries();
 ```
 
-MaxBackends 的算式在 `src/backend/utils/init/postinit.c:543-570`，注释明说「必须在 shared_preload_libraries 改完 GUC 之后算」。
+MaxBackends 的算式在 `src/backend/utils/init/postinit.c:InitializeMaxBackends`，注释明说「必须在 shared_preload_libraries 改完 GUC 之后算」。
 
 算式本体是 `MaxConnections + autovacuum_worker_slots + max_worker_processes + max_wal_senders + NUM_SPECIAL_WORKER_PROCS`，pglogical 的三套 worker 都记在 `max_worker_processes` 一项里。
 
 所以 `shared_preload_libraries` 与进程配额改完必须重启，reload 没用。
 
-`shared_preload_libraries` 本身的登记在 `src/backend/utils/misc/guc_tables.c:4494-4503`，`PGC_POSTMASTER` 且仅超级用户可改。
+`shared_preload_libraries` 本身的登记在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesString`，`PGC_POSTMASTER` 且仅超级用户可改。
 
 启动数据库并配置插件：
 
@@ -218,9 +218,9 @@ shared_preload_libraries = 'pglogical'
 port=5433
 ```
 
-`port` 同样是 POSTMASTER 级参数，落到 `PostPortNumber` 这个全局变量（`src/backend/utils/misc/guc_tables.c:2530-2537`）。
+`port` 同样是 POSTMASTER 级参数，落到 `PostPortNumber` 这个全局变量（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）。
 
-订阅端要不要 `wal_level = logical`？严格说它自己不发起解码：内核对解码的闸门是 `wal_level >= logical`（第四步引原文），对建槽的下限则是 `replica`，见 `src/backend/replication/slot.c:1534-1550`。
+订阅端要不要 `wal_level = logical`？严格说它自己不发起解码：内核对解码的闸门是 `wal_level >= logical`（第四步引原文），对建槽的下限则是 `replica`，见 `src/backend/replication/slot.c:CheckSlotRequirements`。
 
 `CheckSlotRequirements` 里两道检查，`max_replication_slots` 为 0 或 `wal_level` 低于 replica 都直接报错。两端同配是初稿口径，好处是这台实例随时能翻成级联发布端，不用回来补配置再重启一轮。
 
@@ -312,7 +312,7 @@ postgres(# );
 
 返回值 `1763399739` 是订阅 id，记住它——第五步进程列表里 apply 进程名后半段就是这串数。
 
-这条命令在发布端那一侧干的是建槽。内核入口是 walsender 的 `CREATE_REPLICATION_SLOT`（`src/backend/replication/walsender.c:1219`），逻辑槽分支先过「实例配没配好逻辑解码」这道检查，再以临时槽的方式建出来、对准一致性点、最后转正：
+这条命令在发布端那一侧干的是建槽。内核入口是 walsender 的 `CREATE_REPLICATION_SLOT`（`src/backend/replication/walsender.c:CreateReplicationSlot`），逻辑槽分支先过「实例配没配好逻辑解码」这道检查，再以临时槽的方式建出来、对准一致性点、最后转正：
 
 ```c
 /* src/backend/replication/walsender.c:1256-1366（节选） */
@@ -336,7 +336,7 @@ postgres(# );
 
 `CreateInitDecodingContext` 的第一个参数 `cmd->plugin` 就是槽要挂的输出插件名，pglogical 的订阅用的是它自家的 `pglogical_output`。
 
-插件能不能挂上框架，由 `LoadOutputPlugin`（`src/backend/replication/logical/logical.c:829-848`）决定：找 `_PG_output_plugin_init` 符号，再逐个验 begin / change / commit 三个必填回调，缺一个就报错。
+插件能不能挂上框架，由 `LoadOutputPlugin`（`src/backend/replication/logical/logical.c:LoadOutputPlugin`）决定：找 `_PG_output_plugin_init` 符号，再逐个验 begin / change / commit 三个必填回调，缺一个就报错。
 
 那张契约表的细节，pglogical详解 的「核心机制一」整节都在讲。上面节选里那句 `CheckLogicalDecodingRequirements` 是闸门本体，`wal_level` 不够直接拒：
 
@@ -372,7 +372,7 @@ dys      1222722 1201049  0 02:51 ?        00:00:00 postgres: walsender dys 127.
 先看两个实例各一份的三个名字：
 
 - `pglogical supervisor`——它就是第二步里那个必须预载才能注册的静态 worker，进程在，说明 `shared_preload_libraries` 配对了；
-- `pglogical manager 5`——订阅建好后才出现。数字 5 是 postgres 库的 oid，initdb 把它写死为 5（`src/include/catalog/pg_database.h:112`）；manager 是「每个装了扩展的数据库一个」的那层；
+- `pglogical manager 5`——订阅建好后才出现。数字 5 是 postgres 库的 oid，initdb 把它写死为 5（`src/include/catalog/pg_database.h:DECLARE_OID_DEFINING_MACRO`）；manager 是「每个装了扩展的数据库一个」的那层；
 - `logical replication launcher`——随 postmaster 启动就有，内核自家的进程。
 
 只在订阅端一侧出现的：
@@ -381,11 +381,11 @@ dys      1222722 1201049  0 02:51 ?        00:00:00 postgres: walsender dys 127.
 
 只在发布端一侧出现的：
 
-- `walsender dys 127.0.0.1(57692) START_REPLICATION`——标题尾巴 `START_REPLICATION` 来自复制命令分发处的 `set_ps_display(cmdtag)`（`src/backend/replication/walsender.c:2200-2211`）。
+- `walsender dys 127.0.0.1(57692) START_REPLICATION`——标题尾巴 `START_REPLICATION` 来自复制命令分发处的 `set_ps_display(cmdtag)`（`src/backend/replication/walsender.c:exec_replication_command`）。
 
-`StartLogicalReplication`（`src/backend/replication/walsender.c:1474-1544`）是逻辑分支的入口：过闸门、抓槽、`CreateDecodingContext` 建解码上下文、进 `WalSndLoop(XLogSendLogical)` 主循环。
+`StartLogicalReplication`（`src/backend/replication/walsender.c:StartLogicalReplication`）是逻辑分支的入口：过闸门、抓槽、`CreateDecodingContext` 建解码上下文、进 `WalSndLoop(XLogSendLogical)` 主循环。
 
-还有一眼「不该出现而没出现」：原生的 apply 进程叫 `logical replication apply worker`，tablesync 的叫 `logical replication tablesync worker`，名字由内核 launcher 动态注册时起（`src/backend/replication/logical/launcher.c:479-501`）。
+还有一眼「不该出现而没出现」：原生的 apply 进程叫 `logical replication apply worker`，tablesync 的叫 `logical replication tablesync worker`，名字由内核 launcher 动态注册时起（`launcher.c:logicalrep_worker_launch`）。
 
 进程列表里没有这些名字——pglogical 的 apply 是它自己写的 worker，不走内核 launcher 的注册路径。进程名就是「通道换没换」的第一判据。
 
@@ -552,9 +552,9 @@ ReorderBufferCommit(ReorderBuffer *rb, TransactionId xid,
 }
 ```
 
-重放循环里每条变更经 `ReorderBufferApplyChange`（`src/backend/replication/logical/reorderbuffer.c:2069-2081`）分派到 `rb->apply_change`，这个函数指针在解码上下文建立时被指到 `change_cb_wrapper`。
+重放循环里每条变更经 `ReorderBufferApplyChange`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferApplyChange`）分派到 `rb->apply_change`，这个函数指针在解码上下文建立时被指到 `change_cb_wrapper`。
 
-wrapper 设置好输出状态后调插件填的回调表，`ctx->callbacks.change_cb(...)` 的调用点在 `src/backend/replication/logical/logical.c:1215`。
+wrapper 设置好输出状态后调插件填的回调表，`ctx->callbacks.change_cb(...)` 的调用点在 `src/backend/replication/logical/logical.c:change_cb_wrapper`。
 
 第三段在插件内部：pglogical_output 认得队列表的 INSERT，按消息语义发给 apply，SQL 分支在订阅端执行。插件与 apply 都是 pglogical 自己的代码，不在本地核验树里，逐行拆解见 pglogical详解 的「核心机制五」。
 
@@ -636,7 +636,7 @@ SELECT subname, subenabled, subslotname FROM pg_subscription;
 SELECT * FROM pglogical.show_subscription_table('subscription1','test_lo');
 ```
 
-`pg_replication_slots` 视图的列正本在 `src/backend/catalog/system_views.sql:1019-1043`，`plugin` 与 `active` 两列就是判定图 Q3 那一叉要看的：
+`pg_replication_slots` 视图的列正本在 `src/backend/catalog/system_views.sql:pg_get_replication_slots`，`plugin` 与 `active` 两列就是判定图 Q3 那一叉要看的：
 
 ```sql
 # src/backend/catalog/system_views.sql:1019-1043（节选）

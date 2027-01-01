@@ -63,7 +63,7 @@ description: "先定义 \"资深\"——不要被 \"老员工 / 工龄 10 年\" 
 ### 1.1 资深 = 6 个硬指标全部满足
 
 | # | 硬指标 | 不算 | 算 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | **PG 主干 commit 数** | 0 | ≥ 30 个 merged commit |
 | 2 | **修复 / 设计子系统** | 0 | ≥ 1 个子系统的 co-maintainer |
 | 3 | **发表的设计文档** | 0 篇 | ≥ 1 篇 RFC（≥ 5000 字） |
@@ -76,7 +76,7 @@ description: "先定义 \"资深\"——不要被 \"老员工 / 工龄 10 年\" 
 ### 1.2 资深 ≠ 的 4 种假象
 
 | 假象 | 为什么不算 |
-|---|---|
+| --- | --- |
 | **读了 10 年 PG 源码** | 读 ≠ 改 ≠ 贡献 |
 | **写了 50 篇文档** | reading notes ≠ design doc |
 | **搭了无数 PG 环境** | ops ≠ development |
@@ -339,7 +339,7 @@ graph TB
 我把 35 篇 + 1 篇（新增 RangeVar）按主题分类：
 
 | L | 主题 | 已有文档数 | 代表 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | L1 | 进程层 | 4 | postgresql-background-worker, postgresql-parallel-worker, postgresql-latch-mechanism |
 | L2 | SQL 处理 | 1 | postgresql-rangevar-and-data-structures |
 | L3 | 优化层 | 0 | **缺**（重点拓展） |
@@ -428,7 +428,7 @@ graph TB
 ### 4.2 14 个节点的 21 个数据结构 + 18 个子系统
 
 | # | 节点 | 21 个数据结构 | 涉及子系统 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | libpq 接收 | `PGconn`, `PGresAttdesc` | libpq / FE-BE 协议 |
 | 2 | 词法分析 | `YYSTYPE`, token | parser (Bison) |
 | 3 | 语法分析 | `RawStmt`, `RangeVar` | parser |
@@ -950,11 +950,11 @@ PG 倾向于**显式 / 冗长 / 显式可见**的代码，**拒绝宏 / 模板 /
 **对比**：
 
 | PG | 其他 |
-|---|---|
+| --- | --- |
 | HeapTupleHeader 字段逐个访问 | union + 抽象类 |
 | ereport(ERROR/FATAL/LOG) 显式 5 级 | 异常体系 |
 | MemoryContext 显式构造 / 释放 | RAII |
-| RangeTblEntry（转换 RangeVar）| 编译器自动 |
+| RangeTblEntry（转换 RangeVar） | 编译器自动 |
 
 **研究过程**：
 - PG 代码看起来"啰嗦"——这是**刻意为之**，**易调试**
@@ -1012,7 +1012,7 @@ PG 不做"magic"，**所有变更都要显式**。
 ### 7.1 项目难度分级
 
 | 级别 | 描述 | 时间 | 例 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | L1 | 修改 / 添加 GUC | 1~3 天 | 写一个 pg_test_tiny_int |
 | L3 | 修意式错误 | 3~7 天 | 加个新错误码 |
 | L5 | 修已知 bug | 1~2 周 | TODO 中的 GUC |
@@ -1044,7 +1044,7 @@ graph TB
 ### 7.3 每个项目的源码定位 + 依赖子系统
 
 | 项目 | 源码定位 | 主要子系统 | 难度 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1. ereport 消息 | `utils/error/ereport.c` | 错误处理 | L1 |
 | 2. 新 GUC | `utils/misc/guc.c` | 配置管理 | L1 |
 | 3. SQL 函数 | `utils/adt/` | SQL 引擎 | L1 |
@@ -1405,7 +1405,7 @@ gantt
 ```
 
 | 时间 | 关键产出 | 验证指标 |
-|---|---|---|
+| --- | --- | --- |
 | 2026-10 | 编译 PG | 能 make install |
 | 2026-11 | 第 1 个 patch | 邮件列表回复 |
 | 2027-01 | 1 个扩展 | 能 CREATE EXTENSION |
@@ -1430,7 +1430,7 @@ graph LR
 ```
 
 | 年度 | 投入 | 累计 | 角色 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 2026 | 600 小时 | 0 patch | L1: Reader |
 | 2027 | 1000 小时 | 30 patch + 1 ext + 1 talk | L2: Modifier |
 | 2028 | 1200 小时 | 1 feature + 100 patch | L3: Designer |
@@ -1459,8 +1459,8 @@ graph LR
 
 ### 10.4 3 年 vs 5 年 vs 10 年的差距
 
-| 维度 | 3 年（L3 入门）| 5 年（Senior）| 10 年（Committer）|
-|---|---|---|---|
+| 维度 | 3 年（L3 入门） | 5 年（Senior） | 10 年（Committer） |
+| --- | --- | --- | --- |
 | Patch 数 | 30~50 | 100+ | 300+ |
 | Feature | 1 | 3+ | 10+ |
 | Subsystem | 0 | co-maintain 1 | maintain 2+ |
@@ -1645,7 +1645,7 @@ typedef struct AbstractTuple_v1 ...  // ❌ PG 不喜欢
 ## 附录 A：18 个月的可验证 KPI
 
 | 月份 | KPI | 数字 |
-|---|---|---|
+| --- | --- | --- |
 | 2026-10 | 编译 PG | 100% |
 | 2026-11 | patch 提交 | 1 |
 | 2026-12 | patch commit | 1 |
@@ -1669,7 +1669,7 @@ typedef struct AbstractTuple_v1 ...  // ❌ PG 不喜欢
 ## 附录 B：关键源码文件速查表
 
 | 子系统 | 关键文件 | 行数 |
-|---|---|---|
+| --- | --- | --- |
 | Postmaster | `src/backend/postmaster/postmaster.c` | 3500 |
 | Parser | `src/backend/parser/gram.y` | 18000 |
 | Analyzer | `src/backend/parser/analyze.c` | 3500 |
@@ -1691,7 +1691,7 @@ typedef struct AbstractTuple_v1 ...  // ❌ PG 不喜欢
 ## 附录 C：7 篇必读 paper
 
 | # | Paper | 价值 |
-|---|---|---|
+| --- | --- | --- |
 | 1 | ARIES: A Transaction Recovery Method（IBM 1992） | WAL 算法鼻祖 |
 | 2 | The Design of the POSTGRES Rules System（Stonebraker 1990） | PG 规则系统 |
 | 3 | MVCC vs 2PL（PG 官方设计文档） | 隔离级别 |

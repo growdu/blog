@@ -121,8 +121,8 @@ flowchart TB
 
 打开 `src/backend/main/main.c`，看完头 230 行就明白了：
 
-- `src/backend/main/main.c:71 (main)` —— 整个 PG 的 C 进程入口；唯一一个 main() 函数
-- `src/backend/main/main.c:206 (switch dispatch_option)` —— 根据第一个 `--xxx` 参数分流
+- `src/backend/main/main.c:main` —— 整个 PG 的 C 进程入口；唯一一个 main() 函数
+- `main()` (switch dispatch_option) —— 根据第一个 `--xxx` 参数分流
 
 ```mermaid
 flowchart LR
@@ -184,18 +184,18 @@ switch (dispatch_option)
 
 ## 三、PostmasterMain：开机自检的 8 个阶段
 
-`PostmasterMain(argc, argv)` 是 postmaster 的"开机八段"。源文件 `src/backend/postmaster/postmaster.c`，从 `493` 行开始执行，到 `1400` 行进入 `ServerLoop()` 之前分以下阶段：
+`PostmasterMain(argc, argv)` 是 postmaster 的"开机八段"。源文件 `src/backend/postmaster/postmaster.c`，从 `PostmasterMain()` 行开始执行，到 `src/backend/postmaster/postmaster.c:PostmasterMain` 行进入 `ServerLoop()` 之前分以下阶段：
 
 | 阶段 | 关键动作 | 核心文件:行 |
 | --- | --- | --- |
-| ① 信号屏蔽 | `pqinitmask()` + `sigprocmask(SIG_SETMASK, &BlockSig, NULL)` | `postmaster.c:548` |
-| ② 安装信号处理器 | SIGHUP→reload，SIGINT/SIGTERM/SIGQUIT→shutdown，SIGUSR1→pmsignal，SIGCHLD→子进程退出 | `postmaster.c:552` |
-| ③ GUC 解析 | `InitializeGUCOptions()` + `getopt("B:bC:c:D:d:EeFf:h:ijk:lN:OPp:r:S:sTt:W:-:")` | `postmaster.c:619` |
-| ④ 数据目录与 pg_control 校验 | `checkDataDir()` + `checkControlFile()` | `postmaster.c:1097,1515` |
-| ⑤ 装载 HBA / IDENT | `load_hba()` / `load_ident()` | `postmaster.c:1340,1352` |
-| ⑥ 提交 `postmaster.pid` 锁文件 | `CreateDataDirLockFile()` + `AddToDataDirLockFile(LOCK_FILE_LINE_PM_STATUS, PM_STATUS_STARTING)` | `postmaster.c:1390` |
-| ⑦ 创建共享内存 + 信号量 | `CreateSharedMemoryAndSemaphores()` | `ipci.c:200` |
-| ⑧ fork 后台进程 + 进入 ServerLoop | `StartChildProcess(B_*)` + `ServerLoop()` | `postmaster.c:1386,1400` |
+| ① 信号屏蔽 | `pqinitmask()` + `sigprocmask(SIG_SETMASK, &BlockSig, NULL)` | `postmaster.c:PostmasterMain` |
+| ② 安装信号处理器 | SIGHUP→reload，SIGINT/SIGTERM/SIGQUIT→shutdown，SIGUSR1→pmsignal，SIGCHLD→子进程退出 | 同上 |
+| ③ GUC 解析 | `InitializeGUCOptions()` + `getopt("B:bC:c:D:d:EeFf:h:ijk:lN:OPp:r:S:sTt:W:-:")` | 同上 |
+| ④ 数据目录与 pg_control 校验 | `checkDataDir()` + `checkControlFile()` | `PostmasterMain` / `postmaster.c:checkControlFile` |
+| ⑤ 装载 HBA / IDENT | `load_hba()` / `load_ident()` | `PostmasterMain` |
+| ⑥ 提交 `postmaster.pid` 锁文件 | `CreateDataDirLockFile()` + `AddToDataDirLockFile(LOCK_FILE_LINE_PM_STATUS, PM_STATUS_STARTING)` | `PostmasterMain` |
+| ⑦ 创建共享内存 + 信号量 | `CreateSharedMemoryAndSemaphores()` | `ipci.c:CreateSharedMemoryAndSemaphores` |
+| ⑧ fork 后台进程 + 进入 ServerLoop | `StartChildProcess(B_*)` + `ServerLoop()` | `PostmasterMain` |
 
 最具决定性的是第 ⑦ 步。我们单独挖出来看一下（`src/backend/storage/ipc/ipci.c`）：
 
@@ -245,7 +245,7 @@ StartupStatus = STARTUP_RUNNING;
 
 ## 四、ServerLoop：24/7 的 accept 大堂经理
 
-`ServerLoop()` 是 postmaster 的主循环——一个永不返回的 `for(;;)`。核心逻辑在 `src/backend/postmaster/postmaster.c:1652-1810`。
+`ServerLoop()` 是 postmaster 的主循环——一个永不返回的 `for(;;)`。核心逻辑在 `src/backend/postmaster/postmaster.c:ServerLoop`。
 
 ```c
 /* src/backend/postmaster/postmaster.c:1652 - 节选 */
@@ -338,7 +338,7 @@ sequenceDiagram
 
 ## 五、子进程家族：从 spawn 到死，谁是谁
 
-PG 维护一个 `BackendType` 枚举加上一个 `child_process_kinds[]` 数组（`src/backend/postmaster/launch_backend.c:154`），把子进程按"职能"分桶：
+PG 维护一个 `BackendType` 枚举加上一个 `child_process_kinds[]` 数组（`src/backend/postmaster/launch_backend.c:restore_backend_variables`），把子进程按"职能"分桶：
 
 ```c
 /* src/backend/postmaster/launch_backend.c:154 - 节选 */
@@ -364,7 +364,7 @@ static child_process_kind child_process_kinds[] = {
 };
 ```
 
-每个桶对应一个 Main 函数，挂上 shmem 标志位。`postmaster_child_launch()`（`launch_backend.c:229`）做了所有 fork 后子进程的开始动作：
+每个桶对应一个 Main 函数，挂上 shmem 标志位。`postmaster_child_launch()`（`launch_backend.c:postmaster_child_launch`）做了所有 fork 后子进程的开始动作：
 
 ```mermaid
 flowchart TB
@@ -388,7 +388,7 @@ flowchart TB
     class C3,C4,C5,R leaf
 ```
 
-**`postmaster_child_launch()` 的 Unix 分支**（`launch_backend.c:244-291`）做了这么几件事：
+**`postmaster_child_launch()` 的 Unix 分支**（`launch_backend.c:postmaster_child_launch`）做了这么几件事：
 
 1. `pid = fork_process();` —— 真正的 fork 起点
 2. 子进程里：
@@ -420,15 +420,15 @@ void StartupProcessMain(const void *startup_data, size_t startup_data_len) {
 
 - 它的"main loop"就是 `StartupXLOG()` 内部的事——recovery 时连续重放 WAL；正常起来时几乎瞬秒退出。
 - 退出码 = **健康信号**。postmaster 看到 `proc_exit(0)` 才会推进到 `PM_RECOVERY` → `PM_HOT_STANDBY` → `PM_RUN`。
-- `AuxiliaryProcessMainCommon()` 在 `postmaster/auxprocess.c:39`，所有 B_* 类进程（除 user backend）的初始化都走这条共享代码——`InitAuxiliaryProcess`、`BaseInit`、`ProcSignalInit`、建资源所有者、`pgstat_beinit()`。
+- `AuxiliaryProcessMainCommon()` 在 `src/backend/postmaster/auxprocess.c:AuxiliaryProcessMainCommon`，所有 B_* 类进程（除 user backend）的初始化都走这条共享代码——`InitAuxiliaryProcess`、`BaseInit`、`ProcSignalInit`、建资源所有者、`pgstat_beinit()`。
 
 ### 5.2 后台 writer —— 三个"永远不睡"的内勤
 
 | 桶 | 入口函数 | 文件 | 一生职责 |
 | --- | --- | --- | --- |
-| `B_BG_WRITER` | `BackgroundWriterMain` | `postmaster/bgwriter.c:88` | 扫干净 buffer + 在 checkpoint 时刻刷盘 + 产生活跃表项 |
-| `B_CHECKPOINTER` | `CheckpointerMain` | `postmaster/checkpointer.c:182` | 每 `checkpoint_timeout` / WAL 达到 `max_wal_size` 触发一次 checkpoint |
-| `B_WAL_WRITER` | `WalWriterMain` | `postmaster/walwriter.c:88` | 周期把 `wal_buffers` 刷到 WAL 段文件，避免 backend 自己刷 |
+| `B_BG_WRITER` | `BackgroundWriterMain` | `src/backend/postmaster/bgwriter.c:BackgroundWriterMain` | 扫干净 buffer + 在 checkpoint 时刻刷盘 + 产生活跃表项 |
+| `B_CHECKPOINTER` | `CheckpointerMain` | `src/backend/postmaster/checkpointer.c:CheckpointerMain` | 每 `checkpoint_timeout` / WAL 达到 `max_wal_size` 触发一次 checkpoint |
+| `B_WAL_WRITER` | `WalWriterMain` | `src/backend/postmaster/walwriter.c:WalWriterMain` | 周期把 `wal_buffers` 刷到 WAL 段文件，避免 backend 自己刷 |
 
 三者的结构几乎相同：**AuxiliaryProcessMainCommon + sigsetjmp + for-loop + 各自业务**。让我挑最长的 checkpointer 看看：
 
@@ -467,7 +467,7 @@ void CheckpointerMain(const void *startup_data, size_t startup_data_len) {
 
 ### 5.3 用户 backend —— 一个连接一个进程
 
-用户连接进来时的实际入口是 `BackendMain`（`src/backend/tcop/backend_startup.c:76`）：
+用户连接进来时的实际入口是 `BackendMain`（`src/backend/tcop/backend_startup.c:BackendMain`）：
 
 ```c
 void BackendMain(const void *startup_data, size_t startup_data_len) {
@@ -480,7 +480,7 @@ void BackendMain(const void *startup_data, size_t startup_data_len) {
 }
 ```
 
-`PostgresMain`（`src/backend/tcop/postgres.c:4188`）长这样——做装订之前先把活儿干完：
+`PostgresMain`（`src/backend/tcop/postgres.c:PostgresMain`）长这样——做装订之前先把活儿干完：
 
 ```mermaid
 sequenceDiagram
@@ -517,7 +517,7 @@ sequenceDiagram
     PM-->>FE: exit
 ```
 
-`BackendInitialize` 阶段还没碰 shmem（"intentionally"——这样 SIGTERM 才能干净退出，见 `backend_startup.c:188` 注释）。`InitPostgres` 之后才算"真正的 PG 实例就绪"——它做了 catcache 装载、关系缓存重建、`MyDatabaseId` 设定、`MyProc->databaseId` 写好、`xact_workspace` 初始化……
+`BackendInitialize` 阶段还没碰 shmem（"intentionally"——这样 SIGTERM 才能干净退出，见 `backend_startup.c:BackendInitialize` 注释）。`InitPostgres` 之后才算"真正的 PG 实例就绪"——它做了 catcache 装载、关系缓存重建、`MyDatabaseId` 设定、`MyProc->databaseId` 写好、`xact_workspace` 初始化……
 
 到了 `for(;;)` 循环就是日常了：libpq 读消息 → 分发到 `exec_simple_query` / 扩展查询协议路径 / `ProcessUtility` → 回复 message → 落盘 → `ReadyForQuery` → 等待下一条消息。任何异常都通过 `sigsetjmp` 跳回循环顶部、清空 in-progress 事务、回到 ReadyForQuery。
 
@@ -535,7 +535,7 @@ PG 没有 RPC、没有 dbus、没有 zeromq。所有跨进程通信严格走三�
 
 ### 6.1 共享内存：跨进程的"全局对象池"
 
-`shmem` 给所有子进程一个"看得到、改得到同一份数据"的能力。`postmaster` 在 `ipci.c:200` 用 `mmap(MAP_SHARED | MAP_ANONYMOUS)` 或 `shmget(SHMEM_KEY)` 创建一段（实现按平台走），子进程 fork 后继承指针。
+`shmem` 给所有子进程一个"看得到、改得到同一份数据"的能力。`postmaster` 在 `ipci.c:CreateSharedMemoryAndSemaphores` 用 `mmap(MAP_SHARED | MAP_ANONYMOUS)` 或 `shmget(SHMEM_KEY)` 创建一段（实现按平台走），子进程 fork 后继承指针。
 
 主要用户：
 
@@ -698,7 +698,7 @@ stateDiagram-v2
 - startup process 依据 redo 进度，通过 `SendPostmasterSignal(PMSIGNAL_RECOVERY_STARTED)` 推到 `PM_RUN`
 - 或者 hot_standby 模式下推到 `PM_HOT_STANDBY`
 - promote 触发把 `PM_HOT_STANDBY` 推到 `PM_RUN`
-- 用户连接请求触发 `canAcceptConnections(B_BACKEND)`（`postmaster.c:1811`）会根据当前 `pmState` 决定 CAC_OK / CAC_RECOVERY / CAC_SHUTDOWN / CAC_TOOMANY
+- 用户连接请求触发 `canAcceptConnections(B_BACKEND)`（`postmaster.c:canAcceptConnections`）会根据当前 `pmState` 决定 CAC_OK / CAC_RECOVERY / CAC_SHUTDOWN / CAC_TOOMANY
 
 ```c
 /* src/backend/postmaster/postmaster.c:1811 - 节选 CAC 决断 */
@@ -902,7 +902,7 @@ flowchart LR
 #endif                            /* EXEC_BACKEND */
 ```
 
-fork+exec 模式下，子进程不再继承 postmaster 的内存布局，必须通过 `BackendParameters` 结构 + 共享内存反向重连。这就是 `--forkchild=BACKEND` 的来历——postmaster 通过管道（`postmaster_alive_fds[2]`、`syslogPipe[2]`）把参数表喂给子进程，子进程在 `SubPostmasterMain()`（`launch_backend.c:598`）里反向解析。
+fork+exec 模式下，子进程不再继承 postmaster 的内存布局，必须通过 `BackendParameters` 结构 + 共享内存反向重连。这就是 `--forkchild=BACKEND` 的来历——postmaster 通过管道（`postmaster_alive_fds[2]`、`syslogPipe[2]`）把参数表喂给子进程，子进程在 `SubPostmasterMain()`（`launch_backend.c:SubPostmasterMain`）里反向解析。
 
 不在 Windows 平台上你也几乎用不到 `EXEC_BACKEND`。但是因为 `fork()` 在 macOS 某些 race 条件下不再"瞬间"，PG 18 让它变成了**可选**：你可以 `meson configure -Dfork_process_emulation=true` 强制 EXEC_BACKEND 路径来验证你的 GUC/DSM 修改在 fork+exec 模式下是否仍工作。
 
@@ -916,7 +916,7 @@ fork+exec 模式下，子进程不再继承 postmaster 的内存布局，必须�
 
 `PostmasterMain()`、`ServerLoop()` 都是 pg_noreturn。postmaster 一旦死亡，就只剩"OS 端 kill -9 / 9 个 SIGKILL 强杀"才会发生。即使崩了它启动的某个 backend，它也不会 panic——它只是"养"着一堆子进程并清理 slot。
 
-`ExitPostmaster` (`postmaster.c:417`) 是唯一一个合法出口，调用 `proc_exit()`（这个函数会跑所有 `on_proc_exit` 的回调，包括 `unlink_external_pid_file` 删 PID 文件）。
+`ExitPostmaster` (`postmaster.c:unlink_external_pid_file`) 是唯一一个合法出口，调用 `proc_exit()`（这个函数会跑所有 `on_proc_exit` 的回调，包括 `unlink_external_pid_file` 删 PID 文件）。
 
 ### 12.2 子进程类型严格 enumerator 化
 
@@ -1042,49 +1042,49 @@ void LooperMain(const void *startup_data, size_t startup_data_len) {
 按本文出场顺序：
 
 **进程入口与 dispatch：**
-- `src/backend/main/main.c:71 (main)` —— 入口点
-- `src/backend/main/main.c:201 (parse_dispatch_option)` —— 6 种身份分流
-- `src/backend/main/main.c:206 (switch dispatch_option)` —— 路由器
+- `src/backend/main/main.c:main` —— 入口点
+- `src/backend/main/main.c:parse_dispatch_option` —— 6 种身份分流
+- `main()` (switch dispatch_option) —— 路由器
 
 **PostmasterMain 八阶段：**
-- `src/backend/postmaster/postmaster.c:493 (PostmasterMain)` —— 主入口
-- `src/backend/postmaster/postmaster.c:548 (signal setup)` —— 信号屏蔽块
-- `src/backend/postmaster/postmaster.c:1097 (checkDataDir)` —— 数据目录校验
-- `src/backend/postmaster/postmaster.c:1386 (StartChildProcess 三连发)` —— 后台进程拉起
-- `src/backend/storage/ipc/ipci.c:200 (CreateSharedMemoryAndSemaphores)` —— shmem 一次性申请
+- `src/backend/postmaster/postmaster.c:PostmasterMain` —— 主入口
+- `PostmasterMain()` (signal setup) —— 信号屏蔽块
+- `src/backend/postmaster/postmaster.c:checkDataDir` —— 数据目录校验
+- `PostmasterMain()` (StartChildProcess 三连发) —— 后台进程拉起
+- `src/backend/storage/ipc/ipci.c:CreateSharedMemoryAndSemaphores` —— shmem 一次性申请
 
 **ServerLoop 与事件：**
-- `src/backend/postmaster/postmaster.c:1652 (ServerLoop)` —— 主事件循环
-- `src/backend/postmaster/postmaster.c:1811 (canAcceptConnections)` —— CAC 决策
-- `src/backend/postmaster/postmaster.c:1629 (ConfigurePostmasterWaitSet)` —— 注册 wait set
+- `src/backend/postmaster/postmaster.c:ServerLoop` —— 主事件循环
+- `src/backend/postmaster/postmaster.c:canAcceptConnections` —— CAC 决策
+- `src/backend/postmaster/postmaster.c:ConfigurePostmasterWaitSet` —— 注册 wait set
 
 **子进程家族：**
-- `src/backend/postmaster/launch_backend.c:154 (child_process_kinds[])` —— 进程分桶
-- `src/backend/postmaster/launch_backend.c:229 (postmaster_child_launch)` —— fork 触发器
-- `src/backend/postmaster/auxprocess.c:39 (AuxiliaryProcessMainCommon)` —— 后台进程共用 init
-- `src/backend/postmaster/startup.c:216 (StartupProcessMain)` —— startup 进程
-- `src/backend/postmaster/checkpointer.c:182 (CheckpointerMain)` —— checkpointer
-- `src/backend/postmaster/bgwriter.c:88 (BackgroundWriterMain)` —— bgwriter
-- `src/backend/postmaster/walwriter.c:88 (WalWriterMain)` —— walwriter
+- `src/backend/postmaster/launch_backend.c:restore_backend_variables` (child_process_kinds[]) —— 进程分桶
+- `src/backend/postmaster/launch_backend.c:postmaster_child_launch` —— fork 触发器
+- `src/backend/postmaster/auxprocess.c:AuxiliaryProcessMainCommon` —— 后台进程共用 init
+- `src/backend/postmaster/startup.c:StartupProcessMain` —— startup 进程
+- `src/backend/postmaster/checkpointer.c:CheckpointerMain` —— checkpointer
+- `src/backend/postmaster/bgwriter.c:BackgroundWriterMain` —— bgwriter
+- `src/backend/postmaster/walwriter.c:WalWriterMain` —— walwriter
 
 **子进程进入后端：**
-- `src/backend/tcop/backend_startup.c:76 (BackendMain)` —— user backend 入口
-- `src/backend/tcop/backend_startup.c:188 (about signals before shmem)` —— 注释：为什么 BackendInitialize 不碰 shmem
-- `src/backend/tcop/postgres.c:4188 (PostgresMain)` —— 主消息循环
-- `src/backend/utils/init/postinit.c:712 (InitPostgres)` —— 数据库身份初始化
-- `src/backend/utils/init/postinit.c:612 (BaseInit)` —— 内存/catcache/错误系统
+- `src/backend/tcop/backend_startup.c:BackendMain` —— user backend 入口
+- `src/backend/tcop/backend_startup.c:BackendInitialize` (about signals before shmem) —— 注释：为什么 BackendInitialize 不碰 shmem
+- `src/backend/tcop/postgres.c:PostgresMain` —— 主消息循环
+- `src/backend/utils/init/postinit.c:InitPostgres` —— 数据库身份初始化
+- `src/backend/utils/init/postinit.c:BaseInit` —— 内存/catcache/错误系统
 
 **通信路径：**
-- `src/backend/storage/ipc/shmem.c:283 (InitShmemIndex)` —— shmem 索引表
-- `src/backend/storage/ipc/pmsignal.c:165 (SendPostmasterSignal)` —— 后 → postmaster 信号
+- `src/backend/storage/ipc/shmem.c:InitShmemIndex` —— shmem 索引表
+- `src/backend/storage/ipc/pmsignal.c:SendPostmasterSignal` —— 后 → postmaster 信号
 - `src/backend/storage/ipc/procsignal.c` —— postmaster → 指定 backend
 
 **状态机：**
-- `src/backend/postmaster/postmaster.c:336 (typedef enum ... PMState)` —— 状态枚举
+- `src/backend/postmaster/postmaster.c:PM_INIT` (typedef enum ... PMState) —— 状态枚举
 - `src/backend/postmaster/postmaster.c` -- 内嵌注释 `PostmasterStateMachine` 的状态转移表
 
 **关停 + cleanup：**
-- `src/backend/postmaster/postmaster.c:4000+ (CleanupBackend/HandleChildCrash)` —— 子进程死亡协议
+- `src/backend/postmaster/postmaster.c:CleanupBackend` (/HandleChildCrash) —— 子进程死亡协议
 - `src/backend/postmaster/postmaster.c:ExitPostmaster` —— 唯一合法退出
 
 ---

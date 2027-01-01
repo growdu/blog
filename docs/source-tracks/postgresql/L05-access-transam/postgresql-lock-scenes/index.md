@@ -77,7 +77,7 @@ flowchart TB
 ```
 
 八级档位定义在一个枚举里,位掩码按长期打算留了 10 个槽,八级之外
-还有两个空位(`src/include/storage/lock.h:82-83`):
+还有两个空位(`src/include/storage/lock.h:MAX_LOCKMODES`):
 
 ```c
 // src/include/storage/lock.h:82-83
@@ -94,7 +94,7 @@ flowchart TB
 
 最弱的一档是 ACCESS SHARE:一切对表的读取,`SELECT` 打开表就顺手
 拿一把。入口统一在开表,`lockmode` 参数就是档位
-(`src/backend/access/common/relation.c:40-48`):
+(`src/backend/access/common/relation.c:relation_open`):
 
 ```c
 // src/backend/access/common/relation.c:40-48
@@ -119,7 +119,7 @@ relation_open(Oid relationId, LOCKMODE lockmode)
 ```
 
 这把 AS 多半不进主锁表:弱锁有资格走 fastpath,直接记在进程私有
-数组里(`src/backend/storage/lmgr/lock.c:976-987`):
+数组里(`src/backend/storage/lmgr/lock.c:LockAcquireExtended`):
 
 ```c
 // src/backend/storage/lmgr/lock.c:976-987
@@ -139,7 +139,7 @@ relation_open(Oid relationId, LOCKMODE lockmode)
 
 资格由两个条件圈定:mode 小于 SHARE UPDATE EXCLUSIVE(即 AS、RS、
 RX 三档),且本进程的槽位没满——每个分组 16 个槽
-(`src/include/storage/proc.h:98`)。写满之前,SELECT 的表锁连主
+(`src/include/storage/proc.h:FP_LOCK_SLOTS_PER_GROUP`)。写满之前,SELECT 的表锁连主
 哈希表都不碰。
 
 fastpath 的锁不是「丢了账」,是记在别处。`pg_locks` 专门有一列标它:
@@ -155,7 +155,7 @@ fastpath 的锁不是「丢了账」,是记在别处。`pg_locks` 专门有一�
 ```
 
 视图的供给方 `GetLockStatusData` 先扫各进程的私有数组,再扫主锁表
-(`src/backend/storage/lmgr/lock.c:3780-3791`):
+(`src/backend/storage/lmgr/lock.c:GetLockStatusData`):
 
 ```c
 // src/backend/storage/lmgr/lock.c:3780-3791
@@ -180,7 +180,7 @@ anyway」是这层设计的注脚:能走 fastpath 的锁根本不参与冲突,�
 
 资格会反转。强锁请求一来,fastpath 就得让路:先把别人已经记在私有
 数组里的弱锁迁回主锁表,再继续走自己的申请
-(`src/backend/storage/lmgr/lock.c:1025-1031`):
+(`src/backend/storage/lmgr/lock.c:LockAcquireExtended`):
 
 ```c
 // src/backend/storage/lmgr/lock.c:1025-1031
@@ -195,7 +195,7 @@ anyway」是这层设计的注脚:能走 fastpath 的锁根本不参与冲突,�
 
 SHARE UPDATE EXCLUSIVE 是两套规则之间的孤例——既没资格走
 fastpath,也不惊动 fastpath,原因写在注释里
-(`src/backend/storage/lmgr/lock.c:263-264`):
+(`src/backend/storage/lmgr/lock.c:EligibleForRelationFastPath`):
 
 ```c
 // src/backend/storage/lmgr/lock.c:263-264
@@ -208,7 +208,7 @@ fastpath,也不惊动 fastpath,原因写在注释里
 在场把它们挤了下来——这本身就是「表上有维护操作」的间接信号。
 
 三级视角回到同一条 SELECT:读页要抢 buffer 的内容锁,接口是
-`src/backend/storage/buffer/bufmgr.c:5619-5629` 的 `LockBuffer`:
+`src/backend/storage/buffer/bufmgr.c:LockBuffer` 的 `LockBuffer`:
 
 ```c
 // src/backend/storage/buffer/bufmgr.c:5619-5629
@@ -227,7 +227,7 @@ LockBuffer(Buffer buffer, int mode)
 
 内容锁(LWLock)护住「改页内字节」的几十条指令,页头标志位则由更
 底层的原子变量兜着——第一级与第二级的分工在这里看得最清楚。自旋锁
-的实现是一行宏(`src/include/storage/s_lock.h:664-665`):
+的实现是一行宏(`src/include/storage/s_lock.h:S_LOCK`):
 
 ```c
 // src/include/storage/s_lock.h:664-665
@@ -238,7 +238,7 @@ LockBuffer(Buffer buffer, int mode)
 `TAS`(test-and-set)原子指令抢一下,抢不到就进 `s_lock` 原地转圈。
 它没有模式、没有队列、没有 `pg_locks` 条目、没有等待事件——等一个
 自旋锁的时间尺度是纳秒,登记开销比临界区本身还贵。它只露一次脸,
-就是坏掉的时刻(`src/backend/storage/lmgr/s_lock.c:89-90`):
+就是坏掉的时刻(`src/backend/storage/lmgr/s_lock.c:s_lock_stuck`):
 
 ```c
 // src/backend/storage/lmgr/s_lock.c:89-90
@@ -251,11 +251,11 @@ postmaster 重启所有人。生产日志里见到 `stuck spinlock`,基本等于
 「内核 bug 或硬件内存问题」,不是应用层能调的参数。
 
 LWLock 等待看得见,但要运气。睡眠等待的原语是
-`src/backend/storage/lmgr/lwlock.c:1180` 的 `LWLockAcquire`;每个
+`src/backend/storage/lmgr/lwlock.c:LWLockAcquire` 的 `LWLockAcquire`;每个
 等待都在 `pg_stat_activity` 登记(`wait_event_type='LWLock'`)。
 
 `wait_event` 列给出锁名,取值表在
-`src/backend/utils/activity/wait_event_names.txt:311` 起的
+`src/backend/utils/activity/wait_event_names.txt` 起的
 `WaitEventLWLock` 段。等待通常只有微秒——快照大概率错过。
 
 [共享内存篇第三幕](../../L03-storage/postgresql-shmem-scenes/index.html)
@@ -280,7 +280,7 @@ LWLock 在护队列——**等待事件是现象,锁是机制**,读
 
 所有写数据的语句(INSERT/UPDATE/DELETE/MERGE)在表上拿同一个档:
 ROW EXCLUSIVE。冲突规则编码在
-`src/backend/storage/lmgr/lock.c:65` 的 `LockConflicts` 数组,RX
+`src/backend/storage/lmgr/lock.c:LockConflicts` 的 `LockConflicts` 数组,RX
 这一行只有四个 ✕:
 
 ```c
@@ -312,7 +312,7 @@ relation 的 RowExclusive(堆 + 用到的索引各一把)、transactionid
 ## 3. 场景三:改结构——AE 的队列比矩阵多一层
 
 ALTER/DROP/TRUNCATE/VACUUM FULL 拿最重的 ACCESS EXCLUSIVE。ALTER
-的开表参数写得很直(`src/backend/commands/tablecmds.c:1110-1112`):
+的开表参数写得很直(`src/backend/commands/tablecmds.c:DefineRelation`):
 
 ```c
 // src/backend/commands/tablecmds.c:1110-1112
@@ -368,7 +368,7 @@ SELECT:
 的 SELECT——也在队列里**,`granted = f`,最终等了 **8.00 秒**才读
 到数。矩阵只回答「AS 与 AE 冲突」;C 进队列的机理在冲突判定的
 第二步——先查等待者的掩码,再查已持锁的掩码
-(`src/backend/storage/lmgr/lock.c:1088-1097`):
+(`lock.c:LockAcquireExtended`):
 
 ```c
 // src/backend/storage/lmgr/lock.c:1088-1097
@@ -409,7 +409,7 @@ sequenceDiagram
 
 入队位置也有规则,不只是「排到队尾」。正常落队尾;若我已持有的锁
 与队列里某个等待者的申请冲突,则插到那个等待者**前面**——注释把
-两层意图都写了(`src/backend/storage/lmgr/proc.c:1226-1242`):
+两层意图都写了(`src/backend/storage/lmgr/proc.c:JoinWaitQueue`):
 
 ```c
 // src/backend/storage/lmgr/proc.c:1226-1242
@@ -432,7 +432,7 @@ sequenceDiagram
 	 */
 ```
 
-落位动作就两行(`src/backend/storage/lmgr/proc.c:1313-1318`):
+落位动作就两行(`src/backend/storage/lmgr/proc.c:JoinWaitQueue`):
 
 ```c
 // src/backend/storage/lmgr/proc.c:1313-1318
@@ -445,13 +445,13 @@ sequenceDiagram
 ```
 
 本场观察点:`granted = f` 的行就是队列成员名单,`waitstart` 列
-(§1 引过的 `lockfuncs.c:363-366`)给出每位等待者从何时排起;排
+(§1 引过的 `lockfuncs.c:pg_lock_status`)给出每位等待者从何时排起;排
 「谁挡住谁」用 `pg_blocking_pids()`,它读的就是这张等待图。
 
 ## 4. 场景四:建索引——一条命令的两个档位
 
 同一条 CREATE INDEX,带不带 CONCURRENTLY 走两个档,分流写死在一行
-(`src/backend/commands/indexcmds.c:680-684`):
+(`src/backend/commands/indexcmds.c:DefineIndex`):
 
 ```c
 // src/backend/commands/indexcmds.c:680-684
@@ -463,7 +463,7 @@ sequenceDiagram
 ```
 
 VACUUM 是同款分流:非 FULL 拿 SUE,FULL 直接升 AE
-(`src/backend/commands/vacuum.c:2087-2093`):
+(`src/backend/commands/vacuum.c:vacuum_rel`):
 
 ```c
 // src/backend/commands/vacuum.c:2087-2093
@@ -502,7 +502,7 @@ VACUUM 是同款分流:非 FULL 拿 SUE,FULL 直接升 AE
 在两组输出里各自现形。
 
 SUE 的自相冲突还有一个下场在 §1 已见过:它因此没有 fastpath 资格
-(`lock.c:263-264` 的注释)。两个 CIC 互相等是排队的死等,不是死锁
+(`lock.c:EligibleForRelationFastPath` 的注释)。两个 CIC 互相等是排队的死等,不是死锁
 ——检测器不管「自己那一列的 ✕」,只能靠 `lock_timeout` 兜底。普通
 建索引(Share 档)挡写放读,4.01 秒的实验在场景二。
 
@@ -514,7 +514,7 @@ SUE 的自相冲突还有一个下场在 §1 已见过:它因此没有 fastpath 
 
 `SELECT ... FOR UPDATE/FOR SHARE` 这类「读时锁行」,表上拿
 ROW SHARE,行上另走 xmax(§6)。矩阵 RS 行只有两个 ✕,八级里最被
-宽容的一档(`src/backend/storage/lmgr/lock.c:71-72`):
+宽容的一档(`src/backend/storage/lmgr/lock.c:LockConflicts`):
 
 ```c
 // src/backend/storage/lmgr/lock.c:71-72
@@ -539,7 +539,7 @@ EXCLUSIVE 和 AE。换成 EX 持表再跑:
 EXCLUSIVE/AE 连读加锁都拒。
 
 EX 的内置用户是 `REFRESH MATERIALIZED VIEW CONCURRENTLY`
-(`src/backend/commands/matview.c:127-128`):
+(`src/backend/commands/matview.c:ExecRefreshMatView`):
 
 ```c
 // src/backend/commands/matview.c:127-128
@@ -553,7 +553,7 @@ SRE 的分界线在这一格:挡不挡「读加锁」。批量导入想放报表
 任何人锁行,用 EX。
 
 手工档位的 mode 直接来自语句,`LOCK TABLE` 命令把 `lockstmt->mode`
-原样递进开表流程(`src/backend/commands/lockcmds.c:40-57`):
+原样递进开表流程(`src/backend/commands/lockcmds.c:LockTableCommand`):
 
 ```c
 // src/backend/commands/lockcmds.c:40-57
@@ -586,7 +586,7 @@ LockTableCommand(LockStmt *lockstmt)
 ## 6. 场景六:行上的两套账——xmax 不出门,重量级才现形
 
 表锁八级之下,行上另有四个模式,定义与 SQL 的对应关系源码注释写得
-明明白白(`src/include/nodes/lockoptions.h:49-59`):
+明明白白(`src/include/nodes/lockoptions.h:LockTupleMode`):
 
 ```c
 // src/include/nodes/lockoptions.h:49-59
@@ -641,8 +641,8 @@ transactionid`),而不是在等「那一行」——改键更新让外键检查�
 构成真冲突,B 的等待以事务号为锚。
 
 外键检查的 SQL 长什么样,源码注释自己写了
-(`src/backend/utils/adt/ri_triggers.c:396-414`),拼串落点在
-`src/backend/utils/adt/ri_triggers.c:450`:
+(`src/backend/utils/adt/ri_triggers.c:RI_FKey_check`),拼串落点在
+`RI_FKey_check()`:
 
 ```c
 // src/backend/utils/adt/ri_triggers.c:450
@@ -650,7 +650,7 @@ transactionid`),而不是在等「那一行」——改键更新让外键检查�
 ```
 
 行锁的申请入口统一在 `heap_lock_tuple`
-(`src/backend/access/heap/heapam.c:4793-4800`):
+(`src/backend/access/heap/heapam.c:heap_lock_tuple`):
 
 ```c
 // src/backend/access/heap/heapam.c:4793-4800
@@ -686,14 +686,14 @@ heap_lock_tuple(Relation relation, HeapTuple tuple,
 工——前者是「真争议」的现场登记,后者是等待的锚。
 
 `pg_stat_activity` 里对应的 `wait_event` 取值表在
-`src/backend/utils/activity/wait_event_names.txt:422-423`:tuple 是
+`src/backend/utils/activity/wait_event_names.txt`:tuple 是
 「等这一行」,transactionid 是「等事务收尾」。
 
 ## 7. 场景七:死锁——前两级死不了,第三级会破案
 
 前两级等的是「一线」:自旋锁就一个持有人,LWLock 的等待队列也没有
 环的概念——它们都不会死锁。重量级锁面对多对象占有,环可能出现,
-所以只有它配了检测器(`src/backend/storage/lmgr/deadlock.c:219-220`
+所以只有它配了检测器(`src/backend/storage/lmgr/deadlock.c:DeadLockCheck`
 的 `DeadLockCheck`):
 
 ```c
@@ -704,7 +704,7 @@ DeadLockCheck(PGPROC *proc)
 
 检测分两档。快的一档在入队那一刻:队列前面的等待者与我互为冲突
 (我挡他、他也挡我),当场记下死锁,不用等超时
-(`src/backend/storage/lmgr/proc.c:1266-1276`):
+(`src/backend/storage/lmgr/proc.c:JoinWaitQueue`):
 
 ```c
 // src/backend/storage/lmgr/proc.c:1266-1276
@@ -722,9 +722,9 @@ DeadLockCheck(PGPROC *proc)
 ```
 
 慢的一档是定时检查:入队后睡满 `deadlock_timeout` 才做一次全图搜
-环(默认 1 秒,`src/backend/utils/misc/guc_tables.c:2280`)——多数
+环(默认 1 秒,`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`)——多数
 等待撑不满这个阈值,昂贵的搜环代码不必跑
-(`src/backend/storage/lmgr/proc.c:1373-1380`):
+(`src/backend/storage/lmgr/proc.c:ProcSleep`):
 
 ```c
 // src/backend/storage/lmgr/proc.c:1373-1380
@@ -769,8 +769,8 @@ flowchart LR
 ## 8. 收拢:一次加锁的路径与两个观察视图
 
 七场走完,把一次表锁申请从头到尾串起来。接力从开表开始:
-relation.c:53-55 调 `LockRelationOid`,后者造 tag 并递进
-(`src/backend/storage/lmgr/lmgr.c:106-116`):
+`relation.c` 调 `LockRelationOid`,后者造 tag 并递进
+(`src/backend/storage/lmgr/lmgr.c:LockRelationOid`):
 
 ```c
 // src/backend/storage/lmgr/lmgr.c:106-116
@@ -805,7 +805,7 @@ flowchart TB
 ```
 
 两个观察视图各看哪一段。`pg_locks` 的 16 列是这张路径图的读数
-(`src/backend/utils/adt/lockfuncs.c:116-147`):
+(`src/backend/utils/adt/lockfuncs.c:pg_lock_status`):
 
 ```c
 // src/backend/utils/adt/lockfuncs.c:116-147
@@ -849,7 +849,7 @@ flowchart TB
 
 `pg_stat_activity` 则补前两级:`wait_event_type = Lock` 的
 `wait_event` 取值与 `locktype` 一一对应
-(`src/backend/utils/activity/wait_event_names.txt:418-424`,节选):
+(`src/backend/utils/activity/wait_event_names.txt`,节选):
 
 ```text
 # src/backend/utils/activity/wait_event_names.txt:418-424(节选,省略了中间几行)

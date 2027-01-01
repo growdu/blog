@@ -39,7 +39,7 @@ description: "源码位置:src/backend/utils/misc/guc_tables.c:2604,src/include/
 
 ### 1.1 `logical_decoding_work_mem='64kB'` —— 内存墙被压到 64KB
 
-源码位置:`src/backend/utils/misc/guc_tables.c:2604`,`src/include/replication/reorderbuffer.h:27`。
+源码位置:`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`,`src/include/replication/reorderbuffer.h:logical_decoding_work_mem`。
 
 ```c
 // src/backend/utils/misc/guc_tables.c:2613-2620
@@ -71,7 +71,7 @@ flowchart LR
 
 ### 1.2 `streaming='parallel'` —— 在发布端怎么体现?
 
-源码位置:`src/backend/replication/logical/worker.c:4455-4475`(订阅端发起)。
+源码位置:`src/backend/replication/logical/worker.c:stream_open_and_write_change`(订阅端发起)。
 
 ```c
 // src/backend/replication/logical/worker.c:4499-4510
@@ -97,7 +97,7 @@ flowchart LR
 2. ctx->streaming 被设为 true
 3. Reorder Buffer 的 `ReorderBufferCanStream(rb)` 返回 true
 
-源码 `src/backend/replication/logical/logical.c:238`:
+源码 `src/backend/replication/logical/logical.c:StartupDecodingContext`:
 
 ```c
 // src/backend/replication/logical/logical.c:331-337
@@ -112,7 +112,7 @@ flowchart LR
 
 ### 1.3 输出插件的 6 个 stream callback
 
-源码位置:`src/include/replication/output_plugin.h:235`、`src/backend/replication/pgoutput/pgoutput.c:278`。
+源码位置:`src/include/replication/output_plugin.h:stream_start_cb`、`src/backend/replication/pgoutput/pgoutput.c:_PG_output_plugin_init`。
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:261-287
@@ -148,7 +148,7 @@ _PG_output_plugin_init(OutputPluginCallbacks *cb)
 **6 个 callback 对应 6 类协议消息**:
 
 | Callback | 协议消息 | 含义 |
-|----------|---------|------|
+| --- | --- | --- |
 | `stream_start_cb` | `STREAM_START` (`'S'`) | 开始流式一个事务(可能分多段) |
 | `stream_change_cb` | `STREAM_CHANGE` (在 chunk 内) | 流式一条 INSERT/UPDATE/DELETE |
 | `stream_stop_cb` | `STREAM_STOP` (`'E'`) | 当前 chunk 结束(事务可能继续) |
@@ -158,7 +158,7 @@ _PG_output_plugin_init(OutputPluginCallbacks *cb)
 
 ### 1.4 协议消息类型枚举
 
-源码位置:`src/include/replication/logicalproto.h:57`。
+源码位置:`src/include/replication/logicalproto.h:LogicalRepMsgType`。
 
 ```c
 typedef enum LogicalRepMsgType
@@ -305,7 +305,7 @@ ReorderBufferQueueChange(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn,
 
 ### 2.2 阶段 2:触发 stream 的检查函数
 
-源码位置:`src/backend/replication/logical/reorderbuffer.c:3883`。
+源码位置:`src/backend/replication/logical/reorderbuffer.c:ReorderBufferXidHasBaseSnapshot`。
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4025-4099
@@ -389,7 +389,7 @@ ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
 **关键判断**:
 
 | 条件 | 含义 |
-|------|------|
+| --- | --- |
 | `debug_logical_replication_streaming == BUFFERED && rb->size < limit` | 内存还够,**跳过** |
 | `rb->size >= logical_decoding_work_mem * 1024` | 内存用满,**进入 while 循环** |
 | `ReorderBufferCanStartStreaming(rb)` | snapshot builder 已到 CONSISTENT |
@@ -397,7 +397,7 @@ ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
 
 ### 2.3 阶段 3:挑选"最大可流式"事务
 
-源码位置:`src/backend/replication/logical/reorderbuffer.c:3833`。
+源码位置:`src/backend/replication/logical/reorderbuffer.c:ReorderBufferGetCatalogChangesXacts`。
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:3975-4009
@@ -448,7 +448,7 @@ ReorderBufferLargestStreamableTopTXN(ReorderBuffer *rb)
 
 ### 2.4 阶段 4:实际流式事务
 
-源码位置:`src/backend/replication/logical/reorderbuffer.c:4308`。
+源码位置:`src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeChange`。
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4450-4561
@@ -568,7 +568,7 @@ ReorderBufferStreamTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 ### 2.5 阶段 5:`ReorderBufferProcessTXN` 内部
 
-源码位置:`src/backend/replication/logical/reorderbuffer.c:2198`。
+源码位置:`src/backend/replication/logical/reorderbuffer.c:ReorderBufferResetTXN`。
 
 这是 **发送协议消息的核心循环**:
 
@@ -1210,7 +1210,7 @@ ReorderBufferProcessTXN(ReorderBuffer *rb, ReorderBufferTXN *txn,
 
 ### 2.6 阶段 6:最终 COMMIT 路径
 
-源码位置:`src/backend/replication/logical/reorderbuffer.c:2813`、`ReorderBufferCommit` 在 L2874。
+源码位置:`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommit`、`ReorderBufferCommit` 在 L2874。
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:2826-2879
@@ -1316,7 +1316,7 @@ ReorderBufferStreamCommit(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 ### 3.1 `pgoutput_stream_start` —— 发 STREAM_START
 
-源码位置:`src/backend/replication/pgoutput/pgoutput.c:1838`。
+源码位置:`src/backend/replication/pgoutput/pgoutput.c:pgoutput_stream_start`。
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1838-1864
@@ -1349,7 +1349,7 @@ pgoutput_stream_start(struct LogicalDecodingContext *ctx,
 }
 ```
 
-**协议层**(src/backend/replication/logical/proto.c:1061):
+**协议层**(`src/backend/replication/logical/proto.c:logicalrep_write_stream_start`):
 
 ```c
 // src/backend/replication/logical/proto.c:1061-1073
@@ -1424,7 +1424,7 @@ pgoutput_stream_change(struct LogicalDecodingContext *ctx,
 
 ### 3.3 `pgoutput_stream_stop` —— 发 STREAM_STOP
 
-源码位置:`src/backend/replication/pgoutput/pgoutput.c:1875`。
+源码位置:`src/backend/replication/pgoutput/pgoutput.c:pgoutput_stream_stop`。
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1870-1884
@@ -1457,7 +1457,7 @@ pgoutput_stream_stop(struct LogicalDecodingContext *ctx,
 
 ### 3.4 `pgoutput_stream_commit` —— 发 STREAM_COMMIT
 
-源码位置:`src/backend/replication/pgoutput/pgoutput.c:1924`。
+源码位置:`src/backend/replication/pgoutput/pgoutput.c:pgoutput_stream_commit`。
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1924-1944
@@ -1539,7 +1539,7 @@ sequenceDiagram
 
 ### 3.5 `pgoutput_stream_abort` —— 发 STREAM_ABORT
 
-源码位置:`src/backend/replication/pgoutput/pgoutput.c:1891`。
+源码位置:`src/backend/replication/pgoutput/pgoutput.c:pgoutput_stream_abort`。
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1891-1917
@@ -1577,7 +1577,7 @@ pgoutput_stream_abort(struct LogicalDecodingContext *ctx,
 - `LOGICALREP_STREAM_PARALLEL` 模式:写完整 abort 信息(包含 abort_lsn)
 - 其他模式:只发一个字节的 `'A'`
 
-源码位置:`src/include/catalog/pg_subscription.h:165-177` 定义 streaming mode:
+源码位置:`src/include/catalog/pg_subscription.h:LOGICALREP_STREAM_OFF` 定义 streaming mode:
 
 ```c
 #define LOGICALREP_STREAM_OFF     'f'
@@ -1587,7 +1587,7 @@ pgoutput_stream_abort(struct LogicalDecodingContext *ctx,
 
 ### 3.6 `pgoutput_stream_prepare_txn` —— 发 STREAM_PREPARE
 
-源码位置:`src/backend/replication/pgoutput/pgoutput.c:1955`。
+源码位置:`src/backend/replication/pgoutput/pgoutput.c:pgoutput_stream_prepare_txn`。
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1952-1965
@@ -1613,7 +1613,7 @@ pgoutput_stream_prepare_txn(LogicalDecodingContext *ctx,
 
 ## 四、协议层 wrapper 函数
 
-源码位置:`src/backend/replication/logical/logical.c:81`、`stream_start_cb_wrapper` 在 L1269。
+源码位置:`src/backend/replication/logical/logical.c:stream_start_cb_wrapper`、`stream_start_cb_wrapper` 在 L1269。
 
 逻辑层在 RB 和 pgoutput 之间加了一个 wrapper 层,做事务隔离、错误捕获、上下文保护:
 
@@ -1780,7 +1780,7 @@ flowchart LR
 **对比默认值 64MB**:
 
 | 配置 | 单事务触发频率 | 网络流量 | 订阅端缓冲 |
-|------|--------------|---------|-----------|
+| --- | --- | --- | --- |
 | 64MB | 大事务才会 stream | 少 | 高 |
 | 64KB | 小事务也 stream | 多 | 低 |
 
@@ -1845,7 +1845,7 @@ FROM pg_stat_replication;
 debug_logical_replication_streaming = immediate
 ```
 
-源码位置:`src/backend/utils/misc/guc_tables.c:5418`、`src/backend/replication/logical/reorderbuffer.c:3870`。
+源码位置:`src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum`、`src/backend/replication/logical/reorderbuffer.c:ReorderBufferXidHasBaseSnapshot`。
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4025-4099
@@ -1935,12 +1935,12 @@ ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
 ### 9.1 发布端
 
 | 参数 | 推荐值 | 备注 |
-|------|--------|------|
+| --- | --- | --- |
 | `logical_decoding_work_mem` | 64MB(默认)~ 256MB | **不推荐 64KB**,除非有特定压测需求 |
 | `debug_logical_replication_streaming` | `buffered`(默认) | 生产环境**不要**用 immediate |
 | `wal_level` | `logical` | 必须 |
-| `max_replication_slots` | ≥ 订阅数 + 备用 | |
-| `max_wal_senders` | ≥ `max_replication_slots` | |
+| `max_replication_slots` | ≥ 订阅数 + 备用 |  |
+| `max_wal_senders` | ≥ `max_replication_slots` |  |
 
 ### 9.2 何时用 `logical_decoding_work_mem=64KB`
 
@@ -1961,7 +1961,7 @@ ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
 ## 十、源码速查
 
 | 关注点 | 文件 | 行/函数 |
-|--------|------|---------|
+| --- | --- | --- |
 | `LogicalRepMsgType` 枚举 | `src/include/replication/logicalproto.h` | L57-79 |
 | `logical_decoding_work_mem` GUC | `src/backend/utils/misc/guc_tables.c` | L2604 |
 | `ReorderBufferCheckMemoryLimit` | `src/backend/replication/logical/reorderbuffer.c` | L3883 |

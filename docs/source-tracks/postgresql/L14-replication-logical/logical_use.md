@@ -50,7 +50,7 @@ log_statement = 'all'
 
 初稿还配了 `hot_standby` 等参数——那是物理备库项，逻辑订阅端用不上，本篇摘掉；槽护栏参数见 9.2 节。
 
-`wal_level` 的登记在 `src/backend/utils/misc/guc_tables.c:5269-5276`，默认 `replica`；`max_replication_slots` 默认 10 见 `src/backend/utils/misc/guc_tables.c:3081-3090`。改完重启：
+`wal_level` 的登记在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum`，默认 `replica`；`max_replication_slots` 默认 10 见 `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`。改完重启：
 
 ```bash
 sudo systemctl restart postgresql-18
@@ -239,7 +239,7 @@ PUBLICATION test_pub
 WITH (copy_data = true, create_slot = false, slot_name = 'test_sub');
 ```
 
-为什么必须先建表：apply 侧把发布端表映射到本地表时按「schema 名 + 表名」直接取 OID，取不到就地报错，没有建表分支。容器篇[逻辑复制：Docker 一键拉起集群](./postgresql-logical-replication-docker-setup/index.html)第 3.1 节贴了这段源码（`relation.c:417-424`），两套环境同一行为。
+为什么必须先建表：apply 侧把发布端表映射到本地表时按「schema 名 + 表名」直接取 OID，取不到就地报错，没有建表分支。容器篇[逻辑复制：Docker 一键拉起集群](./postgresql-logical-replication-docker-setup/index.html)第 3.1 节贴了这段源码（`relation.c`），两套环境同一行为。
 
 ### 3.3 起流要过的两道闸
 
@@ -338,7 +338,7 @@ typedef struct xl_smgr_create
 } xl_smgr_create;
 ```
 
-库级 DDL（`CREATE DATABASE` / `DROP DATABASE`）另有 Database 这个 rmgr，记录类型 `XLOG_DBASE_CREATE_FILE_COPY / XLOG_DBASE_CREATE_WAL_LOG / XLOG_DBASE_DROP` 在 `src/include/commands/dbcommands_xlog.h:21-23`。
+库级 DDL（`CREATE DATABASE` / `DROP DATABASE`）另有 Database 这个 rmgr，记录类型 `XLOG_DBASE_CREATE_FILE_COPY / XLOG_DBASE_CREATE_WAL_LOG / XLOG_DBASE_DROP` 在 `src/include/commands/dbcommands_xlog.h:XLOG_DBASE_CREATE_FILE_COPY`。
 
 初稿「DDL 通常记录为 SMGR_CREATE / DBASE_CREATE 等」要收窄：前一类是表级 DDL 的文件动作，后一类只对库级 DDL，表结构变更本体走系统表的 Heap 记录（附录 C.4 有完整样例）。
 
@@ -350,7 +350,7 @@ walsender 侧把 WAL 记录拆成逻辑 change 再攒事务，全链路是：hea
 
 后半段是 `ReorderBufferCommit` 按提交顺序重放 → `pgoutput_change` 按发布清单过滤 → 变成 begin/change/commit 三类协议消息。
 
-入口先做两次丢弃：没有新元组的记录直接退回（TOAST 特例），不属于本库的记录整条退回——DecodeInsert 里 `target_locator.dbOid != ctx->slot->data.database` 即 return（`src/backend/replication/logical/decode.c:901-957`）。「只收本库」在提交闸里再兜一次底。
+入口先做两次丢弃：没有新元组的记录直接退回（TOAST 特例），不属于本库的记录整条退回——DecodeInsert 里 `target_locator.dbOid != ctx->slot->data.database` 即 return（`src/backend/replication/logical/decode.c:DecodeInsert`）。「只收本库」在提交闸里再兜一次底。
 
 ### 4.3 提交那一刻才定去留
 
@@ -414,9 +414,9 @@ SELECT * FROM pg_logical_slot_get_changes('test_slot', NULL, NULL);
 SELECT pg_drop_replication_slot('test_slot');  -- 试验槽用完删除
 ```
 
-SQL 接口与订阅走同一套门槛，只是从函数入口再查一遍（`src/backend/replication/logical/logicalfuncs.c:99-118`，`pg_logical_slot_get_changes_guts` 开头连调 `CheckSlotPermissions` 与 `CheckLogicalDecodingRequirements`）。
+SQL 接口与订阅走同一套门槛，只是从函数入口再查一遍（`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts`，`pg_logical_slot_get_changes_guts` 开头连调 `CheckSlotPermissions` 与 `CheckLogicalDecodingRequirements`）。
 
-起点有个细节：SQL 接口不接受自定义起始位置，`CreateDecodingContext(InvalidXLogRecPtr, …)` 一律从槽记录的 `confirmed_flush` 接着读（`src/backend/replication/logical/logicalfuncs.c:204-209`）。
+起点有个细节：SQL 接口不接受自定义起始位置，`CreateDecodingContext(InvalidXLogRecPtr, …)` 一律从槽记录的 `confirmed_flush` 接着读（`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts`）。
 
 `get_changes` 与 `peek_changes` 的差别就在 `confirm` 布尔上：get 消费完把新位置记回槽里，peek 只看不记。记回的动作是先推 `confirmed_flush` 再标脏、等下一次 checkpoint 落盘：
 
@@ -442,11 +442,11 @@ SQL 接口与订阅走同一套门槛，只是从函数入口再查一遍（`src
 
 两处初稿旧说法一并修正。
 
-其一：「pg_logical 扩展」不存在，`pg_logical_slot_*` 是内核自带的 SQL 接口，pglogical 是第三方扩展；`pg_logical_slot_get_changes` 的完整签名在 `src/backend/catalog/system_functions.sql:416-423`，初稿的三参调用成立是因为 `options` 有默认值。
+其一：「pg_logical 扩展」不存在，`pg_logical_slot_*` 是内核自带的 SQL 接口，pglogical 是第三方扩展；`pg_logical_slot_get_changes` 的完整签名在 `src/backend/catalog/system_functions.sql:pg_logical_slot_get_changes`，初稿的三参调用成立是因为 `options` 有默认值。
 
 其二：初稿附录里 `prefix "pgoutput"; content "BEGIN 1234"` 的样例混淆了两层。pgoutput 的 begin/change/commit 是**协议层**字节流，不落 WAL；落 WAL 的 LogicalMessage 记录只来自 `pg_logical_emit_message`。
 
-这条记录的负载结构（`src/include/replication/message.h:20-31`）是 dbId、transactional、prefix_size、message_size 加一段柔性数组的 payload。
+这条记录的负载结构（`src/include/replication/message.h:xl_logical_message`）是 dbId、transactional、prefix_size、message_size 加一段柔性数组的 payload。
 
 写入侧入口与逐字段落位见同系列 [LogLogicalMessage 详解](./LogLogicalMessage详解.md)，附录 C.5 已按真实输出重写。
 
@@ -454,7 +454,7 @@ SQL 接口与订阅走同一套门槛，只是从函数入口再查一遍（`src
 
 ### 5.1 导出与导入要两个会话
 
-`pg_export_snapshot` 把当前快照写成一个文件，返回文件名作为令牌，实现很短（`src/backend/utils/time/snapmgr.c:1326-1336`，就是 `ExportSnapshot(GetActiveSnapshot())` 的薄封装）。导出与导入必须分两个会话，初稿把两条语句排在同一个代码块里照抄执行不通，这里拆开：
+`pg_export_snapshot` 把当前快照写成一个文件，返回文件名作为令牌，实现很短（`src/backend/utils/time/snapmgr.c:pg_export_snapshot`，就是 `ExportSnapshot(GetActiveSnapshot())` 的薄封装）。导出与导入必须分两个会话，初稿把两条语句排在同一个代码块里照抄执行不通，这里拆开：
 
 ```sql
 -- 会话 A (logical_test): 导出快照
@@ -503,7 +503,7 @@ xip 的语义在两种快照下是反的：普通 MVCC 快照里是「进行中�
 
 ### 5.3 初始拷贝用的一致性快照
 
-`copy_data = true` 的全量拷贝要保证「COPY 读到的数据」与「之后从槽接的增量」不重不漏。tablesync worker 在发布端开 REPEATABLE READ 只读事务，建表同步专用的持久槽时显式要求用这个快照（`tablesync.c:1470-1495`，`CRS_USE_SNAPSHOT`），再把流灌进本地表：
+`copy_data = true` 的全量拷贝要保证「COPY 读到的数据」与「之后从槽接的增量」不重不漏。tablesync worker 在发布端开 REPEATABLE READ 只读事务，建表同步专用的持久槽时显式要求用这个快照（`tablesync.c:LogicalRepSyncTableStart`，`CRS_USE_SNAPSHOT`），再把流灌进本地表：
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1267-1281 - 节选 */
@@ -521,9 +521,9 @@ xip 的语义在两种快照下是反的：普通 MVCC 快照里是「进行中�
 
 ### 6.1 五个 LSN 各自谁在改
 
-`pg_current_wal_lsn()` 返回的是「已写入 WAL 缓冲」的位置，实现就是 `GetXLogWriteRecPtr()` 加一个备库状态防呆（`src/backend/access/transam/xlogfuncs.c:273-287`）。
+`pg_current_wal_lsn()` 返回的是「已写入 WAL 缓冲」的位置，实现就是 `GetXLogWriteRecPtr()` 加一个备库状态防呆（`src/backend/access/transam/xlogfuncs.c:pg_current_wal_lsn`）。
 
-`pg_current_wal_insert_lsn()` 与 `pg_current_wal_flush_lsn()`（`xlogfuncs.c:295` 与 `:316`）分别比它更靠前与更靠后：
+`pg_current_wal_insert_lsn()` 与 `pg_current_wal_flush_lsn()`（`xlogfuncs.c:pg_current_wal_insert_lsn` 与 `xlogfuncs.c:pg_current_wal_flush_lsn`）分别比它更靠前与更靠后：
 
 一条查询把三个位置并排量出来：
 
@@ -589,7 +589,7 @@ StartLogicalReplication(StartReplicationCmd *cmd)
 		}
 ```
 
-反馈间隔由 `wal_receiver_status_interval` 控制，默认 10 秒（`src/backend/utils/misc/guc_tables.c:2318-2326`）——监控上 lag 数字「每 10 秒跳一次」的原因在这。
+反馈间隔由 `wal_receiver_status_interval` 控制，默认 10 秒（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）——监控上 lag 数字「每 10 秒跳一次」的原因在这。
 
 落账的下一跳是槽，确认位置只进不退，防止客户端回退确认造成重复发数据：
 
@@ -614,7 +614,7 @@ LogicalConfirmReceivedLocation(XLogRecPtr lsn)
 			MyReplicationSlot->data.confirmed_flush = lsn;
 ```
 
-同函数后半段处理 `catalog_xmin` 与 `restart_lsn` 的候选值落账；restart_lsn 由解码器在确认之后申请推进（`src/backend/replication/logical/logical.c:1839-1906`），订阅端停机时它停在原地——9.2 节「WAL 只涨不掉」的根源在这。
+同函数后半段处理 `catalog_xmin` 与 `restart_lsn` 的候选值落账；restart_lsn 由解码器在确认之后申请推进（`src/backend/replication/logical/logical.c:LogicalIncreaseRestartDecodingForSlot`），订阅端停机时它停在原地——9.2 节「WAL 只涨不掉」的根源在这。
 
 ### 6.3 事务与 LSN 实验
 
@@ -824,9 +824,9 @@ ReplicationSlotsComputeRequiredLSN(void)
 	LWLockRelease(ReplicationSlotControlLock);
 ```
 
-可见的那条护栏是 `max_slot_wal_keep_size`——默认 -1 不设上限（`src/backend/utils/misc/guc_tables.c:3093-3105`），超限后槽被标失效；连接层的硬超时 `wal_sender_timeout` 默认 60 秒（`guc_tables.c:3106-3116`）。
+可见的那条护栏是 `max_slot_wal_keep_size`——默认 -1 不设上限（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`），超限后槽被标失效；连接层的硬超时 `wal_sender_timeout` 默认 60 秒（`guc_tables.c:ConfigureNamesInt`）。
 
-槽失效时日志按原因给出三种报文之一（`src/backend/replication/slot.c:1670-1718`：`The slot's restart_lsn … exceeds the limit` / `The slot conflicted with xid horizon` / `The slot's idle time … exceeds`）。
+槽失效时日志按原因给出三种报文之一（`src/backend/replication/slot.c:ReportSlotInvalidation`：`The slot's restart_lsn … exceeds the limit` / `The slot conflicted with xid horizon` / `The slot's idle time … exceeds`）。
 
 槽一旦失效，订阅要重建——测试环境建议配 `max_slot_wal_keep_size` 兜底，生产想清楚再动：
 

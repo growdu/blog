@@ -65,9 +65,9 @@ B     I(4)        I(6)  C
 
 ### 带着结果读源码
 
-1. 从 `decode.c:948` 的 INSERT 入队开始。保存点中的写入有自己的子事务 ID。RELEASE 后，外层仍可回滚整笔事务。
-2. 看 `decode.c:717`。解析顶层提交记录时才在这里枚举存活的子事务并调用 `ReorderBufferCommitChild`。第二组中 5 所在的子事务已经回滚，沿 `ReorderBufferAbort` 看清理过程。
-3. 跟到 `reorderbuffer.c:1423` 的 `binaryheap_first`。取走 1 后，父队首变成 3，子队首仍是 2。按变更 LSN 选择下一项，即使把 ID 换成 9、7、1，输出仍按写入顺序。
+1. 从 `decode.c:DecodeInsert` 的 INSERT 入队开始。保存点中的写入有自己的子事务 ID。RELEASE 后，外层仍可回滚整笔事务。
+2. 看 `decode.c:DecodeCommit`。解析顶层提交记录时才在这里枚举存活的子事务并调用 `ReorderBufferCommitChild`。第二组中 5 所在的子事务已经回滚，沿 `ReorderBufferAbort` 看清理过程。
+3. 跟到 `reorderbuffer.c:ReorderBufferIterTXNNext` 的 `binaryheap_first`。取走 1 后，父队首变成 3，子队首仍是 2。按变更 LSN 选择下一项，即使把 ID 换成 9、7、1，输出仍按写入顺序。
 
 这里选用协议 v1，观察非流式事务。若要解释提交前已经收到的片段，继续做[大事务实验](/labs/logical-replication/#stream)。
 
@@ -112,7 +112,7 @@ flowchart LR
 ## 1. 文件定位与规模
 
 | 维度 | 数值 |
-|---|---|
+| --- | --- |
 | 文件路径 | `src/backend/replication/logical/reorderbuffer.c` |
 | 总行数 | 5615 行 |
 | 公共 API 数 | 17 个(extern) |
@@ -126,7 +126,7 @@ flowchart LR
 
 ## 2. 核心数据结构全景
 
-### 2.1 `ReorderBuffer` 顶层结构(`reorderbuffer.h:574-695`)
+### 2.1 `ReorderBuffer` 顶层结构(`reorderbuffer.h:ReorderBufferUpdateProgressTxnCB`)
 
 ```c
 struct ReorderBuffer
@@ -179,7 +179,7 @@ struct ReorderBuffer
 };
 ```
 
-### 2.2 `ReorderBufferTXN` 事务结构(`reorderbuffer.h:293-470`)
+### 2.2 `ReorderBufferTXN` 事务结构(`reorderbuffer.h:rbtxn_get_toptxn`)
 
 ```mermaid
 classDiagram
@@ -226,10 +226,10 @@ classDiagram
 **关键字段分组**:
 
 | 字段组 | 作用 | 写入方 |
-|---|---|---|
+| --- | --- | --- |
 | `xid` / `toplevel_xid` / `toptxn` | 事务标识 + 父子关系 | `ReorderBufferTXNByXid` / `ReorderBufferAssignChild` |
 | `first_lsn` / `final_lsn` / `end_lsn` | LSN 锚点 | WAL 解码时各阶段 |
-| `base_snapshot` / `base_snapshot_lsn` | 起始快照 | `ReorderBufferSetBaseSnapshot`（snapbuild.c:716） |
+| `base_snapshot` / `base_snapshot_lsn` | 起始快照 | `ReorderBufferSetBaseSnapshot`（`snapbuild.c:SnapBuildProcessChange`） |
 | `changes` (dlist) | 变更链表 | `ReorderBufferQueueChange` |
 | `tuplecids` / `tuplecid_hash` | catalog tuple cmin/cmap 映射 | `SnapBuildProcessNewTuple` (snapbuild) |
 | `toast_hash` | TOAST 重组缓存 | `ReorderBufferToastAppendChunk` |
@@ -237,7 +237,7 @@ classDiagram
 | `txn_node` (pairingheap) | 内存压力时按 size 排序 | `ReorderBufferChangeMemoryUpdate` |
 | `size` / `total_size` | 内存占用 | 同上 |
 
-### 2.3 `ReorderBufferChange` 变更结构(`reorderbuffer.h:76-191`)
+### 2.3 `ReorderBufferChange` 变更结构(`reorderbuffer.h:ReorderBufferChange`)
 
 13 种 `action` 决定了 union 的语义:
 
@@ -292,14 +292,14 @@ flowchart TB
 ```
 
 | 索引 | 类型 | 排序键 | 用途 | 关键函数 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `by_txn` | HTAB | xid 哈希 | 主索引,xid -> TXN | `ReorderBufferTXNByXid` (含 1-entry cache) |
 | `toplevel_by_lsn` | dlist | `first_lsn` 升序 | 找最老的 toplevel xact | `ReorderBufferGetOldestTXN` |
 | `txns_by_base_snapshot_lsn` | dlist | `base_snapshot_lsn` 升序 | 算 oldest xmin | `ReorderBufferGetOldestXmin` |
 | `catchange_txns` | dclist | 自定义 | 跟踪 catalog 变化 | `ReorderBufferXidSetCatalogChanges` |
 | `txn_heap` | pairingheap | `total_size` 降序(max-heap) | 内存超限时找最大 TXN 驱逐 | `ReorderBufferLargestTXN` |
 
-**1-entry cache 的设计意图** (`reorderbuffer.c:651-665`):
+**1-entry cache 的设计意图** (`reorderbuffer.c:ReorderBufferTXNByXid`):
 
 ```c
 // by_txn_last_xid + by_txn_last_txn
@@ -317,7 +317,7 @@ if (rb->by_txn_last_xid == xid) {
 
 ### 3.2 3 套 MemoryContext
 
-`ReorderBufferAllocate` (`reorderbuffer.c:324-413`) 创建 4 个 context:
+`ReorderBufferAllocate` (`reorderbuffer.c:ReorderBufferAllocate`) 创建 4 个 context:
 
 ```mermaid
 flowchart TB
@@ -339,7 +339,7 @@ flowchart TB
 ```
 
 | Context | 类型 | 为什么 | 含义 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `ReorderBuffer` (顶层) | AllocSet | 通用 | rb 结构体本身 |
 | `Change` | **Slab** | ReorderBufferChange 全部等大 | 固定大小,无碎片 |
 | `TXN` | **Slab** | ReorderBufferTXN 全部等大 | 同上 |
@@ -347,7 +347,7 @@ flowchart TB
 
 **为什么 Tuple 用 Generation 而不是 Slab?**
 
-`reorderbuffer.c:381-390` 的注释:
+`reorderbuffer.c:ReorderBufferAllocate` 的注释:
 
 > To minimize memory fragmentation caused by long-running transactions with changes spanning multiple memory blocks, we use a single fixed-size memory block for decoded tuple storage. The performance testing showed that the default memory block size maintains logical decoding performance without causing fragmentation due to concurrent transactions.
 
@@ -409,12 +409,12 @@ sequenceDiagram
 WAL 由 `XLogReader` 读取,`decode.c` 的 `DecodeXLogOp` 是入口。它根据 `XLogRecord->xl_info` 分发到 `xl_heap_insert` / `xl_heap_update` / `xl_heap_delete` 等处理函数。
 
 **关键调用**:
-- `ReorderBufferProcessXid` (decode.c:120) — 几乎每个 WAL record 都会调,触发"lazy"的事务结构创建
-- `ReorderBufferAssignChild` (decode.c:107) — 处理子事务声明
+- `ReorderBufferProcessXid` (`decode.c:LogicalDecodingProcessRecord`) — 几乎每个 WAL record 都会调,触发"lazy"的事务结构创建
+- `ReorderBufferAssignChild` (`LogicalDecodingProcessRecord()`) — 处理子事务声明
 
 ### 4.2 阶段 2:变更入队
 
-`ReorderBufferQueueChange`(`reorderbuffer.c:809-870`) 是 **最热路径**,每个 DML 都会走这里:
+`ReorderBufferQueueChange`(`reorderbuffer.c:ReorderBufferQueueChange`) 是 **最热路径**,每个 DML 都会走这里:
 
 ```c
 void ReorderBufferQueueChange(ReorderBuffer *rb, TransactionId xid,
@@ -457,7 +457,7 @@ void ReorderBufferQueueChange(ReorderBuffer *rb, TransactionId xid,
 
 ### 4.3 阶段 3:commit 触发 replay
 
-`ReorderBufferCommit`(`reorderbuffer.c:2874-2896`):
+`ReorderBufferCommit`(`reorderbuffer.c:ReorderBufferCommit`):
 
 ```c
 void ReorderBufferCommit(ReorderBuffer *rb, TransactionId xid,
@@ -472,7 +472,7 @@ void ReorderBufferCommit(ReorderBuffer *rb, TransactionId xid,
 }
 ```
 
-`ReorderBufferReplay`(`reorderbuffer.c:2813-2871`) 是核心 dispatcher:
+`ReorderBufferReplay`(`reorderbuffer.c:ReorderBufferReplay`) 是核心 dispatcher:
 
 ```c
 void ReorderBufferReplay(ReorderBufferTXN *txn, ReorderBuffer *rb, ...)
@@ -509,7 +509,7 @@ void ReorderBufferReplay(ReorderBufferTXN *txn, ReorderBuffer *rb, ...)
 
 ### 4.4 阶段 4:`ReorderBufferProcessTXN` 全景
 
-`reorderbuffer.c:2210-2810`(约 600 行)是 **整个文件最复杂的函数**。
+`reorderbuffer.c:CHANGES_THRESHOLD`(约 600 行)是 **整个文件最复杂的函数**。
 
 ```mermaid
 flowchart TB
@@ -568,7 +568,7 @@ flowchart TB
 
 ## 5. 内存压力管理:`ReorderBufferCheckMemoryLimit`
 
-这是 reorder buffer **最重要的"自我保护"机制**。`reorderbuffer.c:3883-3962`:
+这是 reorder buffer **最重要的"自我保护"机制**。`reorderbuffer.c:ReorderBufferSerializeReserve`:
 
 ```c
 static void ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
@@ -631,7 +631,7 @@ flowchart TB
 
 ### 5.2 Spill-to-Disk 详解:`ReorderBufferSerializeTXN`
 
-`reorderbuffer.c:3963-4057`:
+`reorderbuffer.c:ReorderBufferLargestStreamableTopTXN`:
 
 ```c
 static void ReorderBufferSerializeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
@@ -661,7 +661,7 @@ static void ReorderBufferSerializeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 }
 ```
 
-**Spill 文件路径**(`reorderbuffer.c:279-280`):
+**Spill 文件路径**(`reorderbuffer.c:ReorderBufferCheckAndTruncateAbortedTXN`):
 
 ```c
 #define PG_LOGICAL_DIR "pg_logical"
@@ -677,7 +677,7 @@ ReorderBufferSerializedPath(path, MyReplicationSlot, txn->xid, segno);
 
 ### 5.3 恢复:从 spill 文件回填
 
-`ReorderBufferRestoreChanges`(`reorderbuffer.c:4510-4652`):
+`ReorderBufferRestoreChanges`(`reorderbuffer.c:ReorderBufferRestoreChanges`):
 
 ```c
 static Size ReorderBufferRestoreChanges(ReorderBuffer *rb, ReorderBufferTXN *txn,
@@ -700,7 +700,7 @@ static Size ReorderBufferRestoreChanges(ReorderBuffer *rb, ReorderBufferTXN *txn
 
 ## 6. Streaming 路径:`ReorderBufferStreamTXN`
 
-`reorderbuffer.c:4308-4403`(约 100 行)是 streaming 的核心:
+`reorderbuffer.c:ReorderBufferSerializeChange`(约 100 行)是 streaming 的核心:
 
 ```c
 static void ReorderBufferStreamTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
@@ -746,7 +746,7 @@ static void ReorderBufferStreamTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 ### 6.1 Streaming vs Commit 的差异
 
 | 维度 | `ReorderBufferCommit` | `ReorderBufferStreamTXN` |
-|---|---|---|
+| --- | --- | --- |
 | 触发时机 | 看到 COMMIT WAL | 内存超限,且 output plugin 支持 |
 | 关键字段 | `commit_lsn` / `end_lsn` / `commit_time` | `InvalidXLogRecPtr` |
 | 调 `ProcessTXN` 参数 | `streaming=false` | `streaming=true` |
@@ -765,7 +765,7 @@ streaming 一次后,事务回到内存但 `changes` 列表清空(`Assert(dlist_i
 
 ## 7. Subtransaction 处理:`AssignChild` / `CommitChild`
 
-### 7.1 `ReorderBufferAssignChild`(`reorderbuffer.c:1098-1163`)
+### 7.1 `ReorderBufferAssignChild`(`reorderbuffer.c:ReorderBufferAssignChild`)
 
 ```c
 void ReorderBufferAssignChild(ReorderBuffer *rb, TransactionId xid,
@@ -794,7 +794,7 @@ void ReorderBufferAssignChild(ReorderBuffer *rb, TransactionId xid,
 - 看到 ASSIGN 时**回填**父子关系
 - 已认主的 subtxn 从 `toplevel_by_lsn` 移到 `toptxn->subtxns`
 
-### 7.2 `ReorderBufferCommitChild`(`reorderbuffer.c:1218-1282`)
+### 7.2 `ReorderBufferCommitChild`(`reorderbuffer.c:ReorderBufferCommitChild`)
 
 ```c
 void ReorderBufferCommitChild(ReorderBuffer *rb, TransactionId xid,
@@ -836,12 +836,12 @@ void ReorderBufferCommitChild(ReorderBuffer *rb, TransactionId xid,
 ### 8.1 三种 abort 场景
 
 | 函数 | 触发 | 作用 |
-|---|---|---|
+| --- | --- | --- |
 | `ReorderBufferAbort` | 显式 abort WAL 记录 | 清理已跟踪的 abort xact |
 | `ReorderBufferAbortOld` | server restart 后 | 清理 startup 时已知 aborted 的 xact |
 | `ReorderBufferForget` | `pg_replication_slot_advance` 跳过 | 释放被跳过的 xact(未真正 abort,只是不再需要) |
 
-### 8.2 `ReorderBufferAbort` 详解(`reorderbuffer.c:3077-3122`)
+### 8.2 `ReorderBufferAbort` 详解(`reorderbuffer.c:ReorderBufferAbort`)
 
 ```c
 void ReorderBufferAbort(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn,
@@ -868,7 +868,7 @@ void ReorderBufferAbort(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn,
 - 显式 abort 一定要 **执行 invalidation**(因为 catalog 改动可能要恢复)
 - 跟 `ReorderBufferAbortOld` 区别:old 不执行 invalidation(因为 server 已经 crash 过)
 
-### 8.3 `ReorderBufferAbortOld` 详解(`reorderbuffer.c:3123-3168`)
+### 8.3 `ReorderBufferAbortOld` 详解(`reorderbuffer.c:ReorderBufferAbortOld`)
 
 ```c
 void ReorderBufferAbortOld(ReorderBuffer *rb, TransactionId oldestRunningXid)
@@ -951,8 +951,8 @@ flowchart TB
 ### 9.2 调用方对 reorderbuffer 的 4 类操作
 
 | 操作类型 | 函数 | 调用方 |
-|---|---|---|
-| **结构管理** | `ReorderBufferAllocate` / `ReorderBufferFree` | logical.c:215 / 684 |
+| --- | --- | --- |
+| **结构管理** | `ReorderBufferAllocate` / `ReorderBufferFree` | `logical.c:StartupDecodingContext` / 684 |
 | **状态通知** | `ReorderBufferSetBaseSnapshot` / `AddNewTupleCids` / `XidSetCatalogChanges` | snapbuild.c (snapshot 构建时) |
 | **WAL 解析入队** | `ReorderBufferQueueChange` / `QueueMessage` / `ProcessXid` | decode.c (heap/xact/twophase record) |
 | **事务终止** | `ReorderBufferCommit` / `Prepare` / `FinishPrepared` / `Abort` / `AbortOld` / `Forget` | decode.c (commit/abort WAL records) |
@@ -1052,7 +1052,7 @@ classDiagram
 
 ### 11.1 为什么需要 1-entry cache?
 
-`reorderbuffer.c:651-665` 的注释揭示:
+`reorderbuffer.c:ReorderBufferTXNByXid` 的注释揭示:
 
 ```c
 // 99% 的连续操作都是同一个 xid 的变更(同事务内)
@@ -1095,7 +1095,7 @@ ReorderBufferTXNSizeCompare(...)
 ### 11.4 为什么 Tuple 用 Generation 而 Change 用 Slab?
 
 | 维度 | Slab (Change) | Generation (Tuple) |
-|---|---|---|
+| --- | --- | --- |
 | 大小 | 固定(都是 `ReorderBufferChange` 结构体) | 变长(HeapTuple 数据) |
 | 释放方式 | 显式 free | Reset 整个 context |
 | 适合场景 | 短生命周期、高频分配/释放 | 长生命周期、事务结束时统一回收 |
@@ -1120,7 +1120,7 @@ if (txn->snapshot_now == NULL) {
 ### 12.1 文件级速查
 
 | 行号 | 名称 | 性质 | 一句话 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 324-413 | `ReorderBufferAllocate` | extern | 创建 ReorderBuffer + 4 个 context |
 | 416-431 | `ReorderBufferFree` | extern | 释放 ReorderBuffer |
 | 433-456 | `ReorderBufferAllocTXN` | static | 从 TXN slab 分配新事务 |
@@ -1203,7 +1203,7 @@ if (txn->snapshot_now == NULL) {
 ### 12.2 reorderbuffer 与 decode.c 的调用关系
 
 | decode.c 行号 | 调用的 RB 函数 | WAL 触发类型 |
-|---|---|---|
+| --- | --- | --- |
 | 107 | `ReorderBufferAssignChild` | XLOG_XACT_ASSIGNMENT |
 | 120 / 134 / 365 / 411 / 475 / 599 | `ReorderBufferProcessXid` | 各种 xid-bearing record |
 | 297 | `ReorderBufferAddInvalidations` | XLOG_INVALIDATIONS |
@@ -1229,22 +1229,22 @@ if (txn->snapshot_now == NULL) {
 
 ### 12.3 reorderbuffer 与 snapbuild.c 的调用关系
 
-| snapbuild.c 行号 | 调用的 RB 函数 | 作用 |
-|---|---|---|
-| 661 | `ReorderBufferXidHasBaseSnapshot` | 检查 xid 是否有 base snapshot |
-| 676 | `ReorderBufferSetBaseSnapshot` | 第一次 LSN 时设置 base snapshot |
-| 698 | `ReorderBufferXidSetCatalogChanges` | 标记 catalog 改的 xid |
-| 700 | `ReorderBufferAddNewTupleCids` | 加入 catalog tuple cmin/cmap |
-| 719 | `ReorderBufferAddNewCommandId` | 加入 CID |
-| 767 | `ReorderBufferXidHasBaseSnapshot` | 检查是否需要设 base snapshot |
-| 785 | `ReorderBufferAddSnapshot` | 内部:加入 snapshot change |
-| 810 | `ReorderBufferGetInvalidations` | 取本事务的 invalidations |
-| 817 | `ReorderBufferAddDistributedInvalidations` | 加入 distributed invalidations |
-| 1083 | `ReorderBufferXidHasBaseSnapshot` | running xacts 时检查 |
-| 1086 | `ReorderBufferSetBaseSnapshot` | running xacts 时设置 |
-| 1109 | `ReorderBufferXidHasCatalogChanges` | 检查 catalog 改 |
-| 1181 | `ReorderBufferGetOldestXmin` | 算 oldest xmin |
-| 1207 | `ReorderBufferGetOldestTXN` | 找最老 toplevel TXN |
+| 位置 | 调用的 RB 函数 | 作用 |
+| --- | --- | --- |
+| `src/backend/replication/logical/snapbuild.c:SnapBuildClearExportedSnapshot` | `ReorderBufferXidHasBaseSnapshot` | 检查 xid 是否有 base snapshot |
+| `src/backend/replication/logical/snapbuild.c:SnapBuildProcessChange` | `ReorderBufferSetBaseSnapshot` | 第一次 LSN 时设置 base snapshot |
+| 同上 | `ReorderBufferXidSetCatalogChanges` | 标记 catalog 改的 xid |
+| 同上 | `ReorderBufferAddNewTupleCids` | 加入 catalog tuple cmin/cmap |
+| 同上 | `ReorderBufferAddNewCommandId` | 加入 CID |
+| `src/backend/replication/logical/snapbuild.c:SnapBuildDistributeSnapshotAndInval` | `ReorderBufferXidHasBaseSnapshot` | 检查是否需要设 base snapshot |
+| 同上 | `ReorderBufferAddSnapshot` | 内部:加入 snapshot change |
+| 同上 | `ReorderBufferGetInvalidations` | 取本事务的 invalidations |
+| 同上 | `ReorderBufferAddDistributedInvalidations` | 加入 distributed invalidations |
+| `src/backend/replication/logical/snapbuild.c:SnapBuildCommitTxn` | `ReorderBufferXidHasBaseSnapshot` | running xacts 时检查 |
+| 同上 | `ReorderBufferSetBaseSnapshot` | running xacts 时设置 |
+| 同上 | `ReorderBufferXidHasCatalogChanges` | 检查 catalog 改 |
+| `src/backend/replication/logical/snapbuild.c:SnapBuildProcessRunningXacts` | `ReorderBufferGetOldestXmin` | 算 oldest xmin |
+| 同上 | `ReorderBufferGetOldestTXN` | 找最老 toplevel TXN |
 
 ## 13. 实战场景分析
 
@@ -1311,7 +1311,7 @@ COMMIT;
 ### 14.1 reorder buffer 期望的"环境"
 
 | 条件 | 触发 | 后果 |
-|---|---|---|
+| --- | --- | --- |
 | `MyReplicationSlot` 已设置 | `ReorderBufferAllocate` | 用于 spill 文件路径 |
 | `wal_level >= logical` | 不在 reorder buffer 检查 | logical.c / output plugin 负责 |
 | 拥有 `ReorderBufferTXN` | `ReorderBufferCleanupTXN` 时 | 释放所有 subxact + spill 文件 |
@@ -1320,7 +1320,7 @@ COMMIT;
 ### 14.2 reorder buffer 保证的不变量
 
 | 不变量 | 维护机制 |
-|---|---|
+| --- | --- |
 | 同一 xid 只对应一个 TXN | `ReorderBufferTXNByXid` + 1-entry cache |
 | `changes` 列表按 LSN 升序 | `dlist_push_tail` + `AssertTXNLsnOrder` |
 | `base_snapshot` 来自第一次 LSN | `ReorderBufferSetBaseSnapshot` (snapbuild) |

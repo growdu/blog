@@ -35,7 +35,7 @@ apply worker 的事务纪律，源码里能读成三句话：一个远端事务�
 
 ### 2.1 入口：一条命装满一生
 
-worker 的入口是标准的 bg worker 形态——`ApplyWorkerMain` 跑完主函数就 `proc_exit(0)`(`src/backend/replication/logical/worker.c:4851-4865`):
+worker 的入口是标准的 bg worker 形态——`ApplyWorkerMain` 跑完主函数就 `proc_exit(0)`(`src/backend/replication/logical/worker.c:ApplyWorkerMain`):
 
 ```c
 // src/backend/replication/logical/worker.c:4851-4865
@@ -58,7 +58,7 @@ ApplyWorkerMain(Datum main_arg)
 
 没有「回到空闲等下一条命令」的循环——`run_apply_worker` 返回即退场。
 
-主循环是单 socket 事件循环:`walrcv_receive` 从 walsender 拉数据(`src/backend/replication/logical/worker.c:3661`),拉空了就守着这一个 fd 等(`src/backend/replication/logical/worker.c:3785-3788`):
+主循环是单 socket 事件循环:`walrcv_receive` 从 walsender 拉数据(`LogicalRepApplyLoop()`),拉空了就守着这一个 fd 等(`src/backend/replication/logical/worker.c:LogicalRepApplyLoop`):
 
 ```c
 // src/backend/replication/logical/worker.c:3785-3788
@@ -72,7 +72,7 @@ ApplyWorkerMain(Datum main_arg)
 
 ### 2.2 消息驱动的事务状态机
 
-apply worker 不解析 SQL(DML 对照篇讲过),它的事务由 walsender 发来的 BEGIN/COMMIT 协议消息驱动。`apply_handle_begin` 只是记账(`src/backend/replication/logical/worker.c:1002-1019`):
+apply worker 不解析 SQL(DML 对照篇讲过),它的事务由 walsender 发来的 BEGIN/COMMIT 协议消息驱动。`apply_handle_begin` 只是记账(`src/backend/replication/logical/worker.c:apply_handle_begin`):
 
 ```c
 // src/backend/replication/logical/worker.c:1002-1019
@@ -96,7 +96,7 @@ apply_handle_begin(StringInfo s)
 }
 ```
 
-真正开事务在第一条变更落地前:`begin_replication_step` 看到「不在事务态」才调 `StartTransactionCommand`(`src/backend/replication/logical/worker.c:500-513`):
+真正开事务在第一条变更落地前:`begin_replication_step` 看到「不在事务态」才调 `StartTransactionCommand`(`src/backend/replication/logical/worker.c:begin_replication_step`):
 
 ```c
 // src/backend/replication/logical/worker.c:500-513
@@ -118,7 +118,7 @@ begin_replication_step(void)
 
 ### 2.3 提交即进度
 
-commit 侧是全文最该背下来的一段——origin 的推进与事务提交是同一个动作(`src/backend/replication/logical/worker.c:2289-2315`):
+commit 侧是全文最该背下来的一段——origin 的推进与事务提交是同一个动作(`src/backend/replication/logical/worker.c:apply_handle_commit_internal`):
 
 ```c
 // src/backend/replication/logical/worker.c:2289-2315
@@ -157,7 +157,7 @@ apply worker 的进度语义就是它的事务语义。这是 §7 幂等论证�
 
 ### 2.4 失败三步哲学
 
-worker 对 ERROR 的处理在 `start_apply`(`src/backend/replication/logical/worker.c:4536-4549`):
+worker 对 ERROR 的处理在 `start_apply`(`src/backend/replication/logical/worker.c:start_apply`):
 
 ```c
 // src/backend/replication/logical/worker.c:4536-4549
@@ -177,7 +177,7 @@ start_apply(XLogRecPtr origin_startpos)
 	}
 ```
 
-它的 `PG_CATCH` 是整篇最重要的一段 catch(`src/backend/replication/logical/worker.c:4550-4574`):
+它的 `PG_CATCH` 是整篇最重要的一段 catch(`src/backend/replication/logical/worker.c:start_apply`):
 
 ```c
 // src/backend/replication/logical/worker.c:4550-4574
@@ -210,7 +210,7 @@ start_apply(XLogRecPtr origin_startpos)
 
 catch 里干三件事。`replorigin_reset` 把 origin 进度显式回退,保证这条事务下次重放;`AbortOutOfAnyTransaction` 清掉事务栈。
 
-`PG_RE_THROW` 把错误交给 `BackgroundWorkerMain` 的 `sigsetjmp`,在 `proc_exit(1)` 处终结(`src/backend/postmaster/bgworker.c:789-811`)。
+`PG_RE_THROW` 把错误交给 `BackgroundWorkerMain` 的 `sigsetjmp`,在 `proc_exit(1)` 处终结(`src/backend/postmaster/bgworker.c:BackgroundWorkerMain`)。
 
 不吞、不修、不重试——弃掉事务、保住重放能力、退场交给 bg worker 的通用错误路径。§5 的错误模型适配,改的就是这三步的粒度。
 
@@ -247,9 +247,9 @@ flowchart LR
 
 「事务活不过一个协议事务」这个说法有一处例外:two_phase。订阅开了 `two_phase = on`,远端事务会在 PREPARE 消息处停在 prepared 态,等 COMMIT PREPARED / ROLLBACK PREPARED 到了才终结。这个态能活过任意多次事件循环,甚至活过 worker 重启。
 
-开关本身是三态的:PENDING 到 ENABLED 要等所有 tablesync 就绪,worker 在主循环开跑前检测 `AllTablesyncsReady` 并调 `UpdateTwoPhaseState` 完成切换(`src/backend/replication/logical/worker.c:4652-4671`)。
+开关本身是三态的:PENDING 到 ENABLED 要等所有 tablesync 就绪,worker 在主循环开跑前检测 `AllTablesyncsReady` 并调 `UpdateTwoPhaseState` 完成切换(`src/backend/replication/logical/worker.c:run_apply_worker`)。
 
-PREPARE 到达时,worker 用 `PrepareTransactionBlock(gid)` 把本地事务留在 prepared 态(`src/backend/replication/logical/worker.c:1095-1113`):
+PREPARE 到达时,worker 用 `PrepareTransactionBlock(gid)` 把本地事务留在 prepared 态(`src/backend/replication/logical/worker.c:apply_handle_prepare_internal`):
 
 ```c
 // src/backend/replication/logical/worker.c:1095-1113
@@ -274,11 +274,11 @@ PREPARE 到达时,worker 用 `PrepareTransactionBlock(gid)` 把本地事务留�
 }
 ```
 
-两处细节值得读。其一,GID 不用发布端发来的那份——文件头注释(`src/backend/replication/logical/worker.c:120-133`)写明,多个订阅指向同一发布节点时共用 GID 会死锁,所以 worker 自己拼。
+两处细节值得读。其一,GID 不用发布端发来的那份——文件头注释(`src/backend/replication/logical/worker.c`)写明,多个订阅指向同一发布节点时共用 GID 会死锁,所以 worker 自己拼。
 
-其二,空事务也照样 prepare(`src/backend/replication/logical/worker.c:1132-1140` 的注释),因为到了 COMMIT PREPARED 时刻已经说不清当初是否跳过过。
+其二,空事务也照样 prepare(`src/backend/replication/logical/worker.c:apply_handle_prepare` 的注释),因为到了 COMMIT PREPARED 时刻已经说不清当初是否跳过过。
 
-COMMIT PREPARED 到达时终结(`src/backend/replication/logical/worker.c:1203-1218`):
+COMMIT PREPARED 到达时终结(`src/backend/replication/logical/worker.c:apply_handle_commit_prepared`):
 
 ```c
 // src/backend/replication/logical/worker.c:1203-1218
@@ -300,7 +300,7 @@ COMMIT PREPARED 到达时终结(`src/backend/replication/logical/worker.c:1203-1
 	in_remote_transaction = false;
 ```
 
-ROLLBACK PREPARED 带一步防御:本地根本没收到过 prepare 时直接跳过(`src/backend/replication/logical/worker.c:1257-1274`):
+ROLLBACK PREPARED 带一步防御:本地根本没收到过 prepare 时直接跳过(`src/backend/replication/logical/worker.c:apply_handle_rollback_prepared`):
 
 ```c
 // src/backend/replication/logical/worker.c:1257-1274
@@ -324,13 +324,13 @@ ROLLBACK PREPARED 带一步防御:本地根本没收到过 prepare 时直接跳�
 	}
 ```
 
-`LookupGXact` 查的是共享内存里的全局事务表,查不到就整段跳过(`src/backend/access/transam/twophase.c:2665-2677`)。这个防御对应一个真实场景:prepare 发生在 walsender 一致点之前,或 two_phase 还没启用时。
+`LookupGXact` 查的是共享内存里的全局事务表,查不到就整段跳过(`src/backend/access/transam/twophase.c:LookupGXact`)。这个防御对应一个真实场景:prepare 发生在 walsender 一致点之前,或 two_phase 还没启用时。
 
-prepared 态存在哪?在共享内存的 GlobalTransaction 结构里,checkpoint 后落盘到 pg_twophase 目录,字段 `ondisk` / `inredo` 标明状态体在哪(`src/backend/access/transam/twophase.c:148-171`)——worker 进程死了它也在。
+prepared 态存在哪?在共享内存的 GlobalTransaction 结构里,checkpoint 后落盘到 pg_twophase 目录,字段 `ondisk` / `inredo` 标明状态体在哪(`src/backend/access/transam/twophase.c:GlobalTransactionData`)——worker 进程死了它也在。
 
-终结时按 GID 锁定全局事务、读回状态数据再执行提交或回滚(`src/backend/access/transam/twophase.c:1489-1516`)。
+终结时按 GID 锁定全局事务、读回状态数据再执行提交或回滚(`src/backend/access/transam/twophase.c:FinishPreparedTransaction`)。
 
-prepared 态的身份就是那个 GID。拼装规则在(`src/backend/access/transam/twophase.c:2723-2734`):
+prepared 态的身份就是那个 GID。拼装规则在(`src/backend/access/transam/twophase.c:TwoPhaseTransactionGid`):
 
 ```c
 // src/backend/access/transam/twophase.c:2723-2734
@@ -377,7 +377,7 @@ L05 的铁律(单指针、单 ResourceOwner、单 PGPROC 槽位)对 worker 一�
 
 并行 apply 时,leader 把流式事务发给 parallel apply worker(PAW)执行;远端子事务中止时,PAW 用保存点回放。
 
-先按远端 subxid 生成保存点名,再 `RollbackToSavepoint` + `CommitTransactionCommand`(`src/backend/replication/logical/applyparallelworker.c:1493-1504`):
+先按远端 subxid 生成保存点名,再 `RollbackToSavepoint` + `CommitTransactionCommand`(`src/backend/replication/logical/applyparallelworker.c:pa_stream_abort`):
 
 ```c
 // src/backend/replication/logical/applyparallelworker.c:1493-1504
@@ -395,7 +395,7 @@ L05 的铁律(单指针、单 ResourceOwner、单 PGPROC 槽位)对 worker 一�
 		}
 ```
 
-而 leader 侧处理同一事件时根本不碰数据库事务——它截断的是溢出文件(`src/backend/replication/logical/worker.c:1763-1770`):流式变更还没 apply,序列化在临时文件里,回滚 = 删文件。
+而 leader 侧处理同一事件时根本不碰数据库事务——它截断的是溢出文件(`src/backend/replication/logical/worker.c:stream_abort_internal`):流式变更还没 apply,序列化在临时文件里,回滚 = 删文件。
 
 这两段合起来读:apply 侧的「事务嵌套」已经精确到「远端一个 subxid ↔ 本地一个保存点」的映射,PAW 的事务栈与 leader 的锁协议(`pa_lock_stream`/`pa_unlock_stream`)交织成一张网。
 
@@ -413,7 +413,7 @@ L05 的铁律(单指针、单 ResourceOwner、单 PGPROC 槽位)对 worker 一�
 2. ERROR 在 apply 事务里冒泡,整个事务回滚——包括业务数据;自治的初衷是「业务失败不影响」,现在是「自治失败连累业务」;
 3. `replorigin_reset` 把进度退回,worker 退出,重启后重放同一事务,自治调用再次失败——崩溃循环。
 
-适配什么:给自治调用划出错误域。用户态今天就有现成机制——PL/pgSQL 的 `EXCEPTION` 块。它的底层不是新发明,就是内部子事务:进块先 `BeginInternalSubTransaction`(`src/pl/plpgsql/src/pl_exec.c:1790`),出错走 PG_CATCH(`src/pl/plpgsql/src/pl_exec.c:1842-1857`):
+适配什么:给自治调用划出错误域。用户态今天就有现成机制——PL/pgSQL 的 `EXCEPTION` 块。它的底层不是新发明,就是内部子事务:进块先 `BeginInternalSubTransaction`(`exec_stmt_block()`),出错走 PG_CATCH(`src/pl/plpgsql/src/pl_exec.c:exec_stmt_block`):
 
 ```c
 // src/pl/plpgsql/src/pl_exec.c:1842-1857
@@ -437,11 +437,11 @@ L05 的铁律(单指针、单 ResourceOwner、单 PGPROC 槽位)对 worker 一�
 
 `RollbackAndReleaseCurrentSubTransaction` 只回滚子事务这一层,apply 事务继续跑。这就是「触发器里包一层 EXCEPTION」能接住自治失败的全部原理——不需要动内核。
 
-代价是每次自治调用一对子事务的固定开销。子事务不只是栈上多一个节点:`PushTransaction` 要从 TopTransactionContext 分配状态节点、递增全局子事务计数、开新的 GUC 嵌套层(`src/backend/access/transam/xact.c:5437-5447`)。
+代价是每次自治调用一对子事务的固定开销。子事务不只是栈上多一个节点:`PushTransaction` 要从 TopTransactionContext 分配状态节点、递增全局子事务计数、开新的 GUC 嵌套层(`src/backend/access/transam/xact.c:PushTransaction`)。
 
-计数上限 2^32-1,超限直接报错(`src/backend/access/transam/xact.c:5452-5459`)。高频触发的审计场景要把这笔账算进容量规划。
+计数上限 2^32-1,超限直接报错(`src/backend/access/transam/xact.c:PushTransaction`)。高频触发的审计场景要把这笔账算进容量规划。
 
-还有一层要认清:worker 的兜底 catch 会把子事务栈整个清掉。`AbortOutOfAnyTransaction` 的契约注释(`src/backend/access/transam/xact.c:4875-4885`):
+还有一层要认清:worker 的兜底 catch 会把子事务栈整个清掉。`AbortOutOfAnyTransaction` 的契约注释(`src/backend/access/transam/xact.c:AbortOutOfAnyTransaction`):
 
 ```c
 // src/backend/access/transam/xact.c:4875-4885
@@ -458,7 +458,7 @@ AbortOutOfAnyTransaction(void)
 	TransactionState s = CurrentTransactionState;
 ```
 
-「aborts any active transaction or transaction block」——它挨层弹栈,子事务的六种 blockState 各有分支,弹完一层继续弹父层(`src/backend/access/transam/xact.c:4944-4956`)。
+「aborts any active transaction or transaction block」——它挨层弹栈,子事务的六种 blockState 各有分支,弹完一层继续弹父层(`src/backend/access/transam/xact.c:AbortOutOfAnyTransaction`)。
 
 也就是说:只要 ERROR 逃出了自治的错误域,§2.4 的三步一步不少,子事务里留不住任何东西。错误域必须在 ERROR 到达 `start_apply` 之前关住它。
 
@@ -494,7 +494,7 @@ flowchart TB
 
 ### 6.1 路线 A:libpq 回环(dblink 式)
 
-一个容易被忽略的事实:apply worker 进程里本来就有 libpq。它与 walsender 的连接就是 libpq 实现的——worker 启动时动态加载 libpq 封装模块(`src/backend/replication/logical/worker.c:4836-4839`):
+一个容易被忽略的事实:apply worker 进程里本来就有 libpq。它与 walsender 的连接就是 libpq 实现的——worker 启动时动态加载 libpq 封装模块(`src/backend/replication/logical/worker.c:SetupApplyOrSyncWorker`):
 
 ```c
 // src/backend/replication/logical/worker.c:4836-4839
@@ -506,17 +506,17 @@ flowchart TB
 
 `libpqwalreceiver`(`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c`)就是包着 libpq 客户端库的扩展。
 
-所以「apply worker 里开第二条到本机的 libpq 连接」不缺库、不缺能力——用户触发器里调 `dblink_exec` 今天就是这么跑的(`contrib/dblink/dblink.c:1533-1535` 定义,同步走 `contrib/dblink/dblink.c:1592` 的 `libpqsrv_exec`)。缺的是三件工程。
+所以「apply worker 里开第二条到本机的 libpq 连接」不缺库、不缺能力——用户触发器里调 `dblink_exec` 今天就是这么跑的(`dblink_exec()` 定义,同步走 `contrib/dblink/dblink.c:dblink_exec` 的 `libpqsrv_exec`)。缺的是三件工程。
 
 第一件:第二个 socket 进不了等待循环。§2.1 的 `WaitLatchOrSocket` 只守 walsender 一个 fd;自治连接若用同步调用,整个 apply 循环阻塞在它的 socket 上——walsender 的数据堆在内核缓冲区,feedback 停发,`wal_receiver_timeout` 一到,发布端判定接收端失联。
 
 有意思的是,worker 自己的收数路径就示范了异步姿势:`libpqrcv_receive` 用 `PQgetCopyData` 的 async 形态拿数据。
 
-拿空时先 `PQconsumeInput` 再试一次,还拿不到就把 `PQsocket` 交出去当 wait_fd(`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:877-895`)。
+拿空时先 `PQconsumeInput` 再试一次,还拿不到就把 `PQsocket` 交出去当 wait_fd(`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_receive`)。
 
 要工程化路线 A,就把自治连接的 fd 并进 §2.1 那个等待集合,照这段的模式轮询。
 
-第二件:凭据。worker 连库走进程内直连(`src/backend/replication/logical/worker.c:4706-4708` 的 `BackgroundWorkerInitializeConnectionByOid`),不需要口令;回环 libpq 是真客户端认证,得配 trust/pg_hba 或口令文件——安全面多一块。
+第二件:凭据。worker 连库走进程内直连(`src/backend/replication/logical/worker.c:InitializeLogRepWorker` 的 `BackgroundWorkerInitializeConnectionByOid`),不需要口令;回环 libpq 是真客户端认证,得配 trust/pg_hba 或口令文件——攻击面多一块。
 
 第三件:锁的镜像。回环会话是另一把 PGPROC,apply 事务持有的行锁对它全可见,回环写审计撞上行锁等待就是日志里那句 `deadlock detected`;自治写只碰 apply 事务没碰过的表。
 
@@ -524,9 +524,9 @@ flowchart TB
 
 另一条路是让 worker 临时再雇一个 worker:注册动态后台进程,把 SQL 塞给它执行、收结果。这套基础设施 apply 体系天天在用——PAW 自己就是这么拉起的。
 
-leader 调 `pa_launch_parallel_worker`(`src/backend/replication/logical/applyparallelworker.c:438-444`),经 `logicalrep_worker_launch`(`src/backend/replication/logical/launcher.c:310`)拉起 PAW。
+leader 调 `pa_launch_parallel_worker`(`applyparallelworker.c:pa_launch_parallel_worker`),经 `logicalrep_worker_launch`(`src/backend/replication/logical/launcher.c:logicalrep_worker_launch`)拉起 PAW。
 
-注册走的是动态 bg worker 原语(`src/backend/replication/logical/launcher.c:509-513`):
+注册走的是动态 bg worker 原语(`src/backend/replication/logical/launcher.c:logicalrep_worker_launch`):
 
 ```c
 // src/backend/replication/logical/launcher.c:509-513
@@ -540,10 +540,10 @@ leader 调 `pa_launch_parallel_worker`(`src/backend/replication/logical/applypar
 顺带注意 `BGW_NEVER_RESTART`:apply 体系的 worker 都是「死了不自动重启」,重拉是 launcher 的显式决定——自治 worker 若走这条路,重启策略要自己定。一个 bg worker 注册另一个动态 worker,apply 体系天天在做,原语是现成的。工程账三笔:
 
 1. **协议**:命令/结果的 DSM 队列往返要自己写(pg_background 的做法),worker 没有现成的 RPC;
-2. **预算**:槽位从 `max_worker_processes` 扣(`src/backend/postmaster/bgworker.c:1046` 起的注册在满员时直接失败),启动期定死;
-3. **收尸**:apply worker 自己一死——它是会被 SIGTERM 打死的(`src/backend/replication/logical/worker.c:4822-4825` 的 `pqsignal(SIGTERM, die)`)——它雇的自治 worker 变成孤儿注册项,谁来清、什么时序,都要显式设计。
+2. **预算**:槽位从 `max_worker_processes` 扣(`src/backend/postmaster/bgworker.c:RegisterDynamicBackgroundWorker` 起的注册在满员时直接失败),启动期定死;
+3. **收尸**:apply worker 自己一死——它是会被 SIGTERM 打死的(`src/backend/replication/logical/worker.c:SetupApplyOrSyncWorker` 的 `pqsignal(SIGTERM, die)`)——它雇的自治 worker 变成孤儿注册项,谁来清、什么时序,都要显式设计。
 
-收尸有现成协议可以抄。worker 退场时怎么清 PAW,`logicalrep_worker_detach` 走的就是完整一遍:先 `pa_detach_all_error_mq` 断掉错误消息队列,再扫描本订阅的 PAW 逐个 SIGTERM,最后清自己的登记槽(`src/backend/replication/logical/launcher.c:768-781`)。
+收尸有现成协议可以抄。worker 退场时怎么清 PAW,`logicalrep_worker_detach` 走的就是完整一遍:先 `pa_detach_all_error_mq` 断掉错误消息队列,再扫描本订阅的 PAW 逐个 SIGTERM,最后清自己的登记槽(`launcher.c:logicalrep_worker_detach`)。
 
 自治 worker 若走路线 B,退场清算照这个形状写一份(§8 汇总到 onexit)。
 
@@ -557,7 +557,7 @@ walsender 发来 INSERT,apply 事务内触发器开火,函数体经 `dblink_exec
 
 ### 6.4 对比与取舍
 
-| | 路线 A(libpq 回环) | 路线 B(动态 worker) |
+|  | 路线 A(libpq 回环) | 路线 B(动态 worker) |
 | --- | --- | --- |
 | 代码可在哪层 | 用户态(触发器里 dblink)+ 内核态(改等待循环) | 只能内核态/扩展态 |
 | 阻塞影响 | 同步会停 apply;异步要改事件循环(§6.1) | leader 不阻塞(等结果时才阻塞) |
@@ -572,7 +572,7 @@ walsender 发来 INSERT,apply 事务内触发器开火,函数体经 `dblink_exec
 
 ## 7. 适配点三：origin 进度与幂等——自治提交绝不能携带进度
 
-三条源码事实钉死这一节:origin 推进与 apply 提交原子绑定(§2.3);失败时进度显式回退(§2.4 的 `replorigin_reset`);重启从 origin 进度续流——worker 启动时建好 origin 后立刻取进度当起点(`src/backend/replication/logical/worker.c:4610-4617`):
+三条源码事实钉死这一节:origin 推进与 apply 提交原子绑定(§2.3);失败时进度显式回退(§2.4 的 `replorigin_reset`);重启从 origin 进度续流——worker 启动时建好 origin 后立刻取进度当起点(`src/backend/replication/logical/worker.c:replorigin_reset`):
 
 ```c
 // src/backend/replication/logical/worker.c:4610-4617
@@ -591,7 +591,7 @@ walsender 发来 INSERT,apply 事务内触发器开火,函数体经 `dblink_exec
 适配两条铁律:
 
 1. **自治提交不携带进度**。origin 只能随 apply 事务推进;自治会话里绝不碰 `replorigin_session_origin_lsn`,更不能在自治连接里执行任何推进 replication origin 的操作——否则订阅端会出现「进度走了、数据没落」的丢事务,比崩溃循环严重一个量级。worker 自己的失败路径对这一点的谨慎(`replorigin_reset` 的存在)就是这条铁律的注释。
-2. **自治写必须带幂等键**。键就用「订阅身份 + 远端事务坐标」:远端 xid 与 final_lsn 在 begin 消息里就有(`src/backend/replication/logical/worker.c:1012` 的 `remote_final_lsn`),skip 功能已经证明远端事务坐标在 apply 侧稳定可用(`src/backend/replication/logical/worker.c:4938-4951`):
+2. **自治写必须带幂等键**。键就用「订阅身份 + 远端事务坐标」:远端 xid 与 final_lsn 在 begin 消息里就有(`src/backend/replication/logical/worker.c:apply_handle_begin` 的 `remote_final_lsn`),skip 功能已经证明远端事务坐标在 apply 侧稳定可用(`src/backend/replication/logical/worker.c:maybe_start_skipping_changes`):
 
 ```c
 // src/backend/replication/logical/worker.c:4938-4951
@@ -611,15 +611,15 @@ maybe_start_skipping_changes(XLogRecPtr finish_lsn)
 		return;
 ```
 
-审计表 `UNIQUE (subid, remote_lsn)` 加 `INSERT ... ON CONFLICT DO NOTHING`,重放自然去重。这个键形不是新发明——§3 的 GID 就是同款拼装(`src/backend/access/transam/twophase.c:2733` 的 `pg_gid_%u_%u`):订阅 oid + 事务 id,全局唯一,崩溃后仍可复算。
+审计表 `UNIQUE (subid, remote_lsn)` 加 `INSERT ... ON CONFLICT DO NOTHING`,重放自然去重。这个键形不是新发明——§3 的 GID 就是同款拼装(`twophase.c:TwoPhaseTransactionGid` 的 `pg_gid_%u_%u`):订阅 oid + 事务 id,全局唯一,崩溃后仍可复算。
 
 ---
 
 ## 8. 适配点四：三条退场路径都要清场
 
-worker 的死法有三种:ERROR 走 proc_exit(1),SIGTERM 走 `die`(`src/backend/replication/logical/worker.c:4824`),正常收尾走 proc_exit(0)。三种都可能发生在「自治会话还开着」的时刻。
+worker 的死法有三种:ERROR 走 proc_exit(1),SIGTERM 走 `die`(`src/backend/replication/logical/worker.c:SetupApplyOrSyncWorker`),正常收尾走 proc_exit(0)。三种都可能发生在「自治会话还开着」的时刻。
 
-现状的清理清单里没有任何一处知道自治会话的存在。订阅要禁用时走 `DisableSubscriptionAndExit`,清的全是本地事务栈(`src/backend/replication/logical/worker.c:4872-4884`):
+现状的清理清单里没有任何一处知道自治会话的存在。订阅要禁用时走 `DisableSubscriptionAndExit`,清的全是本地事务栈(`src/backend/replication/logical/worker.c:DisableSubscriptionAndExit`):
 
 ```c
 // src/backend/replication/logical/worker.c:4872-4884
@@ -638,7 +638,7 @@ DisableSubscriptionAndExit(void)
 	RESUME_INTERRUPTS();
 ```
 
-真正的全量清场挂在 onexit 回调上:断远端连接、清 PAW、删流式文件(`src/backend/replication/logical/launcher.c:828-838`),再放掉并行模式里申请的会话级锁,最后 `ApplyLauncherWakeup` 叫醒 launcher(`src/backend/replication/logical/launcher.c:840-850`)。
+真正的全量清场挂在 onexit 回调上:断远端连接、清 PAW、删流式文件(`logicalrep_worker_onexit()`),再放掉并行模式里申请的会话级锁,最后 `ApplyLauncherWakeup` 叫醒 launcher(`src/backend/replication/logical/launcher.c:logicalrep_worker_onexit`)。
 
 适配什么:把「自治会话清算」并进这份 onexit 清单——回环连接要关(未提交的自治事务随连接回滚),动态自治 worker 要终止并确认登记项回收(照 §6.2 的 detach 形状)。这不是锦上添花:路线 B 里忘了收尸的自治 worker 会占着 `max_worker_processes` 的槽位直到全库重启;路线 A 里挂着的连接让对端 backend 一直挂着 idle 会话。
 
@@ -646,7 +646,7 @@ DisableSubscriptionAndExit(void)
 
 ## 9. 适配点五：replica 角色语义不会跟着借出去
 
-这是最隐蔽的一处。worker 启动时把会话角色钉成 replica(`src/backend/replication/logical/worker.c:4696-4708`):
+这是最隐蔽的一处。worker 启动时把会话角色钉成 replica(`src/backend/replication/logical/worker.c:InitializeLogRepWorker`):
 
 ```c
 // src/backend/replication/logical/worker.c:4696-4708
@@ -669,7 +669,7 @@ InitializeLogRepWorker(void)
 
 后果:订阅表上 `ENABLE REPLICA`/`ENABLE ALWAYS` 触发器在 apply 事务里开火(DML 对照篇讲过这道闸门),在自治会话里按普通会话点火——`ENABLE REPLICA` 触发器直接不跑,同一个业务动作在两条会话里触发器行为不一致。
 
-还有一个现成的坑:worker 的 search_path 被钉成空串(`src/backend/replication/logical/worker.c:4710-4714`,always-secure search path),apply 执行 DML 不走解析所以无感;自治会话里跑 SQL 或函数就会撞上 DML 对照篇那个 `no schema has been selected` 现场。
+还有一个现成的坑:worker 的 search_path 被钉成空串（`src/backend/replication/logical/worker.c:InitializeLogRepWorker`）,apply 执行 DML 不走解析所以无感;自治会话里跑 SQL 或函数就会撞上 DML 对照篇那个 `no schema has been selected` 现场。
 
 适配什么:自治会话初始化时显式复刻 worker 的会话环境,至少三件:`session_replication_role = replica`(语义一致)、`search_path`(自治会话不继承 worker 的空搜索路径设定,要么显式 SET,要么 schema 限定所有表名)、身份(以订阅属主还是表属主连接,RLS 与权限面完全不同)。
 
@@ -713,19 +713,19 @@ InitializeLogRepWorker(void)
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| worker 的事务边界谁驱动 | 远端 BEGIN/COMMIT 消息;首个变更前 `StartTransactionCommand` | `src/backend/replication/logical/worker.c:1002-1019`、`src/backend/replication/logical/worker.c:500-513` |
-| 进度怎么走 | origin 推进与 apply 提交原子绑定,重启从进度续流 | `src/backend/replication/logical/worker.c:2289-2315`、`src/backend/replication/logical/worker.c:4610-4617` |
-| 失败哲学 | 不吞不修不重试:reset 进度、弃事务、退场重启 | `src/backend/replication/logical/worker.c:4550-4574`、`src/backend/postmaster/bgworker.c:789-811` |
-| worker 里有没有活过单次事务的态 | 有:two_phase 的 prepared 态,靠 GID + 共享内存/落盘存活 | `src/backend/replication/logical/worker.c:1095-1113`、`src/backend/access/transam/twophase.c:2723-2734` |
-| prepared 的 GID 长什么样 | `pg_gid_<订阅 oid>_<远端 xid>`,订阅端自己拼,防多订阅死锁 | `src/backend/access/transam/twophase.c:2723-2734`、`src/backend/replication/logical/worker.c:120-133` |
-| 重放会不会重复自治写 | 会,除非幂等键;键形 = 订阅 oid + 远端事务坐标 | `src/backend/replication/logical/worker.c:4558`、`src/backend/replication/logical/worker.c:4938-4951` |
-| PL EXCEPTION 的底层是什么 | 内部子事务:进块开子事务,出错只回滚这一层 | `src/pl/plpgsql/src/pl_exec.c:1842-1857`、`src/backend/access/transam/xact.c:5437-5460` |
-| ERROR 逃出错误域会怎样 | 兜底 catch 挨层弹栈,子事务留不住任何东西 | `src/backend/access/transam/xact.c:4875-4885`、`src/backend/access/transam/xact.c:4944-4956` |
-| 进程里有 libpq 吗 | 有,动态加载 `libpqwalreceiver`;收数已在用 async 形态 | `src/backend/replication/logical/worker.c:4836-4839`、`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:877-894` |
-| 能再雇 worker 吗 | 能,PAW 就是这么拉起的 | `src/backend/replication/logical/applyparallelworker.c:438-444`、`src/backend/replication/logical/launcher.c:509-513` |
-| 退场清场挂在哪 | onexit 回调:断连、清 PAW、删流式文件、放会话锁 | `src/backend/replication/logical/launcher.c:828-838`、`src/backend/replication/logical/launcher.c:768-781` |
-| 自治会话继承 replica 角色吗 | 不继承——`session_replication_role` 是会话 GUC | `src/backend/replication/logical/worker.c:4696-4708`、`src/backend/replication/logical/worker.c:4710-4714` |
-| 并行 apply 里能自治吗 | 不能:远端 subxid ↔ 本地保存点已成映射,协议不容第四方 | `src/backend/replication/logical/applyparallelworker.c:1493-1504`、`src/backend/replication/logical/worker.c:1763-1770` |
+| worker 的事务边界谁驱动 | 远端 BEGIN/COMMIT 消息;首个变更前 `StartTransactionCommand` | `src/backend/replication/logical/worker.c:apply_handle_begin`、`src/backend/replication/logical/worker.c:begin_replication_step` |
+| 进度怎么走 | origin 推进与 apply 提交原子绑定,重启从进度续流 | `src/backend/replication/logical/worker.c:apply_handle_commit_internal`、`src/backend/replication/logical/worker.c:run_apply_worker` |
+| 失败哲学 | 不吞不修不重试:reset 进度、弃事务、退场重启 | `src/backend/replication/logical/worker.c:start_apply`、`src/backend/postmaster/bgworker.c:BackgroundWorkerMain` |
+| worker 里有没有活过单次事务的态 | 有:two_phase 的 prepared 态,靠 GID + 共享内存/落盘存活 | `src/backend/replication/logical/worker.c:apply_handle_prepare_internal`、`src/backend/access/transam/twophase.c:TwoPhaseTransactionGid` |
+| prepared 的 GID 长什么样 | `pg_gid_<订阅 oid>_<远端 xid>`,订阅端自己拼,防多订阅死锁 | `TwoPhaseTransactionGid`、`src/backend/replication/logical/worker.c` |
+| 重放会不会重复自治写 | 会,除非幂等键;键形 = 订阅 oid + 远端事务坐标 | `start_apply`、`src/backend/replication/logical/worker.c:maybe_start_skipping_changes` |
+| PL EXCEPTION 的底层是什么 | 内部子事务:进块开子事务,出错只回滚这一层 | `src/pl/plpgsql/src/pl_exec.c:exec_stmt_block`、`src/backend/access/transam/xact.c:PushTransaction` |
+| ERROR 逃出错误域会怎样 | 兜底 catch 挨层弹栈,子事务留不住任何东西 | `src/backend/access/transam/xact.c:AbortOutOfAnyTransaction` |
+| 进程里有 libpq 吗 | 有,动态加载 `libpqwalreceiver`;收数已在用 async 形态 | `src/backend/replication/logical/worker.c:SetupApplyOrSyncWorker`、`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_receive` |
+| 能再雇 worker 吗 | 能,PAW 就是这么拉起的 | `src/backend/replication/logical/applyparallelworker.c:pa_launch_parallel_worker`、`src/backend/replication/logical/launcher.c:logicalrep_worker_launch` |
+| 退场清场挂在哪 | onexit 回调:断连、清 PAW、删流式文件、放会话锁 | `src/backend/replication/logical/launcher.c:logicalrep_worker_onexit`、`src/backend/replication/logical/launcher.c:logicalrep_worker_detach` |
+| 自治会话继承 replica 角色吗 | 不继承——`session_replication_role` 是会话 GUC | `src/backend/replication/logical/worker.c:InitializeLogRepWorker` |
+| 并行 apply 里能自治吗 | 不能:远端 subxid ↔ 本地保存点已成映射,协议不容第四方 | `src/backend/replication/logical/applyparallelworker.c:pa_stream_abort`、`src/backend/replication/logical/worker.c:stream_abort_internal` |
 
 ---
 

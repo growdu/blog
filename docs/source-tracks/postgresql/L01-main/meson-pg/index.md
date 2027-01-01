@@ -488,7 +488,7 @@ pg_ctl -D $PGDATA start
 meson test -C build --setup=running --suite=regress
 ```
 
-> `running` setup 不创建临时实例，直接用 `localhost:5432` 上那个。所以你的 `pg_hba.conf` 要允许 trust 或 peer 认证，`postgresql.conf` 要打开足够日志。
+> `running` setup 不创建临时实例，直接用 `localhost` 上那个。所以你的 `pg_hba.conf` 要允许 trust 或 peer 认证，`postgresql.conf` 要打开足够日志。
 
 ### 6.7 跑 TAP 测试
 

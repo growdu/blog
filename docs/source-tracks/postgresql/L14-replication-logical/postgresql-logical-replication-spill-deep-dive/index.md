@@ -55,7 +55,7 @@ flowchart LR
 $PGDATA/pg_replslot/<slot_name>/xid-<XID>-lsn-<X1>-<X2>.spill
 ```
 
-源码 `src/backend/replication/logical/reorderbuffer.c:5031` 直接给出路径生成函数：
+源码 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializedPath` 直接给出路径生成函数：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:5025-5042
@@ -132,7 +132,7 @@ flowchart LR
   File --> RecN
 ```
 
-每个 `change` 的字节代价由 `ReorderBufferChangeSize` (`src/backend/replication/logical/reorderbuffer.c:4567`) 计算：
+每个 `change` 的字节代价由 `ReorderBufferChangeSize` (`src/backend/replication/logical/reorderbuffer.c:ReorderBufferChangeSize`) 计算：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4574-4599
@@ -202,7 +202,7 @@ flowchart TB
 
 ### 2.1 内存节流：`rb->size` 上的"水坝"
 
-`src/backend/replication/logical/reorderbuffer.c:225` 有一个全局计数器：
+`src/backend/replication/logical/reorderbuffer.c:logical_decoding_work_mem` 有一个全局计数器：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:225-226
@@ -210,7 +210,7 @@ int			logical_decoding_work_mem;
 static const Size max_changes_in_memory = 4096; /* XXX for restore only */
 ```
 
-默认值 64 MB（65536 KB）在 GUC 表 `src/backend/utils/misc/guc_tables.c:2613`。
+默认值 64 MB（65536 KB）在 GUC 表 `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`。
 
 每加一个 `ReorderBufferChange` 进 `rb->size` 之后，源码都会触发 `ReorderBufferCheckMemoryLimit`（详见 §3.2）。这个数字本质上就是**ReorderBuffer 池子的总内存水坝**——任何时候 `rb->size >= logical_decoding_work_mem * 1024` 就要泄洪：
 
@@ -248,7 +248,7 @@ flowchart LR
 
 Subscriber 收 STREAM 协议消息（在 `pgoutput` 里包），可以提前收到 `COMMIT 之前` 的 SQL 操作。**但内部实现上**，spill **仍然发生**——只是 spill 的输出立刻通过 `ReorderBufferStreamTXN` 拷贝进 pgoutput 的发送缓冲：
 
-源码里 `ReorderBufferCheckMemoryLimit` 的关键判断 (`src/backend/replication/logical/reorderbuffer.c:4047-4099`)：
+源码里 `ReorderBufferCheckMemoryLimit` 的关键判断 (`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit`)：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4047-4099
@@ -333,7 +333,7 @@ buffer->txn_heap = pairingheap_allocate(ReorderBufferTXNSizeCompare, NULL);
 
 1. **内存墙突破**：避免 walsender OOM
 2. **commit 前持久化**：subscriber 一旦拿到 `STREAM_*`，**必须**看到完整事务状态（不能中途看到某个变了一半的事务）——所以中途 spill 的事务必须能"完整 replay"
-3. **subxact 嵌套**：`subtxn_i` 在 `src/backend/replication/logical/reorderbuffer.c:4122` 里被递归 spill——同一个事务的 subxact changes 落到**同一个** spill 文件
+3. **subxact 嵌套**：`subtxn_i` 在 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeTXN` 里被递归 spill——同一个事务的 subxact changes 落到**同一个** spill 文件
 4. **审计/调试**：可以 `strings xid-X-lsn-Y-Z.spill` 粗略看到里面有哪些 SQL 操作（虽然高版本可读性差）——已经有人在生产用过这事
 
 
@@ -439,13 +439,13 @@ ReorderBufferQueueChange(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn,
 }
 ```
 
-源码 `src/backend/replication/logical/reorderbuffer.c:866` 是**唯一**的触发点。**也就是说：每条进入 ReorderBuffer 的 change，最后都会触发一次 `ReorderBufferCheckMemoryLimit`，决策 spill/stream 一次**。
+源码 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueChange` 是**唯一**的触发点。**也就是说：每条进入 ReorderBuffer 的 change，最后都会触发一次 `ReorderBufferCheckMemoryLimit`，决策 spill/stream 一次**。
 
-注意上面这段里 `RBTXN_HAS_STREAMABLE_CHANGE` 是在 `src/backend/replication/logical/reorderbuffer.c:847` 打上的——这正是 `ReorderBufferLargestStreamableTopTXN` 能区分"可流式事务"和"只能 spill 事务"的根据。
+注意上面这段里 `RBTXN_HAS_STREAMABLE_CHANGE` 是在 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferLargestStreamableTopTXN` 打上的——这正是 `ReorderBufferLargestStreamableTopTXN` 能区分"可流式事务"和"只能 spill 事务"的根据。
 
 ### 3.2 决策树：`rb->size >= logical_decoding_work_mem * 1024` 之后
 
-源码 `src/backend/replication/logical/reorderbuffer.c:4025-4099`，完整决策树：
+源码 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit`，完整决策树：
 
 ```mermaid
 flowchart TD
@@ -469,7 +469,7 @@ flowchart TD
   Sk --> D
 ```
 
-由源码 `ReorderBufferCanStartStreaming(rb)`（`src/backend/replication/logical/reorderbuffer.c:4424`）：
+由源码 `ReorderBufferCanStartStreaming(rb)`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCanStartStreaming`）：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4422-4443
@@ -511,7 +511,7 @@ ReorderBufferCanStartStreaming(ReorderBuffer *rb)
 
 ### 3.4 被 spill "错误决策" 的反例
 
-源码注释里写的非常明白（`src/backend/replication/logical/reorderbuffer.c:4019`）：
+源码注释里写的非常明白（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit`）：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4019-4022
@@ -521,7 +521,7 @@ ReorderBufferCanStartStreaming(ReorderBuffer *rb)
  * limit.
 ```
 
-> **这是 spill 频率"易高难低"的根本原因**——**简单的"选最大的挑掉"算法**会让 spill 经常触发。`max_changes_in_memory` + `rb->size >= limit` 的双重条件让一对长事务反复 spill / restore（见 §五状态机），所以一个事务产生的 spill 文件数明显大于"1 文件/WAL segment"。`max_changes_in_memory` 这个常量在 `src/backend/replication/logical/reorderbuffer.c:226`（`static const Size max_changes_in_memory = 4096;`），**只用于 restore 时的流控**。
+> **这是 spill 频率"易高难低"的根本原因**——**简单的"选最大的挑掉"算法**会让 spill 经常触发。`max_changes_in_memory` + `rb->size >= limit` 的双重条件让一对长事务反复 spill / restore（见 §五状态机），所以一个事务产生的 spill 文件数明显大于"1 文件/WAL segment"。`max_changes_in_memory` 这个常量在 `src/backend/replication/logical/reorderbuffer.c:max_changes_in_memory`（`static const Size max_changes_in_memory = 4096;`），**只用于 restore 时的流控**。
 
 
 ---
@@ -546,7 +546,7 @@ stateDiagram-v2
   CommitTruncate --> [*]: ReorderBufferRestoreCleanup<br/>unlink 所有 xid-*.spill 文件<br/>RBTXN_IS_SERIALIZED_CLEAR 置位
 ```
 
-源码 `src/backend/replication/logical/reorderbuffer.c:1743-1755`：
+源码 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferTruncateTXN`：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:1743-1755
@@ -565,7 +565,7 @@ stateDiagram-v2
 	}
 ```
 
-标志位的语义（`src/include/replication/reorderbuffer.h:174`）：
+标志位的语义（`src/include/replication/reorderbuffer.h:RBTXN_IS_SERIALIZED`）：
 
 ```c
 // src/include/replication/reorderbuffer.h:174-182
@@ -581,7 +581,7 @@ stateDiagram-v2
 ```
 > **关键设计**：`RBTXN_IS_SERIALIZED_CLEAR` 是"**曾经**被 spill 过的痕迹"，**不可清除**——和 `RBTXN_IS_SERIALIZED` 完全相反。区别只在于 commit 时是否调用过 cleanup。
 
-这俩的差别看着像冗余，但实际用途在 `src/backend/replication/logical/reorderbuffer.c:4181`：
+这俩的差别看着像冗余，但实际用途在 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeTXN`：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4177-4181
@@ -618,7 +618,7 @@ FROM pg_stat_replication_slots;
 
 ### 5.1 写流程：`ReorderBufferSerializeTXN`
 
-源码 `src/backend/replication/logical/reorderbuffer.c:4105-4192`。重点摘录：
+源码 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeTXN`。重点摘录：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4104-4194
@@ -717,7 +717,7 @@ ReorderBufferSerializeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 **几个工程要点**：
 
-1. **递归先 spill subxact** (subtxn) — 子事务的 spill 内容会和 top-xact 一起合并到相同的 `<segno>` 文件里，因为它们**也共享 LSN segment**。递归点在 `src/backend/replication/logical/reorderbuffer.c:4122`。
+1. **递归先 spill subxact** (subtxn) — 子事务的 spill 内容会和 top-xact 一起合并到相同的 `<segno>` 文件里，因为它们**也共享 LSN segment**。递归点在 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeTXN`。
 2. **`O_APPEND`**：一个文件可能有多次 spill 在追加，**因为同一事务可能多次 spill-restore**。
 3. **`XLByteInSeg(...)`**：决定文件是否需要切，如果一个 change 的 LSN 不在当前 segment，就 close + 新开一个。
 4. **`txn->txn_flags |= RBTXN_IS_SERIALIZED`** 在最后、且只 spill 了变更时设置；这是 §4 状态机的入口。
@@ -725,7 +725,7 @@ ReorderBufferSerializeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 ### 5.2 写的内容：每条 change 的字节分配
 
-`ReorderBufferSerializeChange` (`src/backend/replication/logical/reorderbuffer.c:4200`) 的 payload 计算：
+`ReorderBufferSerializeChange` (`src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeChange`) 的 payload 计算：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4228-4265
@@ -846,10 +846,10 @@ ReorderBufferRestoreChanges(ReorderBuffer *rb, ReorderBufferTXN *txn,
 
 **关键点**：
 
-- **`max_changes_in_memory`**：每次只最多回放 `max_changes_in_memory` 条 change 到内存。这是个隐藏的"流控阀门"——避免一次性回放太多回到内存再溢出。循环条件在 `src/backend/replication/logical/reorderbuffer.c:4677`。
+- **`max_changes_in_memory`**：每次只最多回放 `max_changes_in_memory` 条 change 到内存。这是个隐藏的"流控阀门"——避免一次性回放太多回到内存再溢出。循环条件在 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferRestoreChanges`。
 - **`O_RDONLY`**：只读；writer (spill) 与 reader (stream 前的 restore) 各自独立。
 - **`file->curOffset`** 跟踪读进度——`FileRead` 用 `file->curOffset` 作 offset 参数而非 current offset。
-- **找不到文件就跳到下一个 segment**：`errno == ENOENT` 时 `(*segno)++` 后继续（`src/backend/replication/logical/reorderbuffer.c:4706`），所以"某个 segment 的 spill 文件不存在"不会中断 restore。
+- **找不到文件就跳到下一个 segment**：`errno == ENOENT` 时 `(*segno)++` 后继续，所以"某个 segment 的 spill 文件不存在"不会中断 restore。
 
 ### 5.4 清理流程：5 个 cleanup 路径
 
@@ -889,7 +889,7 @@ flowchart LR
   D2 -.-> F
 ```
 
-源码中 `ReorderBufferRestoreCleanup` (`src/backend/replication/logical/reorderbuffer.c:4962`) 是**删除**路径——它直接 `unlink()` 文件：
+源码中 `ReorderBufferRestoreCleanup` (`src/backend/replication/logical/reorderbuffer.c:ReorderBufferRestoreCleanup`) 是**删除**路径——它直接 `unlink()` 文件：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4958-4985
@@ -925,7 +925,7 @@ ReorderBufferRestoreCleanup(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 注意 `unlink` 不是 `truncate` —— 文件**直接删除**。
 
-而 `ReorderBufferCleanupSerializedTXNs` (`src/backend/replication/logical/reorderbuffer.c:4992`) 是兜底——**只在 slot start / stop 时调用**：
+而 `ReorderBufferCleanupSerializedTXNs` (`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCleanupSerializedTXNs`) 是兜底——**只在 slot start / stop 时调用**：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4987-5023
@@ -993,8 +993,8 @@ if (txn->txn_flags & RBTXN_IS_COMMITTED)
 
 | 维度 | 因素 | 调对方向 | 源码 |
 | --- | --- | --- | --- |
-| 1. 内存水坝 | `logical_decoding_work_mem` | **变大** | `src/backend/utils/misc/guc_tables.c:2613` 默认 64MB |
-| 2. 订阅开关 | `streaming` (= `on` / `parallel`) | 用 streaming（避免回 spilling） | `src/include/catalog/pg_subscription.h:165` |
+| 1. 内存水坝 | `logical_decoding_work_mem` | **变大** | `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt` 默认 64MB |
+| 2. 订阅开关 | `streaming` (= `on` / `parallel`) | 用 streaming（避免回 spilling） | `src/include/catalog/pg_subscription.h:LOGICALREP_STREAM_OFF` |
 | 3. 长事务 | 单个事务的 WAL 字节 | **减少大事务** | 业务层 |
 | 4. 并发活跃事务 | `rb->size` 累积速度 | 减小峰值 | 业务层 |
 | 5. Snapshot 稳定性 | `SnapBuildCurrentState` | 维持 CONSISTENT | HA 设计 |
@@ -1031,7 +1031,7 @@ SELECT pg_reload_conf();
 开启 parallel 不保证减少发布端溢写。用[解码内存实验](/labs/logical-replication/#memory)先看关闭流式传输的情况。
 ### 6.3 长事务的尺寸与堆积
 
-`ReorderBufferLargestTXN()` (`src/backend/replication/logical/reorderbuffer.c:3934`) 选**最大 top-txn** spill：
+`ReorderBufferLargestTXN()` (`src/backend/replication/logical/reorderbuffer.c:ReorderBufferLargestTXN`) 选**最大 top-txn** spill：
 
 ```text
 size_of_txn_for_spill = txn->size + sum(txn->subtxns[].size)
@@ -1073,7 +1073,7 @@ TPC-C 高并发时**短事务本身就几乎从不 spill**，但有 spot burst �
 
 ### 6.6 区分解码起点与订阅跳过
 
-`SnapBuildXactNeedsSkip` 在发布端比较 WAL 地址与 `start_decoding_at`（`src/backend/replication/logical/snapbuild.c:304`）。订阅端的 `subskiplsn` 由 apply 处理，用于跳过指定结束位置的整笔事务（`src/backend/replication/logical/worker.c:317`）。两者不共享设置。
+`SnapBuildXactNeedsSkip` 在发布端比较 WAL 地址与 `start_decoding_at`（`src/backend/replication/logical/snapbuild.c:SnapBuildXactNeedsSkip`）。订阅端的 `subskiplsn` 由 apply 处理，用于跳过指定结束位置的整笔事务（`src/backend/replication/logical/worker.c`）。两者不共享设置。
 ### 6.7 WAL segment 边界
 
 ```c
@@ -1090,7 +1090,7 @@ TPC-C 高并发时**短事务本身就几乎从不 spill**，但有 spot burst �
 
 ### 6.8 其他隐含因素
 
-- **`debug_logical_replication_streaming = immediate`**：强制每次 change 后 spill，是测试用的 trigger（`src/backend/replication/logical/reorderbuffer.c:4048`）
+- **`debug_logical_replication_streaming = immediate`**：强制每次 change 后 spill，是测试用的 trigger（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit`）
 - **`forceAlterSystem = on`** 强制 publisher 改 config 时会重启 walsender，drop 整个 reorderbuffer state —— 但 spill 文件不删，由 `StartupReorderBuffer` 下次启动清理
 
 
@@ -1357,7 +1357,7 @@ ReorderBufferSerializeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 }
 ```
 
-然后到 `src/backend/catalog/system_views.sql:1045` 的视图里：
+然后到 `src/backend/catalog/system_views.sql` 的视图里：
 
 ```sql
 CREATE VIEW pg_stat_replication_slots AS
@@ -1374,7 +1374,7 @@ CREATE VIEW pg_stat_replication_slots AS
 
 #### 9.1.2 让 spill 文件名包含 `<SEGNO>` 之外的事务额外信息
 
-源码允许你改 `ReorderBufferSerializedPath` (`src/backend/replication/logical/reorderbuffer.c:5031`) 添加 segment 之外的东西；例如：
+源码允许你改 `ReorderBufferSerializedPath` (`src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializedPath`) 添加 segment 之外的东西；例如：
 
 ```c
 /* 修改后样例 */
@@ -1384,7 +1384,7 @@ snprintf(path, MAXPGPATH, "%s/%s/xid-%u-seg-%X-%X-%ld.spill",
          xid, segnoHi, segnoLo, time(NULL));   /* 加上时间戳避免重名 */
 ```
 
-注意**仍然以 xid-<X>-lsn-<Y>-<Z> 开头** —— 那是 `src/backend/replication/logical/reorderbuffer.c:5009` 用 `strncmp(d_name, "xid", 3) == 0` 做 prefix 匹配的依据。
+注意**仍然以 xid-<X>-lsn-<Y>-<Z> 开头** —— 那是 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCleanupSerializedTXNs` 用 `strncmp(d_name, "xid", 3) == 0` 做 prefix 匹配的依据。
 
 #### 9.1.3 让 spill 长度 meta-data 在每条记录里有可读 summary
 
@@ -1467,23 +1467,23 @@ flowchart TB
 ## 十二、参考资料
 
 - PostgreSQL 18.7（REL_18_7）源码：`~/cwork/postgres/src/`
-  - `src/backend/replication/logical/reorderbuffer.c:225`（`logical_decoding_work_mem` 声明）
-  - `src/backend/replication/logical/reorderbuffer.c:226`（`max_changes_in_memory`，restore 流控）
-  - `src/backend/replication/logical/reorderbuffer.c:387`（`txn_heap` 用 pairingheap 维护）
-  - `src/backend/replication/logical/reorderbuffer.c:810–867`（`ReorderBufferQueueChange`：change 入队 → `ReorderBufferCheckMemoryLimit` 触发）
-  - `src/backend/replication/logical/reorderbuffer.c:189–195`（`ReorderBufferDiskChange` 结构体）
-  - `src/backend/replication/logical/reorderbuffer.c:4025–4099`（`ReorderBufferCheckMemoryLimit` 决策）
-  - `src/backend/replication/logical/reorderbuffer.c:4104–4194`（`ReorderBufferSerializeTXN` 写文件）
-  - `src/backend/replication/logical/reorderbuffer.c:4415`（`ReorderBufferCanStream`）
-  - `src/backend/replication/logical/reorderbuffer.c:4424`（`ReorderBufferCanStartStreaming`）
-  - `src/backend/replication/logical/reorderbuffer.c:4651–4717`（`ReorderBufferRestoreChanges` 读）
-  - `src/backend/replication/logical/reorderbuffer.c:4958–4985`（`ReorderBufferRestoreCleanup`：commit 时 unlink）
-  - `src/backend/replication/logical/reorderbuffer.c:4987–5023`（`ReorderBufferCleanupSerializedTXNs`：slot 启动删 spill）
-  - `src/backend/replication/logical/reorderbuffer.c:5025–5043`（`ReorderBufferSerializedPath`：文件路径生成）
-  - `src/backend/replication/logical/reorderbuffer.c:5044–5072`（`StartupReorderBuffer`：postmaster 启动清理）
-  - `src/backend/utils/misc/guc_tables.c:2613`（`logical_decoding_work_mem` 默认 64MB）
-  - `src/backend/catalog/system_views.sql:1045`（`pg_stat_replication_slots`：spill_txns / spill_count / spill_bytes）
-  - `src/include/replication/reorderbuffer.h:174–182`（`RBTXN_*` flag 含义）
+  - `src/backend/replication/logical/reorderbuffer.c:logical_decoding_work_mem`（`logical_decoding_work_mem` 声明）
+  - `src/backend/replication/logical/reorderbuffer.c:max_changes_in_memory`（`max_changes_in_memory`，restore 流控）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAllocate`（`txn_heap` 用 pairingheap 维护）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueChange`（`ReorderBufferQueueChange`：change 入队 → `ReorderBufferCheckMemoryLimit` 触发）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferDiskChange`（`ReorderBufferDiskChange` 结构体）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit`（`ReorderBufferCheckMemoryLimit` 决策）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeTXN`（`ReorderBufferSerializeTXN` 写文件）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCanStream`（`ReorderBufferCanStream`）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCanStartStreaming`（`ReorderBufferCanStartStreaming`）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferRestoreChanges`（`ReorderBufferRestoreChanges` 读）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferRestoreCleanup`（`ReorderBufferRestoreCleanup`：commit 时 unlink）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCleanupSerializedTXNs`（`ReorderBufferCleanupSerializedTXNs`：slot 启动删 spill）
+  - `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializedPath`（`ReorderBufferSerializedPath`：文件路径生成）
+  - `src/backend/replication/logical/reorderbuffer.c:StartupReorderBuffer`（`StartupReorderBuffer`：postmaster 启动清理）
+  - `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`（`logical_decoding_work_mem` 默认 64MB）
+  - `src/backend/catalog/system_views.sql`（`pg_stat_replication_slots`：spill_txns / spill_count / spill_bytes）
+  - `src/include/replication/reorderbuffer.h:RBTXN_IS_SERIALIZED`（`RBTXN_*` flag 含义）
 
 - 同系列前文：
   - [PostgreSQL 逻辑复制表的生命周期：从 `pg_replication_slots` 到 `pg_subscription_rel` 的全景图](../../L08-catalog/postgresql-logical-replication-tables-lifecycle/index.html)

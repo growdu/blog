@@ -19,7 +19,7 @@ repmgr 本身**不实现复制协议**。它是 PostgreSQL 内核流复制之上
 
 本文针对 PostgreSQL 18.x（源码树 `REL_18_7`）。repmgr 官方文档 5.5.0 首页的摘要写的是 *for use with PostgreSQL 13 - PostgreSQL 18*，版本边界以那份文档为准。
 
-repmgr 的每个动作，最终都落回内核的复制命令上。命令的分发入口是 `exec_replication_command()`，它已经被并进 `src/backend/replication/walsender.c:2020`，由 `src/backend/tcop/postgres.c:4770` 在普通后端的命令分发里调用：
+repmgr 的每个动作，最终都落回内核的复制命令上。命令的分发入口是 `exec_replication_command()`，它已经被并进 `src/backend/replication/walsender.c:exec_replication_command`，由 `src/backend/tcop/postgres.c:PostgresMain` 在普通后端的命令分发里调用：
 
 ```c
 					if (am_walsender)
@@ -32,7 +32,7 @@ repmgr 的每个动作，最终都落回内核的复制命令上。命令的分�
 // src/backend/tcop/postgres.c:4768-4774
 ```
 
-`exec_replication_command()` 解析出命令类型后走一条 switch 分支，四个最常被 repmgr 用到的分支长这样（`src/backend/replication/walsender.c:2155-2184`）：
+`exec_replication_command()` 解析出命令类型后走一条 switch 分支，四个最常被 repmgr 用到的分支长这样（`src/backend/replication/walsender.c:exec_replication_command`）：
 
 ```c
 	switch (cmd_node->type)
@@ -72,11 +72,11 @@ repmgr 的每个动作，最终都落回内核的复制命令上。命令的分�
 
 | repmgr 动作 | 内核复制命令 | PG 18 源码入口 |
 | --- | --- | --- |
-| `standby clone` 探测上游 | `IDENTIFY_SYSTEM` | `src/backend/replication/walsender.c:400` |
-| `standby clone` 拉基础备份 | `BASE_BACKUP` | `src/backend/backup/basebackup.c:1001` |
-| `standby register` 建物理槽 | `CREATE_REPLICATION_SLOT` | `src/backend/replication/slotfuncs.c:65` |
-| 备库收流 | `START_REPLICATION` | `src/backend/replication/walsender.c:812` |
-| `standby promote` | `pg_promote()` | `src/backend/access/transam/xlogfuncs.c:670` |
+| `standby clone` 探测上游 | `IDENTIFY_SYSTEM` | `src/backend/replication/walsender.c:IdentifySystem` |
+| `standby clone` 拉基础备份 | `BASE_BACKUP` | `src/backend/backup/basebackup.c:SendBaseBackup` |
+| `standby register` 建物理槽 | `CREATE_REPLICATION_SLOT` | `src/backend/replication/slotfuncs.c:pg_create_physical_replication_slot` |
+| 备库收流 | `START_REPLICATION` | `src/backend/replication/walsender.c:StartReplication` |
+| `standby promote` | `pg_promote()` | `src/backend/access/transam/xlogfuncs.c:pg_promote` |
 
 ## repmgr 节点分类
 
@@ -196,9 +196,9 @@ LSN 相同之后落到 priority 与 node_id 的比较：
 
 ### 提升动作在内核里怎么落地
 
-repmgr 判定完要提升某个备库，最终调用的是内核的 `pg_promote()`（`src/backend/access/transam/xlogfuncs.c:670`）。官方文档 6 章说：从 PostgreSQL 12 起 repmgr 优先用 `pg_promote()`，没有权限就回退到 `pg_ctl promote`。
+repmgr 判定完要提升某个备库，最终调用的是内核的 `pg_promote()`（`src/backend/access/transam/xlogfuncs.c:pg_promote`）。官方文档 6 章说：从 PostgreSQL 12 起 repmgr 优先用 `pg_promote()`，没有权限就回退到 `pg_ctl promote`。
 
-`pg_promote()` 本身不直接改状态，而是**创建一个 promote 信号文件**。之后由 startup 进程在恢复循环里检查这个文件（`src/backend/access/transam/xlogrecovery.c:4496-4513`）：
+`pg_promote()` 本身不直接改状态，而是**创建一个 promote 信号文件**。之后由 startup 进程在恢复循环里检查这个文件（`src/backend/access/transam/xlogrecovery.c:CheckForStandbyTrigger`）：
 
 ```c
 static bool
@@ -221,11 +221,11 @@ CheckForStandbyTrigger(void)
 // src/backend/access/transam/xlogrecovery.c:4497-4513
 ```
 
-`RemovePromoteSignalFiles()` 就是 `unlink(PROMOTE_SIGNAL_FILE)`（`src/backend/access/transam/xlogrecovery.c:4521`）。
+`RemovePromoteSignalFiles()` 就是 `unlink(PROMOTE_SIGNAL_FILE)`（`src/backend/access/transam/xlogrecovery.c:RemovePromoteSignalFiles`）。
 
-信号文件被消费掉之后，恢复流程走 `FinishWalRecovery()`（`src/backend/access/transam/xlogrecovery.c:1492`），节点从「恢复中」变成「可写」。
+信号文件被消费掉之后，恢复流程走 `FinishWalRecovery()`（`src/backend/access/transam/xlogrecovery.c:FinishWalRecovery`），节点从「恢复中」变成「可写」。
 
-`pg_ctl promote` 走的是同一条路：它在数据目录下创建 `promote` 文件（`src/bin/pg_ctl/pg_ctl.c:1216`）。所以两种提升方式在 PG 18 里最终是同一个机制。
+`pg_ctl promote` 走的是同一条路：它在数据目录下创建 `promote` 文件（`src/bin/pg_ctl/pg_ctl.c:do_promote`）。所以两种提升方式在 PG 18 里最终是同一个机制。
 
 ## repmgr工具
 
@@ -332,7 +332,7 @@ ALTER TABLE repmgr.monitoring_history SET UNLOGGED;
 
 repmgr 配好之后，备库真正开始收流要走一遍内核流程。这条链路和 repmgr 无关，但了解它才能判断「repmgr 说连上了，PG 是不是真的在收」。
 
-链路起点在 startup 进程。它在恢复循环里判断需要拉流时，调 `RequestXLogStreaming()`（`src/backend/access/transam/xlogrecovery.c:3918`）：
+链路起点在 startup 进程。它在恢复循环里判断需要拉流时，调 `RequestXLogStreaming()`（`src/backend/access/transam/xlogrecovery.c:WaitForWALToBecomeAvailable`）：
 
 ```c
 						curFileTLI = tli;
@@ -343,19 +343,19 @@ repmgr 配好之后，备库真正开始收流要走一遍内核流程。这条�
 // src/backend/access/transam/xlogrecovery.c:3916-3920
 ```
 
-`RequestXLogStreaming()` 本体在 `src/backend/replication/walreceiverfuncs.c:246`，它把连接串、槽名、起始 LSN 塞进共享内存的 `WalRcvData`，并把状态改成 `WALRCV_STARTING`，然后请 postmaster 拉进程。
+`RequestXLogStreaming()` 本体在 `src/backend/replication/walreceiverfuncs.c:RequestXLogStreaming`，它把连接串、槽名、起始 LSN 塞进共享内存的 `WalRcvData`，并把状态改成 `WALRCV_STARTING`，然后请 postmaster 拉进程。
 
-postmaster 侧在 `src/backend/postmaster/postmaster.c:3377` fork 出 walreceiver：
+postmaster 侧在 `src/backend/postmaster/postmaster.c:LaunchMissingBackgroundProcesses` fork 出 walreceiver：
 
 ```c
 			WalReceiverPMChild = StartChildProcess(B_WAL_RECEIVER);
 ```
 
-walreceiver 进程入口是 `WalReceiverMain()`（`src/backend/replication/walreceiver.c:159`）。它从共享内存取回参数，然后建连。
+walreceiver 进程入口是 `WalReceiverMain()`（`src/backend/replication/walreceiver.c:WalReceiverMain`）。它从共享内存取回参数，然后建连。
 
-`walrcv_connect()`（`src/backend/replication/walreceiver.c:282`）实际调用的是 libpq 版的实现 `libpqrcv_connect()`（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:149`）。
+`walrcv_connect()`（`src/backend/replication/walreceiver.c:WalReceiverMain`）实际调用的是 libpq 版的实现 `libpqrcv_connect()`（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_connect`）。
 
-连上之后发 `START_REPLICATION`，服务端进入 `StartReplication()`（`src/backend/replication/walsender.c:812`），walreceiver 侧进入 `walrcv_startstreaming()`（`src/backend/replication/walreceiver.c:471`）。
+连上之后发 `START_REPLICATION`，服务端进入 `StartReplication()`，walreceiver 侧进入 `walrcv_startstreaming()`（`src/backend/replication/walreceiver.c:WalReceiverMain`）。
 
 想确认这条链路真的跑通了，看两个视图就够了。主库上：
 
@@ -364,7 +364,7 @@ SELECT pid, application_name, state, sent_lsn, write_lsn, flush_lsn, replay_lsn
   FROM pg_stat_replication;
 ```
 
-`state = streaming` 才算真连上。这个视图定义在 `src/backend/catalog/system_views.sql:906`，底层是 `pg_stat_get_wal_senders()`（`src/backend/replication/walsender.c:3995`）。
+`state = streaming` 才算真连上。这个视图定义在 `src/backend/catalog/system_views.sql`，底层是 `pg_stat_get_wal_senders()`（`src/backend/replication/walsender.c:pg_stat_get_wal_senders`）。
 
 备库上：
 
@@ -373,7 +373,7 @@ SELECT pid, status, receive_start_lsn, written_lsn, flushed_lsn, slot_name
   FROM pg_stat_wal_receiver;
 ```
 
-视图定义在 `src/backend/catalog/system_views.sql:945`，底层是 `pg_stat_get_wal_receiver()`（`src/backend/replication/walreceiver.c:1479`）。
+视图定义在 `src/backend/catalog/system_views.sql`，底层是 `pg_stat_get_wal_receiver()`（`src/backend/replication/walreceiver.c:pg_stat_get_wal_receiver`）。
 
 ## 取舍与代价
 
@@ -403,7 +403,7 @@ repmgr 不是唯一的选项。把它和另外两条路放在一起比：
 
 5. **见证节点不能和集群节点同机**。这条不是建议，是正确性前提。同机意味着主机故障时见证节点一起没了，仲裁直接失效。
 
-6. **建槽报错要看两个不同的限制**。`max_replication_slots` 不够时报 `replication slots can only be used if "max_replication_slots" > 0`（`src/backend/replication/slot.c:1544`）；`wal_level` 不够时报 `replication slots can only be used if "wal_level" >= "replica"`（`src/backend/replication/slot.c:1549`）。这两个参数都是 `PGC_POSTMASTER`，改完必须重启（`src/backend/utils/misc/guc_tables.c:3083`）。
+6. **建槽报错要看两个不同的限制**。`max_replication_slots` 不够时报 `replication slots can only be used if "max_replication_slots" > 0`；`wal_level` 不够时报 `replication slots can only be used if "wal_level" >= "replica"`（`src/backend/replication/slot.c:CheckSlotRequirements`）。这两个参数都是 `PGC_POSTMASTER`，改完必须重启（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）。
 
 7. **监控表会制造复制流量**。`monitoring_history=true` 默认开着，`monitoring_history` 表每 2 秒写一次并跟着复制。不想要这股流量就 `ALTER TABLE repmgr.monitoring_history SET UNLOGGED;`。
 

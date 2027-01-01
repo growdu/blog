@@ -13,7 +13,7 @@ difficulty: 3
 
 > 本文是「测试框架与回归验证」系列 L22.2 的正文。上一篇讲了[pg_regress 的比对链路](../pg-regress-expected-diff-chain/index.md)，结尾留了个口：单会话顺序执行的世界里不存在并发。这一篇讲的就是够到并发的那套引擎——拿树里最复杂的一类剧本（八会话死锁环）当标本，解剖到底。
 
-先看 `src/test/isolation/specs/deadlock-hard.spec` 里的第一个会话（`src/test/isolation/specs/deadlock-hard.spec:23`）：
+先看 `src/test/isolation/specs/deadlock-hard.spec` 里的第一个会话（`src/test/isolation/specs/deadlock-hard.spec`）：
 
 ```text
 /* src/test/isolation/specs/deadlock-hard.spec:23-27 */
@@ -24,7 +24,7 @@ step s1a2	{ LOCK TABLE a2; }
 step s1c	{ COMMIT; }
 ```
 
-最后一个会话长这样（`src/test/isolation/specs/deadlock-hard.spec:65`）：
+最后一个会话长这样（`src/test/isolation/specs/deadlock-hard.spec`）：
 
 ```text
 /* src/test/isolation/specs/deadlock-hard.spec:65-69 */
@@ -37,7 +37,7 @@ step s8c	{ COMMIT; }
 
 八个会话各拿一张表的锁再求下一张：s1 持 a1 等 a2，s2 持 a2 等 a3，一路排到 s8 持 a8 等 a1。环闭上了，谁都走不了。前面七个把 `deadlock_timeout` 设成 `'100s'`，只有 s8 设成 `'10ms'`。
 
-十毫秒与一百秒差四个数量级。这个参数不是探测器的全局配置，而是每个等待锁的后端自己带的：`ProcSleep` 把进程挂进等待队列时，用它给自己起一个定时器（`src/backend/storage/lmgr/proc.c:1403`）：
+十毫秒与一百秒差四个数量级。这个参数不是探测器的全局配置，而是每个等待锁的后端自己带的：`ProcSleep` 把进程挂进等待队列时，用它给自己起一个定时器（`src/backend/storage/lmgr/proc.c:ProcSleep`）：
 
 ```c
 /* src/backend/storage/lmgr/proc.c:1388-1403 */
@@ -59,7 +59,7 @@ if (!InHotStandby)
         enable_timeout_after(DEADLOCK_TIMEOUT, DeadlockTimeout);
 ```
 
-定时器到点，触发的是 `CheckDeadLock`。函数头注释把这件事说全了（`src/backend/storage/lmgr/proc.c:1822`）：
+定时器到点，触发的是 `CheckDeadLock`。函数头注释把这件事说全了（`src/backend/storage/lmgr/proc.c:CheckDeadLock`）：
 
 ```c
 /* src/backend/storage/lmgr/proc.c:1819-1829 */
@@ -76,7 +76,7 @@ static void
 CheckDeadLock(void)
 ```
 
-它调 `DeadLockCheck` 做真正的搜环：先试着调整等待队列的次序化解，化不掉才认死锁（`src/backend/storage/lmgr/deadlock.c:205`）：
+它调 `DeadLockCheck` 做真正的搜环：先试着调整等待队列的次序化解，化不掉才认死锁（`src/backend/storage/lmgr/deadlock.c`）：
 
 ```c
 /* src/backend/storage/lmgr/deadlock.c:204-220 */
@@ -99,7 +99,7 @@ DeadLockState
 DeadLockCheck(PGPROC *proc)
 ```
 
-认死锁的那条报错，就是锁管理器里最常见的一行输出（`src/backend/storage/lmgr/deadlock.c:1133`）：
+认死锁的那条报错，就是锁管理器里最常见的一行输出（`src/backend/storage/lmgr/deadlock.c:DeadLockReport`）：
 
 ```c
 /* src/backend/storage/lmgr/deadlock.c:1133-1138 */
@@ -131,9 +131,9 @@ flowchart LR
 
 ## 一份 spec 由哪些部件组成
 
-spec 是纯文本，`specscanner.l` 切词、`specparse.y` 按语法组装。两个文件经 flex 与 bison 生成解析器源码，编进 isolationtester 这个前端程序（构建目标见 `src/test/isolation/Makefile:21`，bison 规则见 `src/test/isolation/Makefile:50`）。
+spec 是纯文本，`specscanner.l` 切词、`specparse.y` 按语法组装。两个文件经 flex 与 bison 生成解析器源码，编进 isolationtester 这个前端程序（构建目标见 `src/test/isolation/Makefile:all`，bison 规则见 `src/test/isolation/Makefile:specparse`）。
 
-顶层产生式只有一条：setup 列表、teardown、会话列表、排列列表，四个部件按固定次序出现（`src/test/isolation/specparse.y:62`）：
+顶层产生式只有一条：setup 列表、teardown、会话列表、排列列表，四个部件按固定次序出现（`src/test/isolation/specparse.y`）：
 
 ```c
 /* src/test/isolation/specparse.y:62-76 */
@@ -154,9 +154,9 @@ TestSpec:
 		;
 ```
 
-语法树里的节点名就是部件清单，全都定义在 `%union` 里（`src/test/isolation/specparse.y:29`）——`Session`、`Step`、`Permutation` 一层套一层，`ptr_list` 是通用的变长数组。
+语法树里的节点名就是部件清单，全都定义在 `%union` 里（`src/test/isolation/specparse.y`）——`Session`、`Step`、`Permutation` 一层套一层，`ptr_list` 是通用的变长数组。
 
-子部件的列表产生式分头长：会话列表在 `src/test/isolation/specparse.y:107`，步进列表在 `src/test/isolation/specparse.y:135`；排列一侧的两条分别落在 175 与 201。部件一共五类：
+子部件的列表产生式分头长：会话列表在 `src/test/isolation/specparse.y`，步进列表在 `src/test/isolation/specparse.y`；排列一侧的两条分别落在 175 与 201。部件一共五类：
 
 | 部件 | 作用 | 在标本里的样子 |
 | --- | --- | --- |
@@ -166,7 +166,7 @@ TestSpec:
 | `permutation` | 声明要跑的步进排列 | 一行白名单 |
 | `notice` | 声明要收集的消息（可选） | 标本里没用 |
 
-切词这一侧的关键词只有六个，必须排在 identifier 规则前面，否则会被当成普通名字吃掉（`src/test/isolation/specscanner.l:74`）：
+切词这一侧的关键词只有六个，必须排在 identifier 规则前面，否则会被当成普通名字吃掉（`src/test/isolation/specscanner.l`）：
 
 ```c
 /* src/test/isolation/specscanner.l:73-84 */
@@ -184,7 +184,7 @@ teardown		{ return TEARDOWN; }
 {space}			{ /* ignore */ }
 ```
 
-SQL 块走独立状态机：读到 `{` 切进 `sql` 状态，读到 `}` 收束成一个 `sqlblock` 记号，块内换行原样保留，所以一段 SQL 能跨行（状态声明在 `src/test/isolation/specscanner.l:46`）：
+SQL 块走独立状态机：读到 `{` 切进 `sql` 状态，读到 `}` 收束成一个 `sqlblock` 记号，块内换行原样保留，所以一段 SQL 能跨行（状态声明在 `src/test/isolation/specscanner.l`）：
 
 ```c
 /* src/test/isolation/specscanner.l:108-131 */
@@ -213,9 +213,9 @@ SQL 块走独立状态机：读到 `{` 切进 `sql` 状态，读到 `}` 收束�
 				}
 ```
 
-这套词法有一个直接后果：SQL 块里没法写出 `}` 字符，注释 `#` 也在块内失效。树里目录页的说明把它写成了明文规则（`src/test/isolation/README:118`）。
+这套词法有一个直接后果：SQL 块里没法写出 `}` 字符，注释 `#` 也在块内失效。树里目录页的说明把它写成了明文规则（`src/test/isolation/README`）。
 
-解析器只管把文本变成 `TestSpec`，合法性检查是 `check_testspec` 的事（`src/test/isolation/isolationtester.c:141`）。它先建一张全部步进的有序表，验步进名唯一，重名直接退出（`src/test/isolation/isolationtester.c:277`）：
+解析器只管把文本变成 `TestSpec`，合法性检查是 `check_testspec` 的事（`src/test/isolation/isolationtester.c:main`）。它先建一张全部步进的有序表，验步进名唯一，重名直接退出（`src/test/isolation/isolationtester.c:check_testspec`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:276-286 */
@@ -232,15 +232,15 @@ SQL 块走独立状态机：读到 `{` 切进 `sql` 状态，读到 `}` 收束�
 	}
 ```
 
-排列里引用了不存在的步进名，同样在这一步报错退出（`src/test/isolation/isolationtester.c:316`）；声明了排列却没用到的步进只给一行 `unused step name` 警告，不拦（`src/test/isolation/isolationtester.c:382`）。
+排列里引用了不存在的步进名，同样在这一步报错退出；声明了排列却没用到的步进只给一行 `unused step name` 警告，不拦（`src/test/isolation/isolationtester.c:check_testspec`）。
 
-哪些 spec 参与运行由 `isolation_schedule` 决定，格式与 regress 的编排表同构，`test:` 一行一个（`src/test/isolation/isolation_schedule:1` 起，死锁一族从 `src/test/isolation/isolation_schedule:23` 排到 27）。
+哪些 spec 参与运行由 `isolation_schedule` 决定，格式与 regress 的编排表同构，`test:` 一行一个（`src/test/isolation/isolation_schedule` 起，死锁一族从 `src/test/isolation/isolation_schedule` 排到 27）。
 
 spec 文件放进 `specs/` 而编排表里没有名字，等于没写——跟 regress 的挂载规则完全一致。
 
 ## 编排器怎么把一条排列跑出来
 
-编排器是单进程前端。连接布局在文件头写死了：0 号是控制连接，管 setup、teardown 与等待探测；其余每个会话一条（`src/test/isolation/isolationtester.c:22`）。每条连接把 pid、会话名与当前活跃步进记在同一个结构里：
+编排器是单进程前端。连接布局在文件头写死了：0 号是控制连接，管 setup、teardown 与等待探测；其余每个会话一条（`src/test/isolation/isolationtester.c:IsoConnInfo`）。每条连接把 pid、会话名与当前活跃步进记在同一个结构里：
 
 ```c
 /* src/test/isolation/isolationtester.c:19-38 */
@@ -266,7 +266,7 @@ typedef struct IsoConnInfo
 } IsoConnInfo;
 ```
 
-`main()` 建好连接后，把等待探测要用的查询拼出来（`src/test/isolation/isolationtester.c:220`）。参数是当前会话的 pid 加一个花括号包住的 pid 列表——其余所有会话：
+`main()` 建好连接后，把等待探测要用的查询拼出来（`src/test/isolation/isolationtester.c:main`）。参数是当前会话的 pid 加一个花括号包住的 pid 列表——其余所有会话：
 
 ```c
 /* src/test/isolation/isolationtester.c:220-235 */
@@ -288,23 +288,23 @@ typedef struct IsoConnInfo
 	}
 ```
 
-查询在控制连接上 prepared（`src/test/isolation/isolationtester.c:229`），每次轮询只传一个 pid。
+查询在控制连接上 prepared（`src/test/isolation/isolationtester.c:main`），每次轮询只传一个 pid。
 
-为什么列表装的是全部会话而不是「看起来相关」的几个，注释交待了原因：测试表平时没有并发用户，本可以直接问「是不是在等任何锁」，但 autovacuum 偶尔会拿 AccessExclusiveLock 截表，这类瞬时的等待不能算数（`src/test/isolation/isolationtester.c:213`）。
+为什么列表装的是全部会话而不是「看起来相关」的几个，注释交待了原因：测试表平时没有并发用户，本可以直接问「是不是在等任何锁」，但 autovacuum 偶尔会拿 AccessExclusiveLock 截表，这类瞬时的等待不能算数（`src/test/isolation/isolationtester.c:main`）。
 
-解析、校验与会话数的打印都在 `main()` 里完成（`src/test/isolation/isolationtester.c:137`）：`spec_yyparse` 从 stdin 读进 spec，`check_testspec` 做交叉链接。
+解析、校验与会话数的打印都在 `main()` 里完成（`src/test/isolation/isolationtester.c:main`）：`spec_yyparse` 从 stdin 读进 spec，`check_testspec` 做交叉链接。
 
-然后打出那行 `Parsed test spec with N sessions`（`src/test/isolation/isolationtester.c:143`）——期望文件的第一行就是它。
+然后打出那行 `Parsed test spec with N sessions`（`src/test/isolation/isolationtester.c:main`）——期望文件的第一行就是它。
 
-声明了排列，执行交给 `run_testspec`。没写 `permutation` 就走全排列递归（`src/test/isolation/isolationtester.c:52`，叶子处调用 `src/test/isolation/isolationtester.c:479`）。
+声明了排列，执行交给 `run_testspec`。没写 `permutation` 就走全排列递归（叶子处调用 `src/test/isolation/isolationtester.c:run_testspec`）。
 
-生成法是「堆」：每个会话的步进摞成一堆，递归时从各堆按序取，堆空了得到一条完整交错（`src/test/isolation/isolationtester.c:425`）。
+生成法是「堆」：每个会话的步进摞成一堆，递归时从各堆按序取，堆空了得到一条完整交错（`src/test/isolation/isolationtester.c:run_all_permutations`）。
 
-写了声明就走具名排列（`src/test/isolation/isolationtester.c:55`，逐条调用 `src/test/isolation/isolationtester.c:494`）。
+写了声明就走具名排列（逐条调用 `src/test/isolation/isolationtester.c:run_named_permutations`）。
 
-两条路最终都进 `run_permutation()`（`src/test/isolation/isolationtester.c:520`）。它先把排列里的步进名字打成 `starting permutation:` 一行（529），再跑全局 setup 与各会话 setup。
+两条路最终都进 `run_permutation()`（`src/test/isolation/isolationtester.c:run_permutation`）。它先把排列里的步进名字打成 `starting permutation:` 一行（529），再跑全局 setup 与各会话 setup。
 
-然后是逐条步进的循环（`src/test/isolation/isolationtester.c:573`）。每条步进落位前先答一个问题：这个会话的上一步收干净了吗？
+然后是逐条步进的循环（`src/test/isolation/isolationtester.c:run_permutation`）。每条步进落位前先答一个问题：这个会话的上一步收干净了吗？
 
 ```c
 /* src/test/isolation/isolationtester.c:581-593 */
@@ -323,7 +323,7 @@ typedef struct IsoConnInfo
 				PermutationStep *oldstep = iconn->active_step;
 ```
 
-还在跑就以 STEP_RETRY 身份反复调 `try_complete_step`（`src/test/isolation/isolationtester.c:600`），等它收尾。收完还不算完——旧步进的完成可能放开别人，所以把 waiting 数组整个再扫一遍（`src/test/isolation/isolationtester.c:625`）：
+还在跑就以 STEP_RETRY 身份反复调 `try_complete_step`，等它收尾。收完还不算完——旧步进的完成可能放开别人，所以把 waiting 数组整个再扫一遍（`src/test/isolation/isolationtester.c:run_permutation`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:618-626 */
@@ -338,7 +338,7 @@ typedef struct IsoConnInfo
 											  STEP_NONBLOCK | STEP_RETRY);
 ```
 
-轮到发本步：SQL 用 `PQsendQuery` 异步发出（`src/test/isolation/isolationtester.c:667`），连接上记下活跃步进（675），然后立刻做一次非阻塞试收（688）。没等锁、也没被标记压住就当场打印；否则排进 waiting 数组：
+轮到发本步：SQL 用 `PQsendQuery` 异步发出（`src/test/isolation/isolationtester.c:run_permutation`），连接上记下活跃步进（675），然后立刻做一次非阻塞试收（688）。没等锁、也没被标记压住就当场打印；否则排进 waiting 数组：
 
 ```c
 /* src/test/isolation/isolationtester.c:687-696 */
@@ -354,7 +354,7 @@ typedef struct IsoConnInfo
 			waiting[nwaiting++] = pstep;
 ```
 
-waiting 的容量是会话数（`src/test/isolation/isolationtester.c:527`）——同一时刻每个会话至多欠一条步进，数组只需要装下它们。排列跑完还有一段终局收尾：把 waiting 里剩下的全部等完，还剩就是编排层认定的死局：
+waiting 的容量是会话数（`src/test/isolation/isolationtester.c:run_permutation`）——同一时刻每个会话至多欠一条步进，数组只需要装下它们。排列跑完还有一段终局收尾：把 waiting 里剩下的全部等完，还剩就是编排层认定的死局：
 
 ```c
 /* src/test/isolation/isolationtester.c:699-705 */
@@ -386,7 +386,7 @@ flowchart TB
 
 ## 一条步进的等待与阻塞判定
 
-单步的收与等都在 `try_complete_step()`（`src/test/isolation/isolationtester.c:818`）。它面对的是异步 libpq 连接：SQL 已经发出，本函数靠 select 盯着套接字，每轮最多等 10 毫秒（`src/test/isolation/isolationtester.c:867`）：
+单步的收与等都在 `try_complete_step()`。它面对的是异步 libpq 连接：SQL 已经发出，本函数靠 select 盯着套接字，每轮最多等 10 毫秒（`src/test/isolation/isolationtester.c:try_complete_step`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:860-877 */
@@ -410,7 +410,7 @@ flowchart TB
 		else if (ret == 0)		/* select() timeout: check for lock wait */
 ```
 
-select 超时才做锁判定。带 STEP_NONBLOCK 标记时，向控制连接发那条 prepared 查询，回答是一个布尔值（`src/test/isolation/isolationtester.c:887`）：
+select 超时才做锁判定。带 STEP_NONBLOCK 标记时，向控制连接发那条 prepared 查询，回答是一个布尔值（`src/test/isolation/isolationtester.c:try_complete_step`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:882-897 */
@@ -432,7 +432,7 @@ select 超时才做锁判定。带 STEP_NONBLOCK 标记时，向控制连接发�
 				waiting = ((PQgetvalue(res, 0, 0))[0] == 't');
 ```
 
-回答 t 还要再查一遍连接上有没有已经到的数据：锁检查查询自己也耗时间，NOTICE 可能在这空当里到了（`src/test/isolation/isolationtester.c:902`）。补读之后连接居然空闲了，就当它完成；仍然忙才定性为「waiting」，打 `<waiting ...>` 并返回未完成：
+回答 t 还要再查一遍连接上有没有已经到的数据：锁检查查询自己也耗时间，NOTICE 可能在这空当里到了（`src/test/isolation/isolationtester.c:try_complete_step`）。补读之后连接居然空闲了，就当它完成；仍然忙才定性为「waiting」，打 `<waiting ...>` 并返回未完成：
 
 ```c
 /* src/test/isolation/isolationtester.c:900-928 */
@@ -467,7 +467,7 @@ select 超时才做锁判定。带 STEP_NONBLOCK 标记时，向控制连接发�
 				}
 ```
 
-判定本身在服务器端跑。`pg_isolation_test_session_is_blocked` 住在 `src/backend/utils/adt/waitfuncs.c:39`，文件头自陈身份：isolationtester 的支撑函数，未写进文档，行为随测试需要而变（`src/backend/utils/adt/waitfuncs.c:27`）：
+判定本身在服务器端跑。`pg_isolation_test_session_is_blocked` 住在 `waitfuncs.c:pg_isolation_test_session_is_blocked`，文件头自陈身份：isolationtester 的支撑函数，未写进文档，行为随测试需要而变（`src/backend/utils/adt/waitfuncs.c`）：
 
 ```c
 /* src/backend/utils/adt/waitfuncs.c:26-37 */
@@ -485,9 +485,9 @@ select 超时才做锁判定。带 STEP_NONBLOCK 标记时，向控制连接发�
  */
 ```
 
-回答分三支。第一支查注入点：wait_event 类型是 InjectionPoint 就算被挡（`src/backend/utils/adt/waitfuncs.c:58`）。
+回答分三支。第一支查注入点：wait_event 类型是 InjectionPoint 就算被挡（`src/backend/utils/adt/waitfuncs.c:pg_isolation_test_session_is_blocked`）。
 
-第二支查重量级锁，拿 `pg_blocking_pids` 返回的挡路 pid 与会话名单求交，用的是两层朴素循环。不用现成的 arrayoverlaps，注释说得直白：那要走缓存查找，而测试要在 debug_discard_caches 打开时尽量快（`src/backend/utils/adt/waitfuncs.c:87`）：
+第二支查重量级锁，拿 `pg_blocking_pids` 返回的挡路 pid 与会话名单求交，用的是两层朴素循环。不用现成的 arrayoverlaps，注释说得直白：那要走缓存查找，而测试要在 debug_discard_caches 打开时尽量快（`waitfuncs.c:pg_isolation_test_session_is_blocked`）：
 
 ```c
 /* src/backend/utils/adt/waitfuncs.c:93-98 */
@@ -499,9 +499,9 @@ select 超时才做锁判定。带 STEP_NONBLOCK 标记时，向控制连接发�
 		}
 ```
 
-第三支查安全快照等待，有挡路者就算真（`src/backend/utils/adt/waitfuncs.c:109`）。三支都不中才回答 false。
+第三支查安全快照等待，有挡路者就算真（`src/backend/utils/adt/waitfuncs.c:pg_isolation_test_session_is_blocked`）。三支都不中才回答 false。
 
-「挡路」的定义在 `pg_blocking_pids` 的文件头：锁模式与请求冲突的持有者算硬挡，排在等待队列更前面的申请者算软挡（`src/backend/utils/adt/lockfuncs.c:447`）：
+「挡路」的定义在 `pg_blocking_pids` 的文件头：锁模式与请求冲突的持有者算硬挡，排在等待队列更前面的申请者算软挡（`src/backend/utils/adt/lockfuncs.c`）：
 
 ```c
 /* src/backend/utils/adt/lockfuncs.c:446-451 */
@@ -513,9 +513,9 @@ select 超时才做锁判定。带 STEP_NONBLOCK 标记时，向控制连接发�
  * of blocked_pid in the lock's wait queue (soft block).
 ```
 
-README 把判定范围写成了明文：isolationtester 靠 pg_locks 视图认「被挡」，所以只有重量级锁的等待会被发现（`src/test/isolation/README:147`）。
+README 把判定范围写成了明文：isolationtester 靠 pg_locks 视图认「被挡」，所以只有重量级锁的等待会被发现（`src/test/isolation/README`）。
 
-等待不是无限的。单步等待上限 `max_step_wait` 默认 360 秒（`src/test/isolation/isolationtester.c:47`），环境变量 `PG_TEST_TIMEOUT_DEFAULT` 能改它——README 交代了换算：变量给的是期望秒数的一半（`src/test/isolation/README:50`）。
+等待不是无限的。单步等待上限 `max_step_wait` 默认 360 秒（`src/test/isolation/isolationtester.c:max_step_wait`），环境变量 `PG_TEST_TIMEOUT_DEFAULT` 能改它——README 交代了换算：变量给的是期望秒数的一半（`src/test/isolation/README`）。
 
 超时后的处置是一个三级阶梯，代码注释写得毫不含糊：
 
@@ -550,11 +550,11 @@ README 把判定范围写成了明文：isolationtester 靠 pg_locks 视图认�
 			}
 ```
 
-三个刻度：360 秒发取消，720 秒整个退出（`src/test/isolation/isolationtester.c:973`）——再等一倍还不结束就整个退出，注释原话是 That stinks, but it's better than waiting forever（966）。
+三个刻度：360 秒发取消，720 秒整个退出（`src/test/isolation/isolationtester.c:try_complete_step`）——再等一倍还不结束就整个退出，注释原话是 That stinks, but it's better than waiting forever（966）。
 
-取消提示特意打到 stdout 而不是 stderr，注释写明它该出现在用例的比对内容里（`src/test/isolation/isolationtester.c:953`）。
+取消提示特意打到 stdout 而不是 stderr，注释写明它该出现在用例的比对内容里（`src/test/isolation/isolationtester.c:try_complete_step`）。
 
-死锁剧本里的 `ERROR: deadlock detected` 走的不是取消路径——它来得早得多，是普通查询结果带着 `PGRES_FATAL_ERROR` 回来的。收尾打印逐个取结果，错误只打 severity 与 message 正文（`src/test/isolation/isolationtester.c:1030`）：
+死锁剧本里的 `ERROR: deadlock detected` 走的不是取消路径——它来得早得多，是普通查询结果带着 `PGRES_FATAL_ERROR` 回来的。收尾打印逐个取结果，错误只打 severity 与 message 正文（`src/test/isolation/isolationtester.c:try_complete_step`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:1016-1034 */
@@ -615,7 +615,7 @@ sequenceDiagram
 
 ## 两个标记：阻塞与哑标记
 
-标本文件最精致的是最后一段（`src/test/isolation/specs/deadlock-hard.spec:71`）：
+标本文件最精致的是最后一段（`src/test/isolation/specs/deadlock-hard.spec`）：
 
 ```text
 /* src/test/isolation/specs/deadlock-hard.spec:71-79 */
@@ -634,7 +634,7 @@ permutation s1a1 s2a2 s3a3 s4a4 s5a5 s6a6 s7a7 s8a8 s1a2 s2a3 s3a4 s4a5 s5a6 s6a
 
 星号是哑标记：`s8a1(*)` 表示发起后立刻记为 waiting，不等它完成。s8a1 的命运是被 10ms 探测器取消，编排器可能根本来不及观察到它短暂等锁的样子；哑标记把这条抖动直接抹平。
 
-标记的语法接在步进名后面。一条排列步进可以带多个标记（`src/test/isolation/specparse.y:217`）：
+标记的语法接在步进名后面。一条排列步进可以带多个标记（`src/test/isolation/specparse.y`）：
 
 ```c
 /* src/test/isolation/specparse.y:217-234 */
@@ -658,7 +658,7 @@ permutation_step:
 		;
 ```
 
-括号里的标记本身有三条产生式，对应三种类型（`src/test/isolation/specparse.y:252`）：
+括号里的标记本身有三条产生式，对应三种类型（`src/test/isolation/specparse.y`）：
 
 ```c
 /* src/test/isolation/specparse.y:252-280 */
@@ -693,7 +693,7 @@ blocker:
 	;
 ```
 
-三个类型枚举与运行时字段都在头文件里（`src/test/isolation/isolationtester.h:42`）：等另一条步进、等另一个会话的 N 条 NOTICE、以及「等一次」：
+三个类型枚举与运行时字段都在头文件里（`src/test/isolation/isolationtester.h:PSB_ONCE`）：等另一条步进、等另一个会话的 N 条 NOTICE、以及「等一次」：
 
 ```c
 /* src/test/isolation/isolationtester.h:42-58 */
@@ -716,7 +716,7 @@ typedef struct
 } PermutationStepBlocker;
 ```
 
-`check_testspec` 在解析后把标记链接到真正的步进对象。注释里有一条容易忽略的宽容：标记可以指向排列中排在后面的步进（`src/test/isolation/isolationtester.c:326`）：
+`check_testspec` 在解析后把标记链接到真正的步进对象。注释里有一条容易忽略的宽容：标记可以指向排列中排在后面的步进（`src/test/isolation/isolationtester.c:check_testspec`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:326-331 */
@@ -728,7 +728,7 @@ typedef struct
 		 */
 ```
 
-但有一条不许：标记不能压在本会话自己的步进上（`src/test/isolation/isolationtester.c:361`）：
+但有一条不许：标记不能压在本会话自己的步进上（`src/test/isolation/isolationtester.c:check_testspec`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:361-367 */
@@ -741,7 +741,7 @@ typedef struct
 				}
 ```
 
-运行时三种类型的处理各走一处。哑标记 PSB_ONCE 最特别：首次调用直接报 waiting，连锁判定都不做（`src/test/isolation/isolationtester.c:837`）：
+运行时三种类型的处理各走一处。哑标记 PSB_ONCE 最特别：首次调用直接报 waiting，连锁判定都不做（`src/test/isolation/isolationtester.c:try_complete_step`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:832-852 */
@@ -768,7 +768,7 @@ typedef struct
 	}
 ```
 
-另外两种在 `step_has_blocker` 里判定：完成结果已经到手，只要还有未满足的标记，完成报告就压着不发（`src/test/isolation/isolationtester.c:992`）：
+另外两种在 `step_has_blocker` 里判定：完成结果已经到手，只要还有未满足的标记，完成报告就压着不发（`src/test/isolation/isolationtester.c:try_complete_step`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:1078-1110 */
@@ -807,7 +807,7 @@ step_has_blocker(PermutationStep *pstep)
 }
 ```
 
-PSB_NUM_NOTICES 的目标值在步进发出那一刻定格：从目标会话当前累计的 NOTICE 数加上要求的条数（`src/test/isolation/isolationtester.c:678`）：
+PSB_NUM_NOTICES 的目标值在步进发出那一刻定格：从目标会话当前累计的 NOTICE 数加上要求的条数（`src/test/isolation/isolationtester.c:run_permutation`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:677-685 */
@@ -822,9 +822,9 @@ PSB_NUM_NOTICES 的目标值在步进发出那一刻定格：从目标会话当�
 		}
 ```
 
-计数器的累加点在通知处理器里：每条 NOTICE 到达就把会话的 `total_notices` 加一，同时立起 `any_new_notice` 旗子（`src/test/isolation/isolationtester.c:1133`）。
+计数器的累加点在通知处理器里：每条 NOTICE 到达就把会话的 `total_notices` 加一，同时立起 `any_new_notice` 旗子（`src/test/isolation/isolationtester.c:isotesterNoticeProcessor`）。
 
-旗子不是白立的。waiting 数组按入队序扫描，收尾顺序天然依赖数组顺序，标记会打破这个假设。`try_complete_steps` 的收尾条件为此加了一层：只要还有带标记的步进在等，本轮又发生过完成或来了 NOTICE，就整轮重扫（`src/test/isolation/isolationtester.c:800`）：
+旗子不是白立的。waiting 数组按入队序扫描，收尾顺序天然依赖数组顺序，标记会打破这个假设。`try_complete_steps` 的收尾条件为此加了一层：只要还有带标记的步进在等，本轮又发生过完成或来了 NOTICE，就整轮重扫（`src/test/isolation/isolationtester.c:try_complete_steps`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:772-801 */
@@ -860,9 +860,9 @@ PSB_NUM_NOTICES 的目标值在步进发出那一刻定格：从目标会话当�
 	return nwaiting;
 ```
 
-注释里那句 Without this provision 就是这条设计的自我说明：没有它，完成时机随数组顺序漂。标记能做的是推迟「报告完成」，不是推迟「发起」——README 写明了发起条件：前序同会话步进收尾、且紧邻的上一条步进完成或被判为 blocked，就发下一条（`src/test/isolation/README:198`）。
+注释里那句 Without this provision 就是这条设计的自我说明：没有它，完成时机随数组顺序漂。标记能做的是推迟「报告完成」，不是推迟「发起」——README 写明了发起条件：前序同会话步进收尾、且紧邻的上一条步进完成或被判为 blocked，就发下一条（`src/test/isolation/README`）。
 
-树里另有两份 spec 用了非默认标记，正好各占一种。`timeouts.spec` 通篇用星号——超时只有 10ms，编排器可能来不及观察到等待，索性全标上（`src/test/isolation/specs/timeouts.spec:30`）：
+树里另有两份 spec 用了非默认标记，正好各占一种。`timeouts.spec` 通篇用星号——超时只有 10ms，编排器可能来不及观察到等待，索性全标上（`src/test/isolation/specs/timeouts.spec:with`）：
 
 ```text
 /* src/test/isolation/specs/timeouts.spec:30-45 */
@@ -884,7 +884,7 @@ permutation wrtbl sto update(*)
 permutation wrtbl lto update(*)
 ```
 
-NOTICE 标记的全树唯一使用者是 `insert-conflict-specconflict`：两个会话都在等咨询锁，s2 的 upsert 要等 s1 的 10 条 NOTICE 到齐才算完成（`src/test/isolation/specs/insert-conflict-specconflict.spec:225`）：
+NOTICE 标记的全树唯一使用者是 `insert-conflict-specconflict`：两个会话都在等咨询锁，s2 的 upsert 要等 s1 的 10 条 NOTICE 到齐才算完成（`src/test/isolation/specs/insert-conflict-specconflict.spec:s2_upsert`）：
 
 ```text
 /* src/test/isolation/specs/insert-conflict-specconflict.spec:224-226 */
@@ -945,13 +945,13 @@ step s1a2: <... completed>
 step s1c: COMMIT;
 ```
 
-每一类行都能对回一段打印代码。第一行来自 `main()`（`src/test/isolation/isolationtester.c:143`），`starting permutation:` 来自 `run_permutation`（529）；`step s8c: COMMIT;` 这类完成行来自首次收尾的打印（1004），`<... completed>` 来自重试路的完成行（1002）。
+每一类行都能对回一段打印代码。第一行来自 `main()`（`src/test/isolation/isolationtester.c:main`），`starting permutation:` 来自 `run_permutation`（529）；`step s8c: COMMIT;` 这类完成行来自首次收尾的打印（1004），`<... completed>` 来自重试路的完成行（1002）。
 
 等待行有三个出处：锁判定确认的 925、哑标记强制的 847、收尾仍被标记压住的 995。`ERROR:  deadlock detected` 来自 FATAL 结果的打印（1030）。对照前文引用过的那些 printf，36 行期望文件没有一行是凭空的。
 
 完成顺序也值得盯住。s8a1 报错后，先是 `step s7a8: <... completed>`——它的完成报告被阻塞标记押到 s8a1 不再活跃才放行；接着 s8c、s7c 两条 COMMIT，然后 s6a7 才完成：a7 是被 s7c 的提交释放的。此后每一条 COMMIT 放开一位，s5a6、s4a5、s3a4、s2a3、s1a2 依次完成，恰好沿环的逆序走了一遍。
 
-比对机制与 regress 完全同源，证据学（results → diffs → 日志）原样适用，只是证据从「SQL 输出」换成了「交错轨迹」。启动器就是同一个 pg_regress 换了个执行器：spec、results、expected 三个路径在 `src/test/isolation/isolation_main.c:60` 一带拼出来。
+比对机制与 regress 完全同源，证据学（results → diffs → 日志）原样适用，只是证据从「SQL 输出」换成了「交错轨迹」。启动器就是同一个 pg_regress 换了个执行器：spec、results、expected 三个路径在 `src/test/isolation/isolation_main.c:isolation_start_test` 一带拼出来。
 
 ## 找样板的读法
 
@@ -961,13 +961,13 @@ step s1c: COMMIT;
 
 可见性行为看 `eval-plan-qual`——READ COMMITTED 下对被并发改掉的行重执行 UPDATE 与 DELETE；可串行化异常看 `read-only-anomaly`；通知看 `async-notify`。文件名即索引。
 
-按时序面找。有的剧本刻意把交错压到最小——`src/test/isolation/specs/async-notify.spec:3` 的注释自陈「大部分步进只用一个会话的自通知，因为这样把时序顾虑压到最小」。写自己的 spec 之前先读这类样本，学的是少用会话：能用自通知说清的就不开第二个连接，每个多余的会话都是一分不稳定性。
+按时序面找。有的剧本刻意把交错压到最小——`src/test/isolation/specs/async-notify.spec` 的注释自陈「大部分步进只用一个会话的自通知，因为这样把时序顾虑压到最小」。写自己的 spec 之前先读这类样本，学的是少用会话：能用自通知说清的就不开第二个连接，每个多余的会话都是一分不稳定性。
 
-参数分层也自成一族。`fk-deadlock.spec` 里 s1 是 `'100ms'`、s2 是 `'10s'`（`src/test/isolation/specs/fk-deadlock.spec:22`）——与 deadlock-hard 同一招，量级换成毫秒对秒，因为外键触发器里的等待比 LOCK TABLE 短得多。
+参数分层也自成一族。`fk-deadlock.spec` 里 s1 是 `'100ms'`、s2 是 `'10s'`（`src/test/isolation/specs/fk-deadlock.spec`）——与 deadlock-hard 同一招，量级换成毫秒对秒，因为外键触发器里的等待比 LOCK TABLE 短得多。
 
 体量谱系两头的样本都值得翻：`deadlock-simple.spec` 全文 29 行，`prepared-transactions.spec` 有 1507 行。
 
-样板不在大小，在文件头有没有把设计意图写出来——`deadlock-soft.spec` 的开头把两条硬边与两条软边点名（`src/test/isolation/specs/deadlock-soft.spec:1`），`read-only-anomaly.spec` 连论文出处都挂在注释里（`src/test/isolation/specs/read-only-anomaly.spec:1`）。
+样板不在大小，在文件头有没有把设计意图写出来——`deadlock-soft.spec` 的开头把两条硬边与两条软边点名（`deadlock-soft.spec:e1`），`read-only-anomaly.spec` 连论文出处都挂在注释里（`src/test/isolation/specs/read-only-anomaly.spec:isolation`）。
 
 ## 写一份 spec 的最小清单
 

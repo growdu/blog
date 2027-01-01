@@ -23,12 +23,12 @@ PG 18 重写过读路径，引入了 `StartReadBuffer` / `WaitReadBuffers` 拆�
 
 | 层 | 位置 | 职责 | 这一层的旋钮 |
 | --- | --- | --- | --- |
-| 入口 | `src/backend/storage/buffer/bufmgr.c:758` | `ReadBuffer()` → `ReadBufferExtended()` | 读模式 `RBM_*` |
-| 分发 | `src/backend/storage/buffer/bufmgr.c:1184` | `ReadBuffer_common()` 判命中 | — |
-| 缓冲池 | `src/backend/storage/buffer/bufmgr.c:2009` | `BufferAlloc()` 查哈希表 | `shared_buffers` |
-| 存储管理 | `src/backend/storage/smgr/smgr.c:721` | `smgrreadv()` 切分请求 | `io_combine_limit` |
-| 文件层 | `src/backend/storage/smgr/md.c:848` | `mdreadv()` 组 iovec | `debug_io_direct`（开发者选项） |
-| 系统调用 | `src/backend/storage/file/fd.c:2168` | `FileReadV()` → `pg_preadv()` | 只能换存储 |
+| 入口 | `src/backend/storage/buffer/bufmgr.c:ReadBuffer` | `ReadBuffer()` → `ReadBufferExtended()` | 读模式 `RBM_*` |
+| 分发 | `src/backend/storage/buffer/bufmgr.c:ReadBuffer_common` | `ReadBuffer_common()` 判命中 | — |
+| 缓冲池 | `src/backend/storage/buffer/bufmgr.c:BufferAlloc` | `BufferAlloc()` 查哈希表 | `shared_buffers` |
+| 存储管理 | `src/backend/storage/smgr/smgr.c:smgrreadv` | `smgrreadv()` 切分请求 | `io_combine_limit` |
+| 文件层 | `src/backend/storage/smgr/md.c:mdreadv` | `mdreadv()` 组 iovec | `debug_io_direct`（开发者选项） |
+| 系统调用 | `src/backend/storage/file/fd.c:FileReadV` | `FileReadV()` → `pg_preadv()` | 只能换存储 |
 
 入口只做一件事：把请求转交给统一实现。
 
@@ -103,7 +103,7 @@ retry:
 
 常见说法是「读未命中时先 `ReadRecentBuffer` 预读」。这在 PG 18 里不成立。
 
-`ReadRecentBuffer()` 定义在 `src/backend/storage/buffer/bufmgr.c:682`，全树只有一个调用点：`src/backend/access/transam/xlogutils.c:497`，即 WAL 重做（redo）路径的快速通道。
+`ReadRecentBuffer()` 定义在 `src/backend/storage/buffer/bufmgr.c:ReadRecentBuffer`，全树只有一个调用点：`src/backend/access/transam/xlogutils.c:XLogReadBufferExtended`，即 WAL 重做（redo）路径的快速通道。
 
 ```c
 // src/backend/access/transam/xlogutils.c:494-501
@@ -123,10 +123,10 @@ retry:
 
 | 层 | 位置 | 干什么 |
 | --- | --- | --- |
-| 缓冲池 | `src/backend/storage/buffer/bufmgr.c:561` | `PrefetchSharedBuffer()` 判断要不要预读 |
-| 存储管理 | `src/backend/storage/smgr/smgr.c:678` | `smgrprefetch()` 派发到文件层 |
-| 文件层 | `src/backend/storage/smgr/md.c:737` | `mdprefetch()` 按段边界切分 |
-| 系统调用 | `src/backend/storage/file/fd.c:2086` | `FilePrefetch()` → `posix_fadvise(POSIX_FADV_WILLNEED)` |
+| 缓冲池 | `src/backend/storage/buffer/bufmgr.c:PrefetchSharedBuffer` | `PrefetchSharedBuffer()` 判断要不要预读 |
+| 存储管理 | `src/backend/storage/smgr/smgr.c:smgrprefetch` | `smgrprefetch()` 派发到文件层 |
+| 文件层 | `src/backend/storage/smgr/md.c:mdprefetch` | `mdprefetch()` 按段边界切分 |
+| 系统调用 | `src/backend/storage/file/fd.c:FilePrefetch` | `FilePrefetch()` → `posix_fadvise(POSIX_FADV_WILLNEED)` |
 
 ```c
 // src/backend/storage/buffer/bufmgr.c:586-600
@@ -147,7 +147,7 @@ retry:
 	}
 ```
 
-注意这段代码在 `#ifdef USE_PREFETCH` 里。`USE_PREFETCH` 由 `USE_POSIX_FADVISE` 派生（`src/include/pg_config_manual.h:145`），平台不提供 `posix_fadvise()` 时这段就不编译，预读等于没有。
+注意这段代码在 `#ifdef USE_PREFETCH` 里。`USE_PREFETCH` 由 `USE_POSIX_FADVISE` 派生（`src/include/pg_config_manual.h:USE_PREFETCH`），平台不提供 `posix_fadvise()` 时这段就不编译，预读等于没有。
 
 ## 写路径：脏页怎么变成磁盘上的字节
 
@@ -157,7 +157,7 @@ retry:
 
 脏页留在共享缓冲区里，谁来刷？两个进程：
 
-- `bgwriter`：只管**回写脏页**，主循环在 `src/backend/postmaster/bgwriter.c:88`，每轮调 `BgBufferSync()`。
+- `bgwriter`：只管**回写脏页**，主循环在 `src/backend/postmaster/bgwriter.c:BackgroundWriterMain`，每轮调 `BgBufferSync()`。
 
 ```c
 // src/backend/postmaster/bgwriter.c:233-236
@@ -167,7 +167,7 @@ retry:
 		can_hibernate = BgBufferSync(&wb_context);
 ```
 
-- `checkpointer`：只管**检查点**，代码在 `src/backend/postmaster/checkpointer.c`，通过 `CheckPointBuffers()`（`src/backend/storage/buffer/bufmgr.c:4233`）调用 `BufferSync()`。
+- `checkpointer`：只管**检查点**，代码在 `src/backend/postmaster/checkpointer.c`，通过 `CheckPointBuffers()`（`src/backend/storage/buffer/bufmgr.c:CheckPointBuffers`）调用 `BufferSync()`。
 
 这里要纠一个流传很广的说法：**bgwriter 与 checkpointer 拆成两个进程是 PostgreSQL 9.2 的事，不是 PG 18 的变更**。PG 18 只是把 `io_method` 相关的异步写接了进来，两者的分工从 9.2 起就没变过。
 
@@ -184,9 +184,9 @@ retry:
 
 ### WAL 这条线
 
-WAL 由独立的 `walwriter` 进程（`src/backend/postmaster/walwriter.c:88`）周期性调 `XLogBackgroundFlush()`（`src/backend/access/transam/xlog.c:2965`）刷出去。
+WAL 由独立的 `walwriter` 进程（`src/backend/postmaster/walwriter.c:WalWriterMain`）周期性调 `XLogBackgroundFlush()`（`src/backend/access/transam/xlog.c:XLogBackgroundFlush`）刷出去。
 
-业务提交走 `XLogFlush()`（`src/backend/access/transam/xlog.c:2777`）。它的第一件事是看是不是已经刷过了：
+业务提交走 `XLogFlush()`（`src/backend/access/transam/xlog.c:XLogFlush`）。它的第一件事是看是不是已经刷过了：
 
 ```c
 // src/backend/access/transam/xlog.c:2796-2798
@@ -197,29 +197,29 @@ WAL 由独立的 `walwriter` 进程（`src/backend/postmaster/walwriter.c:88`）
 
 这段「已经刷过就直接返回」是组提交（group commit）的地基：一批并发提交里，只有第一个真正去做 `write` + `fsync`，其余的发现 `Flush` 已经覆盖了它们的 LSN 就直接返回。
 
-WAL 记录由 `XLogInsertRecord()`（`src/backend/access/transam/xlog.c:747`）写入 WAL 缓冲区。注意它在 `xlog.c` 而不是 `xloginsert.c`，后者只负责组装记录数据。
+WAL 记录由 `XLogInsertRecord()`（`src/backend/access/transam/xlog.c:XLogInsertRecord`）写入 WAL 缓冲区。注意它在 `xlog.c` 而不是 `xloginsert.c`，后者只负责组装记录数据。
 
 ### WAL 与数据文件的先后：靠 full_page_writes 兜底
 
 WAL 规则是「先写日志，再写数据」。但检查点之后第一次改某页时，如果直接写数据页而中途断电，就可能出现**块折断**（torn page）——页头是新的、页体是旧的。
 
-`full_page_writes` 的做法是：检查点之后第一次修改某页时，把**整页镜像写进 WAL**。恢复时如果发现块折断，就用这个镜像重做整页。这是写放大换一致性，默认 `on`（`src/backend/utils/misc/guc_tables.c:1204`）。
+`full_page_writes` 的做法是：检查点之后第一次修改某页时，把**整页镜像写进 WAL**。恢复时如果发现块折断，就用这个镜像重做整页。这是写放大换一致性，默认 `on`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`）。
 
 原文里写「将整个页面写到 WAL 里面」，方向是对的，但容易读成「页面写到 WAL 文件」，准确说法是**整页镜像作为一条 WAL 记录写进 WAL 流**。
 
-`wal_init_zero`（默认 `on`，`src/backend/utils/misc/guc_tables.c:1228`）是另一件事：新建 WAL 文件时先铺零而不是留着旧内容，避免恢复时读到不属于本次时间线的残页。
+`wal_init_zero`（默认 `on`，`src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`）是另一件事：新建 WAL 文件时先铺零而不是留着旧内容，避免恢复时读到不属于本次时间线的残页。
 
 ## 读侧的旋钮
 
 | 参数 | 默认值 | 定义位置 | 管什么 |
 | --- | --- | --- | --- |
-| `shared_buffers` | 16384 块（BLCKSZ=8KB 时约 128MB） | `src/backend/utils/misc/guc_tables.c:2387` | 共享缓冲区页数 |
-| `effective_io_concurrency` | 16 | `src/backend/utils/misc/guc_tables.c:3258` | 同时在飞的 I/O 数 |
-| `io_method` | `worker` | `src/backend/utils/misc/guc_tables.c:5463` | 异步 I/O 的执行方式 |
-| `io_max_concurrency` | -1（自动） | `src/backend/utils/misc/guc_tables.c:3315` | 单进程并发 I/O 上限 |
-| `io_combine_limit` | 128KB / BLCKSZ | `src/include/storage/bufmgr.h:167` | 单次 I/O 合并多少页 |
-| `work_mem` | 4MB | `src/backend/utils/misc/guc_tables.c:2584` | 排序/哈希落盘阈值 |
-| `temp_file_limit` | -1（不限） | `src/backend/utils/misc/guc_tables.c:2641` | 单进程临时文件上限 |
+| `shared_buffers` | 16384 块（BLCKSZ=8KB 时约 128MB） | `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt` | 共享缓冲区页数 |
+| `effective_io_concurrency` | 16 | 同上 | 同时在飞的 I/O 数 |
+| `io_method` | `worker` | `src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum` | 异步 I/O 的执行方式 |
+| `io_max_concurrency` | -1（自动） | `ConfigureNamesInt` | 单进程并发 I/O 上限 |
+| `io_combine_limit` | 128KB / BLCKSZ | `src/include/storage/bufmgr.h:DEFAULT_IO_COMBINE_LIMIT` | 单次 I/O 合并多少页 |
+| `work_mem` | 4MB | `ConfigureNamesInt` | 排序/哈希落盘阈值 |
+| `temp_file_limit` | -1（不限） | `ConfigureNamesInt` | 单进程临时文件上限 |
 
 ### 纠错：`effective_io_concurrency` 没有被 `io_method` 取代
 
@@ -271,7 +271,7 @@ const struct config_enum_entry io_method_options[] = {
 		max_ios = get_tablespace_maintenance_io_concurrency(tablespace_id);
 ```
 
-`io_max_concurrency` 默认 -1，PG 18 会按 `shared_buffers` 与连接数算一个自动值（`src/backend/storage/aio/aio_init.c:97` 的 `AioChooseMaxConcurrency()`，上限 64）。它改的是 AIO 框架里每个进程能同时持有多少个 AIO 句柄。
+`io_max_concurrency` 默认 -1，PG 18 会按 `shared_buffers` 与连接数算一个自动值（`src/backend/storage/aio/aio_init.c:AioChooseMaxConcurrency` 的 `AioChooseMaxConcurrency()`，上限 64）。它改的是 AIO 框架里每个进程能同时持有多少个 AIO 句柄。
 
 ### `shared_buffers` 与 OS 页缓存：双重缓存
 
@@ -284,7 +284,7 @@ PostgreSQL 的共享缓冲区和操作系统的页缓存是**两层**独立的�
 
 一个常见误区是「`shared_buffers` 应该设成总内存的 25%」。这个经验来自 PG 9.x 时代（那时 OS 页缓存很不可靠）。今天更实用的判断是：先量 `pg_stat_io` 的 `hits` 比例，再决定要不要动它。
 
-`shared_buffers` 是 `PGC_POSTMASTER`（`src/backend/utils/misc/guc_tables.c:2387`），改它必须重启，这是它比其他旋钮难调的原因之一。
+`shared_buffers` 是 `PGC_POSTMASTER`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`），改它必须重启，这是它比其他旋钮难调的原因之一。
 
 ### `work_mem` 与 `temp_file_limit`
 
@@ -298,17 +298,17 @@ PostgreSQL 的共享缓冲区和操作系统的页缓存是**两层**独立的�
 
 | 参数 | 默认值 | 定义位置 | 管什么 |
 | --- | --- | --- | --- |
-| `wal_level` | `replica` | `src/backend/utils/misc/guc_tables.c:5269` | WAL 记多少内容 |
-| `max_wal_size` | 64 段（1GB） | `src/backend/utils/misc/guc_tables.c:2979` | WAL 体积上限 |
-| `min_wal_size` | 5 段（80MB） | `src/backend/utils/misc/guc_tables.c:2967` | WAL 回收下限 |
-| `checkpoint_timeout` | 300s | `src/backend/utils/misc/guc_tables.c:2991` | 检查点时间上限 |
-| `checkpoint_completion_target` | 0.9 | `src/backend/utils/misc/guc_tables.c:4132` | 检查点摊平比例 |
-| `bgwriter_delay` | 200ms | `src/backend/utils/misc/guc_tables.c:3226` | bgwriter 轮次间隔 |
-| `bgwriter_lru_maxpages` | 100 | `src/backend/utils/misc/guc_tables.c:3237` | 每轮最多刷几页 |
-| `bgwriter_lru_multiplier` | 2.0 | `src/backend/utils/misc/guc_tables.c:4059` | 释放速度的倍数 |
-| `bgwriter_flush_after` | 64 块 | `src/backend/utils/misc/guc_tables.c:3247` | 写多少块后强制回写 |
-| `full_page_writes` | on | `src/backend/utils/misc/guc_tables.c:1204` | 首次改页写整页镜像 |
-| `synchronous_commit` | `on` | `src/backend/utils/misc/guc_tables.c:5208` | 提交时是否等 WAL 落盘 |
+| `wal_level` | `replica` | `src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum` | WAL 记多少内容 |
+| `max_wal_size` | 64 段（1GB） | `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt` | WAL 体积上限 |
+| `min_wal_size` | 5 段（80MB） | 同上 | WAL 回收下限 |
+| `checkpoint_timeout` | 300s | 同上 | 检查点时间上限 |
+| `checkpoint_completion_target` | 0.9 | `src/backend/utils/misc/guc_tables.c:ConfigureNamesReal` | 检查点摊平比例 |
+| `bgwriter_delay` | 200ms | `ConfigureNamesInt` | bgwriter 轮次间隔 |
+| `bgwriter_lru_maxpages` | 100 | `ConfigureNamesInt` | 每轮最多刷几页 |
+| `bgwriter_lru_multiplier` | 2.0 | `ConfigureNamesReal` | 释放速度的倍数 |
+| `bgwriter_flush_after` | 64 块 | `ConfigureNamesInt` | 写多少块后强制回写 |
+| `full_page_writes` | on | `src/backend/utils/misc/guc_tables.c:ConfigureNamesBool` | 首次改页写整页镜像 |
+| `synchronous_commit` | `on` | `ConfigureNamesEnum` | 提交时是否等 WAL 落盘 |
 
 ### `wal_level = minimal` 到底省了什么
 
@@ -333,7 +333,7 @@ PostgreSQL 的共享缓冲区和操作系统的页缓存是**两层**独立的�
 
 所以 `wal_level = minimal` 时，`XLogIsNeeded()` 为假，只有「本事务内刚建的表」会跳过 WAL。已存在表的正常 INSERT/UPDATE **照样写 WAL**。
 
-代价是明确的：`wal_level = minimal` 不能开流复制（`max_wal_senders > 0` 时启动会报错，见 `src/backend/postmaster/postmaster.c:851`）、不能开 `archive_mode`、不能做 PITR。它是「一次性导入场景」的选项，不是通用优化。
+代价是明确的：`wal_level = minimal` 不能开流复制（`max_wal_senders > 0` 时启动会报错，见 `src/backend/postmaster/postmaster.c:PostmasterMain`）、不能开 `archive_mode`、不能做 PITR。它是「一次性导入场景」的选项，不是通用优化。
 
 ### `max_wal_size` 与 `checkpoint_timeout`：两个上限，谁先到谁触发
 
@@ -364,7 +364,7 @@ PostgreSQL 的共享缓冲区和操作系统的页缓存是**两层**独立的�
 
 ### 纠错：`checkpoint_completion_target` 默认是 0.9 不是 0.5
 
-原文写「默认为 0.5」。PG 18 的默认值是 **0.9**（`src/backend/utils/misc/guc_tables.c:4132`），官方文档 `doc/src/sgml/config.sgml:3719` 也写的是 0.9。这个默认值从 PostgreSQL 14 起改的（commit `bbcc4eb2e08`，此前是 0.5）。
+原文写「默认为 0.5」。PG 18 的默认值是 **0.9**（`src/backend/utils/misc/guc_tables.c:ConfigureNamesReal`），官方文档 `doc/src/sgml/config.sgml` 也写的是 0.9。这个默认值从 PostgreSQL 14 起改的（commit `bbcc4eb2e08`，此前是 0.5）。
 
 它的语义是：检查点写脏页的动作，摊到「两次检查点间隔」的 90% 里完成。
 
@@ -374,7 +374,7 @@ PostgreSQL 的共享缓冲区和操作系统的页缓存是**两层**独立的�
 	progress *= CheckPointCompletionTarget;
 ```
 
-摊平的具体机制在 `CheckpointWriteDelay()`（`src/backend/postmaster/checkpointer.c:772`）：每写完一页就算一次进度，如果按比例「提前完成」，就睡 100ms 再继续。
+摊平的具体机制在 `CheckpointWriteDelay()`（`src/backend/postmaster/checkpointer.c:CheckpointWriteDelay`）：每写完一页就算一次进度，如果按比例「提前完成」，就睡 100ms 再继续。
 
 ```c
 // src/backend/postmaster/checkpointer.c:770-778
@@ -419,13 +419,13 @@ CheckpointWriteDelay(int flags, double progress)
 
 `checkpoint_completion_target` 就是用来把这个波形摊平的：把写脏页的动作按进度比例摊到整个检查点周期里，让检查点的 I/O 曲线接近一条平线。
 
-机制是「边写边睡」。`CheckpointWriteDelay()` 每次被调用时判断：如果按当前进度早就该完成了，那说明落后于计划，赶紧写；如果还在计划内，就睡 100ms。`IsCheckpointOnSchedule()`（`src/backend/postmaster/checkpointer.c:840`）拿进度同时和两个量比：已写入的 WAL 段数、以及已过去的秒数。
+机制是「边写边睡」。`CheckpointWriteDelay()` 每次被调用时判断：如果按当前进度早就该完成了，那说明落后于计划，赶紧写；如果还在计划内，就睡 100ms。`IsCheckpointOnSchedule()` 拿进度同时和两个量比：已写入的 WAL 段数、以及已过去的秒数。
 
 ## 实测：怎么区分读慢、写慢、存储慢
 
 ### `pg_stat_io`：PG 16 引入的 I/O 统计
 
-`pg_stat_io` 是按「进程类型 × 对象 × 上下文」三个维度切分的 I/O 计数。视图定义在 `src/backend/catalog/system_views.sql:1171`：
+`pg_stat_io` 是按「进程类型 × 对象 × 上下文」三个维度切分的 I/O 计数。视图定义在 `src/backend/catalog/system_views.sql`：
 
 ```sql
 -- src/backend/catalog/system_views.sql:1171-1193
@@ -454,7 +454,7 @@ SELECT
 FROM pg_stat_get_io() b;
 ```
 
-底层结构（`src/include/pgstat.h:337`）是一个三维数组，键分别是对象、上下文、操作：
+底层结构（`src/include/pgstat.h:PgStat_IO`）是一个三维数组，键分别是对象、上下文、操作：
 
 ```c
 // src/include/pgstat.h:337-341
@@ -467,9 +467,9 @@ typedef struct PgStat_IO
 
 三个维度的取值：
 
-- `backend_type`：`client backend`、`background writer`、`checkpointer`、`walwriter`、`autovacuum worker`、`io worker` 等（名字定义在 `src/backend/utils/init/miscinit.c:263`）。
-- `object`：`relation`、`temp relation`、`wal`（`src/backend/utils/activity/pgstat_io.c:261`）。
-- `context`：`normal`、`bulkread`、`bulkwrite`、`vacuum`、`init`（`src/backend/utils/activity/pgstat_io.c:240`）。
+- `backend_type`：`client backend`、`background writer`、`checkpointer`、`walwriter`、`autovacuum worker`、`io worker` 等（名字定义在 `src/backend/utils/init/miscinit.c:GetBackendTypeDesc`）。
+- `object`：`relation`、`temp relation`、`wal`（`src/backend/utils/activity/pgstat_io.c:pgstat_get_io_object_name`）。
+- `context`：`normal`、`bulkread`、`bulkwrite`、`vacuum`、`init`（`src/backend/utils/activity/pgstat_io.c:pgstat_get_io_context_name`）。
 
 ### 三条定位查询
 
@@ -536,7 +536,7 @@ FROM pg_stat_wal;
 
 - **无效**：工作集根本没超过原来的 `shared_buffers`。命中率已经很高了，再加只是白占内存。这时候真正的瓶颈可能在 `work_mem`（排序落盘）或存储延迟上。
 - **有害**：`shared_buffers` 是 `PGC_POSTMASTER`，改了要重启；重启后若机器内存紧张，OS 页缓存被挤压，反而多一层缺失。
-- **更隐蔽的害**：PG 18 的 `io_max_concurrency` 自动值是按 `shared_buffers` 算的（`src/backend/storage/aio/aio_init.c:97`），`shared_buffers` 暴涨会让自动并发度跟着涨，超过存储能承受的并发数，延迟方差反而变大。
+- **更隐蔽的害**：PG 18 的 `io_max_concurrency` 自动值是按 `shared_buffers` 算的（`src/backend/storage/aio/aio_init.c:AioChooseMaxConcurrency`），`shared_buffers` 暴涨会让自动并发度跟着涨，超过存储能承受的并发数，延迟方差反而变大。
 
 ## 坑与校验
 

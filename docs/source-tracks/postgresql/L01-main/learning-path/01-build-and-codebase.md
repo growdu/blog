@@ -286,7 +286,7 @@ sequenceDiagram
     EX-->>PSQL: CommandComplete
 ```
 
-> 图示配套源码：`~/cwork/postgresql/src/backend/postmaster/postmaster.c`、`src/backend/tcop/postgres.c`、`src/backend/executor/{execMain.c,execScan.c}`、`src/backend/access/heap/heapam.c`、`src/backend/storage/buffer/bufmgr.c`。
+> 图示配套源码：`src/backend/postmaster/postmaster.c`、`src/backend/tcop/postgres.c`、`src/backend/executor/{execMain.c,execScan.c}`、`src/backend/access/heap/heapam.c`、`src/backend/storage/buffer/bufmgr.c`。
 
 ## 10 同系列前后文
 

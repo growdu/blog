@@ -27,7 +27,7 @@ difficulty: 3
 
 ## 1 目录表长什么样：pg_class 拆开看
 
-先看最核心的一张目录表。`pg_class` 的定义在 `src/include/catalog/pg_class.h:32`，
+先看最核心的一张目录表。`pg_class` 的定义在 `src/include/catalog/pg_class.h:CATALOG`，
 一行代表一个关系（表、索引、视图、序列、物化视图、分区表……）：
 
 ```c
@@ -64,25 +64,25 @@ syscache 反复用到的：
 
 | 字段 | 位置 | 含义 | 谁读它 |
 | --- | --- | --- | --- |
-| `relname` | `pg_class.h:38` | 关系名（`NameData`，定长 64 字节） | syscache `RELNAMENSP` |
-| `relnamespace` | `pg_class.h:41` | 所在 schema 的 OID | syscache `RELNAMENSP` |
-| `reltype` | `pg_class.h:44` | 复合行类型的 OID | relcache → `rd_att->tdtypeid` |
-| `relowner` | `pg_class.h:50` | 属主 | 权限检查 |
-| `relam` | `pg_class.h:53` | 表访问方法（默认 `heap`） | relcache → `rd_tableam` |
-| `relfilenode` | `pg_class.h:57` | 物理文件标识，0 表示「映射关系」 | relcache → `rd_locator` |
-| `relpages` / `reltuples` | `pg_class.h:63` / `pg_class.h:66` | 估算的页数与行数 | 优化器定价 |
-| `reltoastrelid` | `pg_class.h:75` | TOAST 表的 OID，没有则 0 | relcache 找 TOAST 关系 |
-| `relhasindex` | `pg_class.h:78` | 是否（曾经）有索引 | 优化器与 `RelationGetIndexList` |
-| `relisshared` | `pg_class.h:81` | 是否跨数据库共享 | 决定失效消息的 `dbId` |
-| `relkind` | `pg_class.h:87` | 关系类型（`'r'`/`'i'`/`'v'`/`'p'`…） | 全局 |
-| `relnatts` | `pg_class.h:90` | 用户属性个数 | relcache 决定建几个 `TupleDesc` 槽 |
-| `relchecks` | `pg_class.h:99` | CHECK 约束个数 | relcache 拉约束 |
-| `relreplident` | `pg_class.h:120` | 复制身份 | 逻辑复制 |
+| `relname` | `src/include/catalog/pg_class.h:relname` | 关系名（`NameData`，定长 64 字节） | syscache `RELNAMENSP` |
+| `relnamespace` | `src/include/catalog/pg_class.h:relnamespace` | 所在 schema 的 OID | syscache `RELNAMENSP` |
+| `reltype` | `src/include/catalog/pg_class.h:reltype` | 复合行类型的 OID | relcache → `rd_att->tdtypeid` |
+| `relowner` | `src/include/catalog/pg_class.h:relowner` | 属主 | 权限检查 |
+| `relam` | `src/include/catalog/pg_class.h:relam` | 表访问方法（默认 `heap`） | relcache → `rd_tableam` |
+| `relfilenode` | `src/include/catalog/pg_class.h:relfilenode` | 物理文件标识，0 表示「映射关系」 | relcache → `rd_locator` |
+| `relpages` / `reltuples` | `src/include/catalog/pg_class.h:relpages` | 估算的页数与行数 | 优化器定价 |
+| `reltoastrelid` | `src/include/catalog/pg_class.h:reltoastrelid` | TOAST 表的 OID，没有则 0 | relcache 找 TOAST 关系 |
+| `relhasindex` | `src/include/catalog/pg_class.h:relhasindex` | 是否（曾经）有索引 | 优化器与 `RelationGetIndexList` |
+| `relisshared` | `src/include/catalog/pg_class.h:relisshared` | 是否跨数据库共享 | 决定失效消息的 `dbId` |
+| `relkind` | `src/include/catalog/pg_class.h:relkind` | 关系类型（`'r'`/`'i'`/`'v'`/`'p'`…） | 全局 |
+| `relnatts` | `src/include/catalog/pg_class.h:relnatts` | 用户属性个数 | relcache 决定建几个 `TupleDesc` 槽 |
+| `relchecks` | `src/include/catalog/pg_class.h:relchecks` | CHECK 约束个数 | relcache 拉约束 |
+| `relreplident` | `src/include/catalog/pg_class.h:relreplident` | 复制身份 | 逻辑复制 |
 
 ### 1 目录表自己也带索引
 
 这是「一切皆表」最硬的一条证据。`pg_class` 自己有三个索引，
-定义在 `src/include/catalog/pg_class.h:158`：
+定义在 `src/include/catalog/pg_class.h:DECLARE_UNIQUE_INDEX_PKEY`：
 
 ```c
 # src/include/catalog/pg_class.h:158-163
@@ -110,13 +110,13 @@ MAKE_SYSCACHE(RELOID, pg_class_oid_index, 128);
 MAKE_SYSCACHE(RELNAMENSP, pg_class_relname_nsp_index, 128);
 ```
 
-（`src/include/catalog/pg_class.h:162-163`）
+（`src/include/catalog/pg_class.h:MAKE_SYSCACHE`）
 
 三个参数分别是：缓存枚举名、**作为键的索引**、初始哈希桶数（必须是 2 的幂）。
 全树一共 85 条 `MAKE_SYSCACHE`（`src/include/catalog/*.h`），它们在
 bootstrap 阶段被 `genbki.pl` 展开成两份生成文件：`src/include/catalog/syscache_ids.h`
 里的枚举（`enum SysCacheIdentifier`）与 `src/include/catalog/syscache_info.h`
-里的 `cacheinfo[]` 表——后者由 `src/backend/utils/cache/syscache.c:81` 包含进来。
+里的 `cacheinfo[]` 表——后者由 `src/backend/utils/cache/syscache.c:StaticAssertDecl` 包含进来。
 
 **看到 `MAKE_SYSCACHE` 就该明白：这张目录表有一个专用的按键缓存。**
 
@@ -138,20 +138,20 @@ syscache 未命中时要去读目录表的索引。这条「未命中就落到�
 ## 3 relcache：把关系「打开」成描述符
 
 relcache 缓存的对象是 **`Relation`**——一个描述符结构体，定义在
-`src/include/utils/rel.h:55`。它里面最要紧的两块是：
+`src/include/utils/rel.h:RelationData`。它里面最要紧的两块是：
 
-- `rd_rel`（`src/include/utils/rel.h:111`）：一份 `pg_class` 行的**内存副本**
+- `rd_rel`（`src/include/utils/rel.h:rd_rel`）：一份 `pg_class` 行的**内存副本**
   （`Form_pg_class`），字段和 `pg_class` 一一对应；
-- `rd_att`（`src/include/utils/rel.h:112`）：由 `pg_attribute` 的行拼出来的
+- `rd_att`（`src/include/utils/rel.h:rd_att`）：由 `pg_attribute` 的行拼出来的
   `TupleDesc`——列的类型、typmod、collation、not-null 标记都在这。
 
-另外 `rd_refcnt`（`rel.h:59`）是引用计数，`rd_isvalid`（`rel.h:63`）标记这条
-描述符当前是否有效，`rd_isnailed`（`rel.h:62`）标记它是不是被「钉」在缓存里的
+另外 `rd_refcnt`（`rel.h:rd_refcnt`）是引用计数，`rd_isvalid`（`rel.h:rd_isvalid`）标记这条
+描述符当前是否有效，`rd_isnailed`（`rel.h:rd_isnailed`）标记它是不是被「钉」在缓存里的
 系统表。
 
 ### 3 取描述符的主入口
 
-`RelationIdGetRelation()` 在 `src/backend/utils/cache/relcache.c:2154`。
+`RelationIdGetRelation()` 在 `src/backend/utils/cache/relcache.c:RelationIdGetRelation`。
 它是「按 OID 打开一个关系」的入口，`table_open` 之类的宏最终都落到它：
 
 ```c
@@ -210,21 +210,21 @@ RelationIdGetRelation(Oid relationId)
 三个细节值得逐字读：
 
 1. **先查哈希表**（`RelationIdCacheLookup`）。relcache 本身是一张以 OID 为键的
-   哈希表，由 `RelationCacheInitialize()`（`relcache.c:4058`）建出来。
-2. **命中但 `rd_isvalid` 为假**时，走 `RelationRebuildRelation()`（`relcache.c:2641`）
+   哈希表，由 `RelationCacheInitialize()`（`relcache.c:RelationCacheInitialize`）建出来。
+2. **命中但 `rd_isvalid` 为假**时，走 `RelationRebuildRelation()`（`relcache.c:RelationRebuildRelation`）
    原地重建，而不是重新分配描述符——这样持有指针的代码（比如正在执行的
    executor 节点）不会踩到被 free 的内存。
-3. **未命中**时走 `RelationBuildDesc()`（`relcache.c:1114`）。它去 `pg_class`
+3. **未命中**时走 `RelationBuildDesc()`（`relcache.c:RelationBuildDesc`）。它去 `pg_class`
    里捞那一行，顺带把 `pg_attribute` 的行拼成 `TupleDesc`。
 
 ### 4 建描述符：pg_class 行 + pg_attribute 行
 
-`RelationBuildDesc()`（`src/backend/utils/cache/relcache.c:1114`）的主干是：
+`RelationBuildDesc()`（`src/backend/utils/cache/relcache.c:RelationBuildDesc`）的主干是：
 `ScanPgRelation()` 拿到 `pg_class` 行 → `AllocateRelationDesc()` 分配描述符 →
 `RelationBuildTupleDesc()` 拼 `TupleDesc` → `RelationInitPhysicalAddr()` 算物理
 文件位置。
 
-拼 `TupleDesc` 的那段在 `relcache.c:526`，它显式地对 `pg_attribute` 开了一个
+拼 `TupleDesc` 的那段在 `relcache.c:RelationBuildTupleDesc`，它显式地对 `pg_attribute` 开了一个
 **两键索引扫描**（`attrelid = ? AND attnum > 0`）：
 
 ```c
@@ -257,7 +257,7 @@ RelationIdGetRelation(Oid relationId)
 ```
 
 注意 `pg_attribute` 的 `attnum` 索引是 `pg_attribute_relid_attnum_index`
-（`src/include/catalog/pg_attribute.h:222`），对应 syscache `ATTNUM`。
+（`src/include/catalog/pg_attribute.h:MAKE_SYSCACHE`），对应 syscache `ATTNUM`。
 
 **这就串起来了**：relcache 描述符里的列信息，来源正是 syscache 的近亲——
 一次走索引的目录扫描。
@@ -266,18 +266,18 @@ RelationIdGetRelation(Oid relationId)
 
 有一批关系是「钉」在缓存里的（`rd_isnailed`）：`pg_class`、`pg_attribute`、
 `pg_proc`、`pg_type`、`pg_database` 这些系统表本身。它们在 relcache 还没完全
-初始化时就要能用，所以走的是 `formrdesc()`（`relcache.c:1949`）——用编译期
+初始化时就要能用，所以走的是 `formrdesc()`（`relcache.c:formrdesc`）——用编译期
 生成的硬编码元组描述符先把坑位填上，真实数据等 `RelationCacheInitializePhase3()`
-（`relcache.c:4163`）再去读 `pg_class` 补齐。
+（`relcache.c:RelationCacheInitializePhase3`）再去读 `pg_class` 补齐。
 
 再往上一层，PG 还会把「启动期最常用的那批 relcache 条目」序列化成一个磁盘文件
 `pg_internal.init`（文件名常量 `RELCACHE_INIT_FILENAME`，定义在
-`src/include/utils/relcache.h:25`），下次启动直接加载，省掉重复读目录。
+`src/include/utils/relcache.h:RELCACHE_INIT_FILENAME`），下次启动直接加载，省掉重复读目录。
 写与读分别在
-`relcache.c:6645`（`write_relcache_init_file`）与 `relcache.c:6223`
+`relcache.c:write_relcache_init_file`（`write_relcache_init_file`）与 `relcache.c:load_relcache_init_file`
 （`load_relcache_init_file`）。这个文件本身也是需要失效的——
 `RegisterRelcacheInvalidation()` 里有一段专门在提交时标记它要删
-（`src/backend/utils/cache/inval.c:651`）。
+（`src/backend/utils/cache/inval.c:RegisterRelcacheInvalidation`）。
 
 ### 6 relcache 条目的生命周期
 
@@ -305,7 +305,7 @@ relcache 缓存的是「打开的关系描述符」，syscache 缓存的是「�
 
 ### 7 CatCache：一张哈希表加一堆链表
 
-syscache 的底层结构是 `CatCache`，定义在 `src/include/utils/catcache.h:44`：
+syscache 的底层结构是 `CatCache`，定义在 `src/include/utils/catcache.h:catcache`：
 
 ```c
 # src/include/utils/catcache.h:44-71
@@ -347,7 +347,7 @@ typedef struct catcache
 - `cc_lbucket`：**CatCList**（部分键查找结果）的哈希桶；
 - `cc_ntup` / `cc_nlist`：当前缓存了多少元组、多少链表。
 
-缓存里的每个条目是 `CatCTup`（`catcache.h:88`），它持有**整行元组的副本**，
+缓存里的每个条目是 `CatCTup`（`catcache.h:catctup`），它持有**整行元组的副本**，
 外加四个键值（`keys[4]`，正缓存时指向元组内部，负缓存时单独分配）：
 
 ```c
@@ -408,12 +408,12 @@ that there is no tuple matching a particular key. This is just as useful as a
 normal entry so far as avoiding catalog searches is concerned.」
 ——「断言这个键没有对应的行」，在**避免目录搜索**这件事上，它和正条目一样有用。
 
-`CatCList`（`catcache.h:159`）是「用前 K 个键查出来的所有行」的集合，
+`CatCList`（`catcache.h:catclist`）是「用前 K 个键查出来的所有行」的集合，
 用来支持「按名字前缀列出所有候选」这类半键查询。
 
 ### 8 初始化：85 个缓存一次建好
 
-`InitCatalogCache()` 在 `src/backend/utils/cache/syscache.c:109`：
+`InitCatalogCache()` 在 `src/backend/utils/cache/syscache.c:InitCatalogCache`：
 
 ```c
 // src/backend/utils/cache/syscache.c:109-136
@@ -448,15 +448,15 @@ InitCatalogCache(void)
 ```
 
 它遍历 `cacheinfo[]`（由 `genbki.pl` 从 `MAKE_SYSCACHE` 生成），对每一个调用
-`InitCatCache()`（`src/backend/utils/cache/catcache.c:889`）分配哈希桶。
+`InitCatCache()`（`src/backend/utils/cache/catcache.c:InitCatCache`）分配哈希桶。
 
 注意这一句注释：「**Interrogation of the database to complete initialization
 of a cache happens upon first use of that cache**」——初始化阶段**不碰数据库**，
 真正的表描述符与索引元数据留到第一次使用时再补（`InitCatCachePhase2`，
-`catcache.c:1235`）。这是 PG 启动路径能保持轻量的原因之一。
+`catcache.c:InitCatCachePhase2`）。这是 PG 启动路径能保持轻量的原因之一。
 
 同时它把两张 OID 数组（`SysCacheRelationOid` 与 `SysCacheSupportingRelOid`）
-排序去重，供 `RelationHasSysCache()`（`syscache.c:745`）做二分查找。
+排序去重，供 `RelationHasSysCache()`（`syscache.c:RelationHasSysCache`）做二分查找。
 
 ### 9 负缓存：「这个对象不存在」也是一条缓存
 
@@ -464,7 +464,7 @@ of a cache happens upon first use of that cache**」——初始化阶段**不�
 **直接返回 NULL**。也就是说，「查不到」这件事本身被缓存下来了。
 
 负缓存条目在 `SearchCatCacheMiss()` 的末尾创建，
-`src/backend/utils/cache/catcache.c:1600`：
+`src/backend/utils/cache/catcache.c:SearchCatCacheMiss`：
 
 ```c
 // src/backend/utils/cache/catcache.c:1600-1624
@@ -496,33 +496,33 @@ of a cache happens upon first use of that cache**」——初始化阶段**不�
 
 ```
 
-看 `CatalogCacheCreateEntry()`（`catcache.c:2144`）怎么区分正负缓存：正缓存时
+看 `CatalogCacheCreateEntry()`（`catcache.c:CatalogCacheCreateEntry`）怎么区分正负缓存：正缓存时
 `ntp` 非空，条目里是元组的完整拷贝；负缓存时 `ntp` 为 NULL，只把**键**拷进去，
-其余列全是 NULL（`ct->negative = (ntp == NULL)`，`catcache.c:2270`）。
+其余列全是 NULL（`ct->negative = (ntp == NULL)`）。
 
 **负缓存多久失效？** 没有时间上限。它靠失效消息活着：
 
 - 新建对象时，插入路径会为新元组算哈希值并发一条 catcache 失效消息
-  （`src/backend/utils/cache/catcache.c:2428`），
+  （`src/backend/utils/cache/catcache.c:PrepareToInvalidateCacheTuple`），
   哈希值相同的负条目当场作废；
 - 对象被删掉时，同样发消息作废对应的正条目；
 - 整表失效（`SHAREDINVALCATALOG_ID`）或 SI 队列溢出触发的全量重置
-  （`InvalidateSystemCaches`，`src/backend/utils/cache/inval.c:916`）会清空一切。
+  （`InvalidateSystemCaches`，`src/backend/utils/cache/inval.c:InvalidateSystemCaches`）会清空一切。
 
 所以负缓存的生命周期由**目录改动**决定，不由时间决定。这也解释了它为什么
 是安全的：只要「创建对象」这个动作总会发出失效消息，负缓存就不会过期。
 
-一个例外：**bootstrap 模式不建负条目**（`catcache.c:1612` 的
+一个例外：**bootstrap 模式不建负条目**（`catcache.c:SearchCatCacheMiss` 的
 `IsBootstrapProcessingMode()` 判断），因为 bootstrap 阶段的失效机制还没起来，
 建了就清不掉。
 
 ### 10 syscache 提供的具体查找接口
 
 `syscache.c` 提供 `SearchSysCache` / `SearchSysCache1..4`
-（`syscache.c:208`-`syscache.c:254`）、`SearchSysCacheExists`
-（`syscache.c:425`）、`GetSysCacheOid`（`syscache.c:448`）、
-`SearchSysCacheAttNum`（`syscache.c:543`）等。宏 `SearchSysCacheExists1`
-定义在 `src/include/utils/syscache.h:100`。
+（`syscache.c:SearchSysCache`-`syscache.c:SearchSysCache4`）、`SearchSysCacheExists`
+（`syscache.c:SearchSysCacheExists`）、`GetSysCacheOid`（`syscache.c:GetSysCacheOid`）、
+`SearchSysCacheAttNum`（`syscache.c:SearchSysCacheAttNum`）等。宏 `SearchSysCacheExists1`
+定义在 `src/include/utils/syscache.h:SearchSysCacheExists1`。
 
 另外 `lsyscache.c` 是一层**语义化包装**：它不直接暴露 `SearchSysCache`，
 而是给出 `get_rel_name()`、`get_attnum()`、`get_relnatts()` 这类
@@ -553,7 +553,7 @@ flowchart TD
     O --> J
 ```
 
-快路径的核心在 `src/backend/utils/cache/catcache.c:1402`：
+快路径的核心在 `src/backend/utils/cache/catcache.c:SearchCatCacheInternal`：
 
 ```c
 // src/backend/utils/cache/catcache.c:1433-1500
@@ -635,7 +635,7 @@ flowchart TD
    在这一层就被筛掉了。
 3. **死条目跳过**。`ct->dead` 的条目还在桶里，但不会被返回。
 
-慢路径 `SearchCatCacheMiss()`（`catcache.c:1510`）是 `pg_noinline` 的——
+慢路径 `SearchCatCacheMiss()`（`catcache.c:SearchCatCacheMiss`）是 `pg_noinline` 的——
 源码注释明说是为了「让快路径尽量小，不被编译器好心内联回去」。它开的是
 **索引扫描**：
 
@@ -651,11 +651,11 @@ flowchart TD
 									  cur_skey);
 ```
 
-`IndexScanOK(cache)`（`catcache.c:1286`）在 bootstrap 模式下返回 false，
+`IndexScanOK(cache)`（`catcache.c:IndexScanOK`）在 bootstrap 模式下返回 false，
 强制走堆扫描——因为此时索引可能还没建好。
 
 慢路径里还有一个容易被忽略的细节：扫描期间可能发生 TOAST 解压，
-而 `AcceptInvalidationMessages` **可能在这期间被触发**（注释见 `catcache.c:1548`）。
+而 `AcceptInvalidationMessages` **可能在这期间被触发**（注释见 `catcache.c:SearchCatCacheMiss`）。
 所以代码要检测「刚读到的行已经过期」，并重扫一遍：
 
 ```c
@@ -688,17 +688,17 @@ flowchart TD
 
 ### 11 哈希与等值：一批硬编码快路径
 
-`GetCCHashEqFuncs()`（`src/backend/utils/cache/catcache.c:285`）根据键列的类型
+`GetCCHashEqFuncs()`（`src/backend/utils/cache/catcache.c:GetCCHashEqFuncs`）根据键列的类型
 挑哈希函数与等值函数，并对常见类型做了**硬编码快路径**：`bool`/`char`、
 `name`、int2、int4、text、`oid` 与全部 `REG*` 类型、以及 `oidvector`
-（`catcache.c:289`-`catcache.c:338`）。
+（`GetCCHashEqFuncs()`-`catcache.c:GetCCHashEqFuncs`）。
 
 举一个例子，`oid` 与所有 `REG*` 类型共用一组函数：哈希用 `int4hashfast`，
-快速等值用 `int4eqfast`，精确等值用 `F_OIDEQ`（`catcache.c:319`-`catcache.c:334`）。
+快速等值用 `int4eqfast`，精确等值用 `F_OIDEQ`（`int4eqfast()`-`catcache.c:int4eqfast`）。
 也就是说，OID 的比较走的是**按 32 位整数比**，而不是走通用的类型分派函数。
 这条快路径是 catcache 性能的一大来源：目录查找是 PG 最频繁的操作之一。
 
-（注意别和 `oid_compare`（`src/backend/utils/cache/syscache.c:795`）搞混——
+（注意别和 `oid_compare`（`src/backend/utils/cache/syscache.c:oid_compare`）搞混——
 那是 `syscache.c` 里给 OID 数组做 `qsort` 用的比较器，跟 catcache 的键比较
 不是一回事。）
 
@@ -711,18 +711,18 @@ flowchart TD
 `src/backend/catalog/indexing.c` 提供了三个便利函数，把「改目录」这件事
 和「改普通表」这件事区分开：
 
-- `CatalogTupleInsert()`（`indexing.c:233`）——插一行；
-- `CatalogTupleUpdate()`（`indexing.c:313`）——改一行；
-- `CatalogTupleDelete()`（`indexing.c:365`）——删一行。
+- `CatalogTupleInsert()`（`indexing.c:CatalogTupleInsert`）——插一行；
+- `CatalogTupleUpdate()`（`indexing.c:CatalogTupleUpdate`）——改一行；
+- `CatalogTupleDelete()`（`indexing.c:CatalogTupleDelete`）——删一行。
 
 三者的共同点是：**都要同步维护该目录表的所有索引**。`CatalogTupleInsert`
-内部先 `CatalogOpenIndexes()`（`indexing.c:43`）建索引描述信息，再
-`CatalogIndexInsert()`（`indexing.c:75`）逐个插。
+内部先 `CatalogOpenIndexes()`（`indexing.c:CatalogOpenIndexes`）建索引描述信息，再
+`CatalogIndexInsert()`（`indexing.c:CatalogIndexInsert`）逐个插。
 
 ### 13 真正的失效点在 heap 层
 
 关键在于：**失效消息不是在 `CatalogTupleInsert` 里发的**，而是在更底层的
-heap 操作里发的。`heap_insert()`（`src/backend/access/heap/heapam.c:2083`）
+heap 操作里发的。`heap_insert()`（`src/backend/access/heap/heapam.c:heap_insert`）
 在插入完成后调 `CacheInvalidateHeapTuple()`：
 
 ```c
@@ -736,8 +736,8 @@ heap 操作里发的。`heap_insert()`（`src/backend/access/heap/heapam.c:2083`
 	CacheInvalidateHeapTuple(relation, heaptup, NULL);
 ```
 
-`heap_delete()`（`heapam.c:2832`）在 `heapam.c:3251` 同样调它；
-`heap_update()`（`heapam.c:3325`）在 `heapam.c:4379` 调它，**同时带上旧行和新行**。
+`heap_delete()` 在 `heapam.c:heap_delete` 同样调它；
+`heap_update()` 在 `heapam.c:heap_update` 调它，**同时带上旧行和新行**。
 
 这个设计的含义是：**任何对系统目录的写——不论是 DDL 命令还是扩展自己插的
 目录行——都自动获得失效广播**。扩展作者不需要记得手动发消息。
@@ -745,7 +745,7 @@ heap 操作里发的。`heap_insert()`（`src/backend/access/heap/heapam.c:2083`
 ### 14 失效不是立刻发生，而是推迟到命令边界
 
 `CacheInvalidateHeapTuple()` 走 `CacheInvalidateHeapTupleCommon()`
-（`src/backend/utils/cache/inval.c:1436`）。这个函数的前置检查很关键：
+（`src/backend/utils/cache/inval.c:CacheInvalidateHeapTupleCommon`）。这个函数的前置检查很关键：
 
 ```c
 // src/backend/utils/cache/inval.c:1453-1466
@@ -768,7 +768,7 @@ heap 操作里发的。`heap_insert()`（`src/backend/access/heap/heapam.c:2083`
 **只有系统目录的行才需要失效**。用户表的行永远不进 catcache，也影响不到
 relcache，于是直接返回——这条判断让普通 DML 的开销保持在零附近。
 
-消息的落地被 `PrepareToInvalidateCacheTuple()`（`src/backend/utils/cache/catcache.c:2387`）
+消息的落地被 `PrepareToInvalidateCacheTuple()`（`src/backend/utils/cache/catcache.c:PrepareToInvalidateCacheTuple`）
 接管：它遍历所有 catcache，对**键列取值相同**的每一个，算出哈希值并登记一条
 失效消息。
 
@@ -779,13 +779,13 @@ relcache，于是直接返回——这条判断让普通 DML 的开销保持在�
 	(*function) (ccp->id, hashvalue, dbid, context);
 ```
 
-（`src/backend/utils/cache/catcache.c:2428-2431`）
+（`src/backend/utils/cache/catcache.c:PrepareToInvalidateCacheTuple`）
 
 **登记 ≠ 立即生效**。登记的消息进的是 `CurrentCmdInvalidMsgs`，
 真正被处理是在**命令边界**。`CommandCounterIncrement()`
-（`src/backend/access/transam/xact.c:1101`）末尾调 `AtCCI_LocalCache()`
-（`xact.c:1589`），后者调 `CommandEndInvalidationMessages()`
-（`src/backend/utils/cache/inval.c:1409`）：
+（`src/backend/access/transam/xact.c:CommandCounterIncrement`）末尾调 `AtCCI_LocalCache()`
+（`xact.c:AtCCI_LocalCache`），后者调 `CommandEndInvalidationMessages()`
+（`src/backend/utils/cache/inval.c:CommandEndInvalidationMessages`）：
 
 ```c
 // src/backend/utils/cache/inval.c:1409-1426
@@ -814,7 +814,7 @@ CommandEndInvalidationMessages(void)
 `heap_delete()` 里就把缓存条目清掉，同一条命令后面的代码再查一次目录，
 就会把刚删的行重新读回来——因为在当前命令的快照里它还是有效的。
 
-`inval.c` 的文件头注释（`src/backend/utils/cache/inval.c:8`）把这段设计
+`inval.c` 的文件头注释（`src/backend/utils/cache/inval.c`）把这段设计
 讲得很清楚，值得完整读一遍。
 
 ## 7 失效广播：跨进程怎么传
@@ -825,7 +825,7 @@ CommandEndInvalidationMessages(void)
 ### 15 消息长什么样
 
 共享失效消息是 `SharedInvalidationMessage` 联合体，
-定义在 `src/include/storage/sinval.h:124`。最常用的是 catcache 那一支：
+定义在 `src/include/storage/sinval.h:id`。最常用的是 catcache 那一支：
 
 ```c
 # src/include/storage/sinval.h:61-66
@@ -842,15 +842,15 @@ typedef struct
 
 | 常量 | 值 | 含义 | 定义位置 |
 | --- | --- | --- | --- |
-| `SHAREDINVALCATALOG_ID` | -1 | 作废整张目录表的 catcache 条目 | `sinval.h:68` |
-| `SHAREDINVALRELCACHE_ID` | -2 | 作废某个关系（relId=0 表示全部）的 relcache 条目 | `sinval.h:77` |
-| `SHAREDINVALSMGR_ID` | -3 | 关闭某个物理关系的 smgr 缓存 | `sinval.h:86` |
-| `SHAREDINVALRELMAP_ID` | -4 | 作废关系映射（relmapper） | `sinval.h:97` |
-| `SHAREDINVALSNAPSHOT_ID` | -5 | 作废目录快照 | `sinval.h:105` |
-| `SHAREDINVALRELSYNC_ID` | -6 | 作废逻辑复制输出插件的缓存 | `sinval.h:114` |
+| `SHAREDINVALCATALOG_ID` | -1 | 作废整张目录表的 catcache 条目 | `sinval.h:SHAREDINVALCATALOG_ID` |
+| `SHAREDINVALRELCACHE_ID` | -2 | 作废某个关系（relId=0 表示全部）的 relcache 条目 | `sinval.h:SHAREDINVALRELCACHE_ID` |
+| `SHAREDINVALSMGR_ID` | -3 | 关闭某个物理关系的 smgr 缓存 | `sinval.h:SHAREDINVALSMGR_ID` |
+| `SHAREDINVALRELMAP_ID` | -4 | 作废关系映射（relmapper） | `sinval.h:SHAREDINVALRELMAP_ID` |
+| `SHAREDINVALSNAPSHOT_ID` | -5 | 作废目录快照 | `sinval.h:SHAREDINVALSNAPSHOT_ID` |
+| `SHAREDINVALRELSYNC_ID` | -6 | 作废逻辑复制输出插件的缓存 | `sinval.h:SHAREDINVALRELSYNC_ID` |
 
 注意 catcache 消息**只带哈希值，不带 TID**。`CatCacheInvalidate` 的注释
-（`src/backend/utils/cache/catcache.c:617`）解释了原因：VACUUM FULL 会重写
+（`src/backend/utils/cache/catcache.c`）解释了原因：VACUUM FULL 会重写
 系统目录的物理布局，按 TID 匹配会失效，所以只按哈希值比，接受少量误伤。
 
 ### 16 共享队列与它的锁
@@ -859,13 +859,13 @@ typedef struct
 提交时再进**共享内存**的 SI 队列。
 
 共享队列在 `src/backend/storage/ipc/sinvaladt.c` 里实现。它是一个**环形缓冲区**
-（`MAXNUMMESSAGES` = 4096 条，定义在 `sinvaladt.c:129`），由两把轻量锁保护：
+（`MAXNUMMESSAGES` = 4096 条，定义在 `sinvaladt.c:MAXNUMMESSAGES`），由两把轻量锁保护：
 
 - `SInvalWriteLock`（排他）：写消息时持有；
 - `SInvalReadLock`（共享）：读消息时持有，用于排除写者与队列清理。
 
-写消息的入口是 `SIInsertDataEntries()`（`sinvaladt.c:370`），它按
-`WRITE_QUANTUM`（64 条，`sinvaladt.c:134`）分批，避免长时间持锁：
+写消息的入口是 `SIInsertDataEntries()`（`sinvaladt.c:SIInsertDataEntries`），它按
+`WRITE_QUANTUM`（64 条，`sinvaladt.c:WRITE_QUANTUM`）分批，避免长时间持锁：
 
 ```c
 // src/backend/storage/ipc/sinvaladt.c:392-409
@@ -904,9 +904,9 @@ typedef struct
 ### 17 接收端：AcceptInvalidationMessages
 
 接收侧的入口是 `AcceptInvalidationMessages()`，
-`src/backend/utils/cache/inval.c:930`。它调 `ReceiveSharedInvalidMessages()`
-（`src/backend/storage/ipc/sinval.c:69`）把属于本进程的消息取走，
-逐条交给 `LocalExecuteInvalidationMessage()`（`inval.c:823`）：
+`src/backend/utils/cache/inval.c:AcceptInvalidationMessages`。它调 `ReceiveSharedInvalidMessages()`
+（`src/backend/storage/ipc/sinval.c:ReceiveSharedInvalidMessages`）把属于本进程的消息取走，
+逐条交给 `LocalExecuteInvalidationMessage()`（`inval.c:LocalExecuteInvalidationMessage`）：
 
 ```c
 // src/backend/utils/cache/inval.c:823-848
@@ -950,15 +950,15 @@ LocalExecuteInvalidationMessage(SharedInvalidationMessage *msg)
 绑在一起的，catcache 失效了，目录快照也就不能用了。
 
 `AcceptInvalidationMessages` 的注释说它「should be called as the first step
-in processing a transaction」（`src/backend/utils/cache/inval.c:927`）。
+in processing a transaction」（`src/backend/utils/cache/inval.c:AcceptInvalidationMessages`）。
 实际调用点散布在各处，常见的几个：
 
 | 调用点 | 位置 | 场景 |
 | --- | --- | --- |
-| `AtStart_Cache()` | `src/backend/access/transam/xact.c:1170` | 事务开始 |
-| `LockRelationOid()` | `src/backend/storage/lmgr/lmgr.c:136` | 拿关系锁之前 |
-| `relation_openrv()` | `src/backend/access/common/relation.c:153` | 按名字打开关系之前 |
-| `SearchSysCacheLocked*` | `src/backend/utils/cache/syscache.c:366` | 要拿行锁时 |
+| `AtStart_Cache()` | `src/backend/access/transam/xact.c:AtStart_Cache` | 事务开始 |
+| `LockRelationOid()` | `src/backend/storage/lmgr/lmgr.c:LockRelationOid` | 拿关系锁之前 |
+| `relation_openrv()` | `src/backend/access/common/relation.c:relation_openrv` | 按名字打开关系之前 |
+| `SearchSysCacheLocked*` | `src/backend/utils/cache/syscache.c:SearchSysCacheLocked1` | 要拿行锁时 |
 
 所以「别的进程改的目录，你什么时候能看见」这个问题的答案不是「立刻」，
 而是「**下一次碰目录的时候**」——可能是下一条语句，也可能是下一个事务。
@@ -1009,7 +1009,7 @@ sequenceDiagram
 
 ### 19 行级失效：按哈希值，不按行
 
-`CatCacheInvalidate()`（`src/backend/utils/cache/catcache.c:636`）：
+`CatCacheInvalidate()`（`src/backend/utils/cache/catcache.c:CatCacheInvalidate`）：
 
 ```c
 // src/backend/utils/cache/catcache.c:648-665
@@ -1037,24 +1037,24 @@ sequenceDiagram
 
 两个细节：
 
-1. **同一个 cache 里所有 CatCList 全部作废**（`catcache.c:648-665`）。
+1. **同一个 cache 里所有 CatCList 全部作废**（`catcache.c:CatCacheInvalidate`）。
    注释说得很直白：「it's too hard to tell which searches might still be
    correct, so just zap 'em all」。所以**任何一次目录行改动，都会让这个
    catcache 的所有「半键列表查询」结果作废**。
-2. **被引用的条目只打 dead 标记，不立刻删**（`catcache.c:675-690`）。
+2. **被引用的条目只打 dead 标记，不立刻删**。
    要等 `refcount` 归零才真正移除——因为可能还有代码正拿着这个元组。
 
 行级失效的**误伤**是设计的一部分：哈希值只有 32 位，两个不同的键撞上同一个
 哈希值，就会连带作废一个无辜的条目。PG 接受这个代价，换来消息体积只有
-16 字节（`src/include/storage/sinval.h:90` 的注释「field layout chosen to pack into 16 bytes」）。
+16 字节（`src/include/storage/sinval.h:id` 的注释「field layout chosen to pack into 16 bytes」）。
 
 ### 20 整表失效：VACUUM FULL 与 CLUSTER
 
-`CacheInvalidateCatalog()`（`src/backend/utils/cache/inval.c:1612`）把整张目录表
+`CacheInvalidateCatalog()`（`src/backend/utils/cache/inval.c:CacheInvalidateCatalog`）把整张目录表
 的缓存全部作废。它的注释说明了用途：VACUUM FULL / CLUSTER 会**重排**系统目录
 的物理布局，某些 catcache 用途依赖元组的 TID 正确，所以必须整体清掉。
 
-调用点在 `src/backend/commands/cluster.c:1481` —— `CLUSTER` 与 `VACUUM FULL`
+调用点在 `src/backend/commands/cluster.c:finish_heap_swap` —— `CLUSTER` 与 `VACUUM FULL`
 对系统目录走的都是这条重写路径。
 
 ### 21 全局失效：SI 队列溢出
@@ -1064,7 +1064,7 @@ sequenceDiagram
 塞不下的时候，落后太多的 backend 会被标记为 **reset** 状态。
 
 reset 意味着「我漏掉了消息，我不知道该作废什么」，于是只能全清：
-`InvalidateSystemCaches()`（`src/backend/utils/cache/inval.c:916`）。
+`InvalidateSystemCaches()`（`src/backend/utils/cache/inval.c:InvalidateSystemCaches`）。
 
 ```c
 // src/backend/utils/cache/inval.c:904-919
@@ -1086,7 +1086,7 @@ InvalidateSystemCaches(void)
 }
 ```
 
-`RelationCacheInvalidate()`（`relcache.c:3050`）分两趟走：
+`RelationCacheInvalidate()`（`relcache.c:RelationCacheInvalidate`）分两趟走：
 第一趟删掉引用计数为零的条目，第二趟重建引用计数大于零的条目。
 源码注释解释了为什么要分两趟：哈希遍历期间如果再来一次溢出，
 递归进来的调用会把外层正要访问的条目清掉，直接崩。
@@ -1107,12 +1107,12 @@ relcache 的失效比 syscache 重，因为它作废的是**一个关系描述�
 
 | 函数 | 位置 | 标识方式 |
 | --- | --- | --- |
-| `CacheInvalidateRelcache()` | `inval.c:1635` | 传 `Relation`（最省） |
-| `CacheInvalidateRelcacheByTuple()` | `inval.c:1669` | 传 `pg_class` 元组 |
-| `CacheInvalidateRelcacheByRelid()` | `inval.c:1691` | 只传 OID（最费） |
-| `CacheInvalidateRelcacheAll()` | `inval.c:1658` | 全部关系 |
+| `CacheInvalidateRelcache()` | `inval.c:CacheInvalidateRelcache` | 传 `Relation`（最省） |
+| `CacheInvalidateRelcacheByTuple()` | `inval.c:CacheInvalidateRelcacheByTuple` | 传 `pg_class` 元组 |
+| `CacheInvalidateRelcacheByRelid()` | `inval.c:CacheInvalidateRelcacheByRelid` | 只传 OID（最费） |
+| `CacheInvalidateRelcacheAll()` | `inval.c:CacheInvalidateRelcacheAll` | 全部关系 |
 
-最费的那个在 `inval.c:1691`：
+最费的那个在 `inval.c:CacheInvalidateRelcacheByRelid`：
 
 ```c
 // src/backend/utils/cache/inval.c:1691-1702
@@ -1133,13 +1133,13 @@ CacheInvalidateRelcacheByRelid(Oid relid)
 它得**先查一次 syscache** 拿到 `pg_class` 行，才能从行里读出
 `relisshared` 与 `oid`，再决定消息的 `dbId`。所以它的注释说这是
 「the least efficient of the three options」。调用点见
-`src/backend/commands/indexcmds.c:1839`（`CREATE INDEX CONCURRENTLY` 收尾）
-与 `src/backend/commands/tablecmds.c:21304`。
+`src/backend/commands/indexcmds.c:DefineIndex`（`CREATE INDEX CONCURRENTLY` 收尾）
+与 `src/backend/commands/tablecmds.c:ATExecAttachPartition`。
 
 ### 23 收到失效之后做什么
 
-接收端走 `RelationCacheInvalidateEntry()`（`relcache.c:2994`）→
-`RelationFlushRelation()`（`relcache.c:2883`）。后者根据**引用计数**
+接收端走 `RelationCacheInvalidateEntry()`（`relcache.c:RelationCacheInvalidateEntry`）→
+`RelationFlushRelation()`（`relcache.c:RelationFlushRelation`）。后者根据**引用计数**
 决定是重建还是直接扔掉：
 
 ```c
@@ -1207,12 +1207,12 @@ RelationFlushRelation(Relation relation)
 }
 ```
 
-- 引用计数为零 → `RelationClearRelation()`（`relcache.c:2602`），
+- 引用计数为零 → `RelationClearRelation()`（`relcache.c:RelationClearRelation`），
   物理删除条目、释放内存；
-- 引用计数大于零 → `RelationRebuildRelation()`（`relcache.c:2641`），
+- 引用计数大于零 → `RelationRebuildRelation()`（`relcache.c:RelationRebuildRelation`），
   **原地**重建，保持指针有效；
 - nailed 条目且 `rd_refcnt == 1`（只剩自己这一份引用）→
-  `RelationInvalidateRelation()`（`relcache.c:2574`），只打「脏」标记不立刻重建；
+  `RelationInvalidateRelation()`（`relcache.c:RelationInvalidateRelation`），只打「脏」标记不立刻重建；
 - 不在事务状态里（无法访问目录）→ 同样只打标记，等下次用到时再重建。
 
 「原地重建」是这里最漂亮的一处设计：`RelationData` 结构体本身不动，
@@ -1223,13 +1223,13 @@ RelationFlushRelation(Relation relation)
 
 relcache 与 syscache 之上还有若干「派生缓存」：类型缓存 `typcache.c`、
 计划缓存 `plancache.c`、relfilenumber 映射 `relfilenumbermap.c`。
-它们通过 `CacheRegisterRelcacheCallback()`（`src/backend/utils/cache/inval.c:1858`）
-和 `CacheRegisterSyscacheCallback()`（`inval.c:1816`）注册回调，
+它们通过 `CacheRegisterRelcacheCallback()`（`src/backend/utils/cache/inval.c:CacheRegisterRelcacheCallback`）
+和 `CacheRegisterSyscacheCallback()`（`inval.c:CacheRegisterSyscacheCallback`）注册回调，
 在 relcache / syscache 失效时被一并通知。
 
-回调的注册位置举例：`src/backend/utils/cache/typcache.c:413`、
-`src/backend/utils/cache/plancache.c:153`、
-`src/backend/utils/cache/relfilenumbermap.c:125`。
+回调的注册位置举例：`src/backend/utils/cache/typcache.c:lookup_type_cache`、
+`src/backend/utils/cache/plancache.c:InitPlanCache`、
+`src/backend/utils/cache/relfilenumbermap.c:InitializeRelfilenumberMap`。
 
 ## 10 目录快照：事务内的一份目录视图
 
@@ -1238,7 +1238,7 @@ relcache 与 syscache 之上还有若干「派生缓存」：类型缓存 `typca
 ### 25 目录快照是什么
 
 一条查询在开始时抓一份目录快照，整个事务内看的是同一份目录视图。
-入口是 `GetCatalogSnapshot()`，`src/backend/utils/time/snapmgr.c:384`：
+入口是 `GetCatalogSnapshot()`，`src/backend/utils/time/snapmgr.c:GetCatalogSnapshot`：
 
 ```c
 // src/backend/utils/time/snapmgr.c:384-400
@@ -1267,16 +1267,16 @@ GetCatalogSnapshot(Oid relid)
 
 ### 26 与 MVCC 快照的关系：两套东西
 
-| | MVCC 数据快照 | 目录快照 |
+|  | MVCC 数据快照 | 目录快照 |
 | --- | --- | --- |
 | 决定什么 | 用户表的**行**对我可见吗 | **目录结构**对我可见吗 |
 | 取法 | `GetTransactionSnapshot()` | `GetCatalogSnapshot()` |
-| 入口 | `snapmgr.c:271` | `snapmgr.c:384` |
+| 入口 | `snapmgr.c:GetTransactionSnapshot` | `snapmgr.c:GetCatalogSnapshot` |
 | 压栈方式 | `PushActiveSnapshot()` | 不压栈，独立变量 |
 | 作废时机 | 事务结束 | 收到任何目录失效消息 |
 | 作用范围 | 所有普通表扫描 | 扫系统目录的快照 |
 
-两者**互不替代**。`GetTransactionSnapshot()` 的注释（`snapmgr.c:296`）说：
+两者**互不替代**。`GetTransactionSnapshot()` 的注释（`snapmgr.c:GetTransactionSnapshot`）说：
 「Don't allow catalog snapshot to be older than xact snapshot」——
 目录快照不得比事务快照旧。这是一条硬约束。
 
@@ -1284,18 +1284,18 @@ GetCatalogSnapshot(Oid relid)
 
 ### 27 目录快照与 ActiveSnapshot 的关系
 
-`PushActiveSnapshot()`（`snapmgr.c:680`）把一个快照压成「当前活跃快照」，
+`PushActiveSnapshot()`（`snapmgr.c:PushActiveSnapshot`）把一个快照压成「当前活跃快照」，
 影响的是**普通表扫描**。目录快照不参与这个栈——它是独立的静态变量。
 
 但两者在**同一处**会合：扫目录表的 API。
-`table_beginscan_catalog()`（`src/backend/access/table/tableam.c:113`）
+`table_beginscan_catalog()`（`src/backend/access/table/tableam.c:table_beginscan_catalog`）
 内部是：
 
 ```c
 	Snapshot	snapshot = RegisterSnapshot(GetCatalogSnapshot(relid));
 ```
 
-（`src/backend/access/table/tableam.c:118`）
+（`src/backend/access/table/tableam.c:table_beginscan_catalog`）
 
 也就是说，**凡是「以目录表身份」扫目录的代码，拿到的都是目录快照，
 不是事务快照**。这是「系统目录一般用最新可见的快照扫描」这句老话的具体落点。
@@ -1306,7 +1306,7 @@ GetCatalogSnapshot(Oid relid)
 对它们，catcache 失效消息发不出来，于是改发**快照失效消息**
 （`SHAREDINVALSNAPSHOT_ID`）。
 
-名单在 `RelationInvalidatesSnapshotsOnly()`，`src/backend/utils/cache/syscache.c:722`：
+名单在 `RelationInvalidatesSnapshotsOnly()`，`src/backend/utils/cache/syscache.c:RelationInvalidatesSnapshotsOnly`：
 
 ```c
 // src/backend/utils/cache/syscache.c:721-739
@@ -1331,7 +1331,7 @@ RelationInvalidatesSnapshotsOnly(Oid relid)
 }
 ```
 
-一共七张表。`GetNonHistoricCatalogSnapshot()`（`snapmgr.c:406`）据此决定：
+一共七张表。`GetNonHistoricCatalogSnapshot()`（`snapmgr.c:GetNonHistoricCatalogSnapshot`）据此决定：
 如果这次要扫的表既没有 syscache、也不在快照失效名单里，
 那就**每次都重建目录快照**：
 
@@ -1342,7 +1342,7 @@ RelationInvalidatesSnapshotsOnly(Oid relid)
 		InvalidateCatalogSnapshot();
 ```
 
-（`src/backend/utils/time/snapmgr.c:420-422`）
+（`src/backend/utils/time/snapmgr.c:GetNonHistoricCatalogSnapshot`）
 
 这个三元判断把目录表分成了三类：
 
@@ -1355,18 +1355,18 @@ RelationInvalidatesSnapshotsOnly(Oid relid)
 ### 29 目录快照与全局 xmin
 
 目录快照被直接塞进 `RegisteredSnapshots` 配对堆
-（`snapmgr.c:437` 的 `pairingheap_add`）。源码注释说明了原因：
+（`snapmgr.c:GetNonHistoricCatalogSnapshot` 的 `pairingheap_add`）。源码注释说明了原因：
 「Make sure the catalog snapshot will be accounted for in decisions about
 advancing PGPROC->xmin」。
 
-这条路径是：`SnapshotResetXmin()`（`snapmgr.c:935`）从 `RegisteredSnapshots`
+这条路径是：`SnapshotResetXmin()`（`snapmgr.c:SnapshotResetXmin`）从 `RegisteredSnapshots`
 里取最老的那份快照，把它的 xmin 作为本 backend 的 `MyProc->xmin`。
 **本 backend 的 xmin 会被算进全局 xmin 地平线**，所以一个长事务持有目录快照，
 会间接拖住 `global_xmin`，进而拖住 vacuum 的回收进度。
 
 空闲时丢弃目录快照的函数是 `InvalidateCatalogSnapshotConditionally()`
-（`snapmgr.c:475`），在 PG 主循环等客户端输入前被调用
-（`src/backend/tcop/postgres.c:4555`）。它的注释说明了动机：
+（`snapmgr.c:InvalidateCatalogSnapshotConditionally`），在 PG 主循环等客户端输入前被调用
+（`src/backend/tcop/postgres.c:PostgresMain`）。它的注释说明了动机：
 「we don't want to continue holding the catalog snapshot if it might mean that
 the global xmin horizon can't advance」。
 
@@ -1376,7 +1376,7 @@ the global xmin horizon can't advance」。
 
 ### 30 目录删除：物理清理延后
 
-`CatalogTupleDelete()`（`src/backend/catalog/indexing.c:365`）：
+`CatalogTupleDelete()`（`src/backend/catalog/indexing.c:CatalogTupleDelete`）：
 
 ```c
 // src/backend/catalog/indexing.c:349-368
@@ -1418,7 +1418,7 @@ time; cleanup will be done later by VACUUM.」
 
 我核对了 `src/backend/commands/vacuum.c` 全文：`CatalogCleanupConcurrently`
 这个函数没有；`InsufficientCacheInfo` 这个标志在整个源码树里也搜不到
-（只在 `src/backend/optimizer/plan/planner.c:8032` 有一句无关的英文注释
+（只在 `src/backend/optimizer/plan/planner.c:can_partial_agg` 有一句无关的英文注释
 "Insufficient support for partial mode"）。
 
 PG18 的现状是这样一套机制：
@@ -1440,7 +1440,7 @@ PG18 的现状是这样一套机制：
 ### 32 物理文件删除也推迟到提交
 
 删表时，**物理文件的删除**同样推迟到事务提交之后。
-`smgrDoPendingDeletes()`（`src/backend/catalog/storage.c:673`）在事务收尾时
+`smgrDoPendingDeletes()`（`src/backend/catalog/storage.c:smgrDoPendingDeletes`）在事务收尾时
 统一执行。所以 `DROP TABLE` 之后、事务提交之前，文件还在磁盘上。
 
 ### 33 pg_class 膨胀
@@ -1461,22 +1461,22 @@ PG18 的现状是这样一套机制：
 两个并发 DDL 因此会在目录上互撞。
 
 更隐蔽的一种：长事务持有旧版本的行锁，DDL 去删那一行时会等在那里。
-`heap_delete()` 在 `src/backend/access/heap/heapam.c:2951` 用
-`heap_acquire_tuplock()`（`heapam.c:5520`）申请 `LockTupleExclusive`，
+`heap_delete()` 在 `src/backend/access/heap/heapam.c:heap_delete` 用
+`heap_acquire_tuplock()`（`heapam.c:heap_acquire_tuplock`）申请 `LockTupleExclusive`，
 再 `MultiXactIdWait()` 等旧持有者的事务结束。表现是「DDL 卡住不返回」，
 `pg_stat_activity` 里通常只看到 `wait_event_type = 'Lock'`，看不出在等谁。
 
-（另一条容易搞混的路径是 `heap_lock_tuple()`（`heapam.c:4794`）——
+（另一条容易搞混的路径是 `heap_lock_tuple()`（`heapam.c:heap_lock_tuple`）——
 那是 `SELECT ... FOR UPDATE` 走 `table_tuple_lock()` 时的行锁，
 和目录删除不是同一件事。）
 
 ### 35 大量分区表下的 CacheInvalidateRelcacheAll
 
-`CacheInvalidateRelcacheAll()`（`inval.c:1658`）会作废**所有**关系的
-relcache 条目。调用点包括 `src/backend/commands/publicationcmds.c:1192`
+`CacheInvalidateRelcacheAll()`（`inval.c:CacheInvalidateRelcacheAll`）会作废**所有**关系的
+relcache 条目。调用点包括 `src/backend/commands/publicationcmds.c:InvalidatePublicationRels`
 （`InvalidatePublicationRels()`，即 `ALTER PUBLICATION ... ADD/DROP TABLE`
-的路径）、`publicationcmds.c:924`（`CREATE PUBLICATION ... FOR ALL TABLES`）
-与 `publicationcmds.c:1610`（`RemovePublicationById()`）。
+的路径）、`publicationcmds.c:CreatePublication`（`CREATE PUBLICATION ... FOR ALL TABLES`）
+与 `publicationcmds.c:RemovePublicationById`（`RemovePublicationById()`）。
 
 一旦触发，所有 backend 的所有关系描述符都要重建。分区表越多，
 每个 backend 手上的关系描述符越多，重建成本越大。
@@ -1495,13 +1495,13 @@ relcache 条目。调用点包括 `src/backend/commands/publicationcmds.c:1192`
 
 这不是 bug，是 MVCC 的正常行为：A 的事务看不到 B 未提交的改动。
 但如果你在**同一个事务里**先查后建，负缓存会在 `CommandCounterIncrement`
-时被本地失效消息清掉（`inval.c:1420` 的 `LocalExecuteInvalidationMessage`），
+时被本地失效消息清掉（`inval.c:LocalExecuteInvalidationMessage` 的 `LocalExecuteInvalidationMessage`），
 所以同事务内是能查到的。
 
 ### 38 别自己发失效消息
 
 扩展如果绕过 `CatalogTupleInsert` 直接改目录表的堆，会**丢掉失效广播**——
-因为失效消息挂在 heap 层（`heapam.c:2277`），不在 `indexing.c` 里。
+因为失效消息挂在 heap 层（`heapam.c:heap_insert`），不在 `indexing.c` 里。
 正确做法是用 `CatalogTupleInsert` / `CatalogTupleUpdate` / `CatalogTupleDelete`。
 
 ### 39 误伤：哈希碰撞导致的额外失效
@@ -1519,7 +1519,7 @@ relcache 条目。调用点包括 `src/backend/commands/publicationcmds.c:1192`
 | 看失效广播 | 断点 `LocalExecuteInvalidationMessage` | 消息类型与哈希值 | 需 gdb |
 | 看队列溢出 | 断点 `InvalidateSystemCaches` | 全量重置发生了 | 需 gdb |
 | 看 DDL 锁等待 | `log_lock_waits = on` + `lock_timeout = '2s'` | 谁在等哪个锁 | 需开日志 |
-| 强制全量清缓存 | `debug_discard_caches = 1` | 每次访问都重建缓存 | 需要 assert 构建（`pg_config_manual.h:297`） |
+| 强制全量清缓存 | `debug_discard_caches = 1` | 每次访问都重建缓存 | 需要 assert 构建（`pg_config_manual.h:DISCARD_CACHES_ENABLED`） |
 | 看快照使用 | 断点 `GetCatalogSnapshot` | 目录快照的取用频率 | 需 gdb |
 
 几个具体的验证动作：
@@ -1541,12 +1541,12 @@ B 不需要重连，但需要 B 的下一条语句走到 `AcceptInvalidationMess
 
 **验证全量重置：**在 `debug_discard_caches = 1` 的构建上跑回归测试，
 所有「读了缓存又改了缓存」的隐患都会浮出来。代价是慢一到两个数量级——
-`src/backend/utils/cache/inval.c:954` 的注释说回归测试会「take about 100 times
+`src/backend/utils/cache/inval.c:AcceptInvalidationMessages` 的注释说回归测试会「take about 100 times
 longer than normal」。
 
-这个 GUC 本身是有条件编译的：`src/include/pg_config_manual.h:297` 规定
+这个 GUC 本身是有条件编译的：`src/include/pg_config_manual.h:DISCARD_CACHES_ENABLED` 规定
 `USE_ASSERT_CHECKING` 构建默认打开 `DISCARD_CACHES_ENABLED`，
-`src/backend/utils/misc/guc_tables.c:3825` 的 GUC 表项也在同一个宏后面。
+`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt` 的 GUC 表项也在同一个宏后面。
 
 **验证 pg_class 膨胀：**分区表多的库上跑
 
@@ -1565,10 +1565,10 @@ ORDER BY pg_total_relation_size(oid) DESC;
 | DDL 后 IO 飙升 | SI 队列溢出触发全量重置 | `InvalidateSystemCaches` 断点 | 消除长事务；错开 DDL |
 | 目录表越来越大 | 分区表导致 pg_class / pg_attribute 膨胀 | `pg_total_relation_size` | 减少分区数；分区改造 |
 | 一个 backend 内存暴涨 | 大量关系描述符重建 | `rd_refcnt` 与缓存条目数 | 查 DDL 频率 |
-| 同事务里 CREATE 后查不到 | 负缓存 + 命令边界 | `catcache.c:1612` 负条目创建 | 同事务内先 CCI；或用 `CommandCounterIncrement` |
-| 扩展改了目录别人看不到 | 绕过 `CatalogTupleInsert` 直接改堆 | `heapam.c:2277` 失效挂载点 | 改用目录写接口 |
-| ALTER PUBLICATION 后全库抖动 | `CacheInvalidateRelcacheAll` | `inval.c:1658` | 错开批量改发布 |
-| 重启后 relcache 内容变了 | relcache init file 被作废重建 | `relcache.c:6223` / `inval.c:651` | 属正常行为 |
+| 同事务里 CREATE 后查不到 | 负缓存 + 命令边界 | `catcache.c:SearchCatCacheMiss` 负条目创建 | 同事务内先 CCI；或用 `CommandCounterIncrement` |
+| 扩展改了目录别人看不到 | 绕过 `CatalogTupleInsert` 直接改堆 | `heapam.c:heap_insert` 失效挂载点 | 改用目录写接口 |
+| ALTER PUBLICATION 后全库抖动 | `CacheInvalidateRelcacheAll` | `inval.c:CacheInvalidateRelcacheAll` | 错开批量改发布 |
+| 重启后 relcache 内容变了 | relcache init file 被作废重建 | `relcache.c:load_relcache_init_file` / `inval.c:RegisterRelcacheInvalidation` | 属正常行为 |
 
 ## 15 常见误区
 
@@ -1579,7 +1579,7 @@ ORDER BY pg_total_relation_size(oid) DESC;
 **误区二：「syscache 是 relcache 的一部分」。**
 两层缓存，键不同、生命周期不同、失效粒度不同。relcache 的键是 OID，
 syscache 的键是复合键。relcache 条目有引用计数、可以「钉住」；
-syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
+syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:InitCatCache`），
 靠引用计数释放。
 
 **误区三：「缓存命中就意味着读到最新目录」。**
@@ -1597,15 +1597,15 @@ syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
 变长字段（`relacl`、`reloptions`、`relpartbound`）不在 `FormData_pg_class`
 的定长部分里，`relcache.c` 的 `rd_rel` 只有定长部分——源码里专门注明了
 「NOTE: These fields are not present in a relcache entry's rd_rel field」
-（`src/include/catalog/pg_class.h:135`）。
+（`src/include/catalog/pg_class.h:CATALOG`）。
 
 ## 16 反模式
 
 - **在扩展里绕过目录写接口直接改堆**。省下几行代码，换来别人看不到你的改动。
 - **在热路径上反复 `SearchSysCache` 而不 `ReleaseSysCache`**。
-  条目引用计数不归零，会一直占着内存。`syscache.c:200` 的注释专门警告过这点。
+  条目引用计数不归零，会一直占着内存。`syscache.c` 的注释专门警告过这点。
 - **把目录表当普通业务表用 `SELECT *` 扫**。走 syscache 或索引，
-  不要裸扫——裸扫每次都要重建目录快照（`snapmgr.c:420` 的三元判断）。
+  不要裸扫——裸扫每次都要重建目录快照（`snapmgr.c:GetNonHistoricCatalogSnapshot` 的三元判断）。
 - **在事务里攒一大堆 DDL**。每条 DDL 都会往 SI 队列塞消息，
   提交时一次性广播，容易把队列塞满。
 - **用 `debug_discard_caches = 1` 做性能测试**。它慢一到两个数量级，
@@ -1615,84 +1615,84 @@ syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
-| 目录表定义 | `src/include/catalog/pg_class.h:32` | `FormData_pg_class` |
-| 目录表索引 | `src/include/catalog/pg_class.h:158` | `pg_class_oid_index` 等 |
-| 缓存绑定点 | `src/include/catalog/pg_class.h:162` | `MAKE_SYSCACHE(RELOID, ...)` |
-| relcache 初始化 | `src/backend/utils/cache/relcache.c:4058` | `RelationCacheInitialize()` |
-| 描述符入口 | `src/backend/utils/cache/relcache.c:2154` | `RelationIdGetRelation()` |
-| 描述符构建 | `src/backend/utils/cache/relcache.c:1114` | `RelationBuildDesc()` |
-| TupleDesc 构建 | `src/backend/utils/cache/relcache.c:526` | `RelationBuildTupleDesc()` |
-| nailed 条目 | `src/backend/utils/cache/relcache.c:1949` | `formrdesc()` |
-| relcache init 文件 | `src/backend/utils/cache/relcache.c:6223` | `load_relcache_init_file()` |
-| 索引列表 | `src/backend/utils/cache/relcache.c:4892` | `RelationGetIndexList()` |
-| relcache 失效入口 | `src/backend/utils/cache/relcache.c:2994` | `RelationCacheInvalidateEntry()` |
-| relcache 作废 | `src/backend/utils/cache/relcache.c:2883` | `RelationFlushRelation()` |
-| relcache 重建 | `src/backend/utils/cache/relcache.c:2641` | `RelationRebuildRelation()` |
-| relcache 删除 | `src/backend/utils/cache/relcache.c:2602` | `RelationClearRelation()` |
-| syscache 初始化 | `src/backend/utils/cache/syscache.c:109` | `InitCatalogCache()` |
-| syscache 查找 | `src/backend/utils/cache/syscache.c:208` | `SearchSysCache()` |
-| 按属性号查 | `src/backend/utils/cache/syscache.c:543` | `SearchSysCacheAttNum()` |
-| 快照失效名单 | `src/backend/utils/cache/syscache.c:722` | `RelationInvalidatesSnapshotsOnly()` |
-| 有无 syscache | `src/backend/utils/cache/syscache.c:745` | `RelationHasSysCache()` |
-| CatCache 结构 | `src/include/utils/catcache.h:44` | 哈希桶与键定义 |
-| CatCTup 结构 | `src/include/utils/catcache.h:88` | 正负缓存条目 |
-| CatCList 结构 | `src/include/utils/catcache.h:159` | 半键查询结果集 |
-| catcache 初始化 | `src/backend/utils/cache/catcache.c:889` | `InitCatCache()` |
-| catcache 快路径 | `src/backend/utils/cache/catcache.c:1402` | `SearchCatCacheInternal()` |
-| catcache 慢路径 | `src/backend/utils/cache/catcache.c:1510` | `SearchCatCacheMiss()` |
-| 负缓存创建 | `src/backend/utils/cache/catcache.c:2144` | `CatalogCacheCreateEntry()` |
-| catcache 失效 | `src/backend/utils/cache/catcache.c:636` | `CatCacheInvalidate()` |
-| 失效登记 | `src/backend/utils/cache/catcache.c:2387` | `PrepareToInvalidateCacheTuple()` |
-| 哈希函数选择 | `src/backend/utils/cache/catcache.c:285` | `GetCCHashEqFuncs()` |
-| 失效头注释 | `src/backend/utils/cache/inval.c:8` | 三阶段失效的设计说明 |
-| 失效登记 | `src/backend/utils/cache/inval.c:604` | `RegisterCatcacheInvalidation()` |
-| relcache 失效登记 | `src/backend/utils/cache/inval.c:632` | `RegisterRelcacheInvalidation()` |
-| 命令边界处理 | `src/backend/utils/cache/inval.c:1409` | `CommandEndInvalidationMessages()` |
-| 堆元组失效 | `src/backend/utils/cache/inval.c:1436` | `CacheInvalidateHeapTupleCommon()` |
-| 全量清缓存 | `src/backend/utils/cache/inval.c:916` | `InvalidateSystemCaches()` |
-| 接收消息 | `src/backend/utils/cache/inval.c:930` | `AcceptInvalidationMessages()` |
-| 消息执行 | `src/backend/utils/cache/inval.c:823` | `LocalExecuteInvalidationMessage()` |
-| 整表失效 | `src/backend/utils/cache/inval.c:1612` | `CacheInvalidateCatalog()` |
-| relcache 全失效 | `src/backend/utils/cache/inval.c:1658` | `CacheInvalidateRelcacheAll()` |
-| relcache 按 OID | `src/backend/utils/cache/inval.c:1691` | `CacheInvalidateRelcacheByRelid()` |
-| 回调注册 | `src/backend/utils/cache/inval.c:1858` | `CacheRegisterRelcacheCallback()` |
-| 消息结构 | `src/include/storage/sinval.h:124` | `SharedInvalidationMessage` |
-| 共享队列写入 | `src/backend/storage/ipc/sinvaladt.c:370` | `SIInsertDataEntries()` |
-| 共享队列读取 | `src/backend/storage/ipc/sinvaladt.c:473` | `SIGetDataEntries()` |
-| 消息收发 | `src/backend/storage/ipc/sinval.c:47` | `SendSharedInvalidMessages()` |
-| 目录快照 | `src/backend/utils/time/snapmgr.c:384` | `GetCatalogSnapshot()` |
-| 目录快照作废 | `src/backend/utils/time/snapmgr.c:454` | `InvalidateCatalogSnapshot()` |
-| 活跃快照压栈 | `src/backend/utils/time/snapmgr.c:680` | `PushActiveSnapshot()` |
-| 目录扫描取快照 | `src/backend/access/table/tableam.c:113` | `table_beginscan_catalog()` |
-| 目录写接口 | `src/backend/catalog/indexing.c:233` | `CatalogTupleInsert()` |
-| 目录行删除 | `src/backend/catalog/indexing.c:365` | `CatalogTupleDelete()` |
-| 堆插入触发失效 | `src/backend/access/heap/heapam.c:2277` | `heap_insert()` 内 |
-| 堆更新触发失效 | `src/backend/access/heap/heapam.c:4379` | `heap_update()` 内 |
-| 命令计数递增 | `src/backend/access/transam/xact.c:1101` | `CommandCounterIncrement()` |
-| 本地缓存刷新 | `src/backend/access/transam/xact.c:1589` | `AtCCI_LocalCache()` |
+| 目录表定义 | `src/include/catalog/pg_class.h:CATALOG` | `FormData_pg_class` |
+| 目录表索引 | `src/include/catalog/pg_class.h:DECLARE_UNIQUE_INDEX_PKEY` | `pg_class_oid_index` 等 |
+| 缓存绑定点 | `src/include/catalog/pg_class.h:MAKE_SYSCACHE` | `MAKE_SYSCACHE(RELOID, ...)` |
+| relcache 初始化 | `src/backend/utils/cache/relcache.c:RelationCacheInitialize` | `RelationCacheInitialize()` |
+| 描述符入口 | `src/backend/utils/cache/relcache.c:RelationIdGetRelation` | `RelationIdGetRelation()` |
+| 描述符构建 | `src/backend/utils/cache/relcache.c:RelationBuildDesc` | `RelationBuildDesc()` |
+| TupleDesc 构建 | `src/backend/utils/cache/relcache.c:RelationBuildTupleDesc` | `RelationBuildTupleDesc()` |
+| nailed 条目 | `src/backend/utils/cache/relcache.c:formrdesc` | `formrdesc()` |
+| relcache init 文件 | `src/backend/utils/cache/relcache.c:load_relcache_init_file` | `load_relcache_init_file()` |
+| 索引列表 | `src/backend/utils/cache/relcache.c:RelationGetIndexList` | `RelationGetIndexList()` |
+| relcache 失效入口 | `src/backend/utils/cache/relcache.c:RelationCacheInvalidateEntry` | `RelationCacheInvalidateEntry()` |
+| relcache 作废 | `src/backend/utils/cache/relcache.c:RelationFlushRelation` | `RelationFlushRelation()` |
+| relcache 重建 | `src/backend/utils/cache/relcache.c:RelationRebuildRelation` | `RelationRebuildRelation()` |
+| relcache 删除 | `src/backend/utils/cache/relcache.c:RelationClearRelation` | `RelationClearRelation()` |
+| syscache 初始化 | `src/backend/utils/cache/syscache.c:InitCatalogCache` | `InitCatalogCache()` |
+| syscache 查找 | `src/backend/utils/cache/syscache.c:SearchSysCache` | `SearchSysCache()` |
+| 按属性号查 | `src/backend/utils/cache/syscache.c:SearchSysCacheAttNum` | `SearchSysCacheAttNum()` |
+| 快照失效名单 | `src/backend/utils/cache/syscache.c:RelationInvalidatesSnapshotsOnly` | `RelationInvalidatesSnapshotsOnly()` |
+| 有无 syscache | `src/backend/utils/cache/syscache.c:RelationHasSysCache` | `RelationHasSysCache()` |
+| CatCache 结构 | `src/include/utils/catcache.h:catcache` | 哈希桶与键定义 |
+| CatCTup 结构 | `src/include/utils/catcache.h:catctup` | 正负缓存条目 |
+| CatCList 结构 | `src/include/utils/catcache.h:catclist` | 半键查询结果集 |
+| catcache 初始化 | `src/backend/utils/cache/catcache.c:InitCatCache` | `InitCatCache()` |
+| catcache 快路径 | `src/backend/utils/cache/catcache.c:SearchCatCacheInternal` | `SearchCatCacheInternal()` |
+| catcache 慢路径 | `src/backend/utils/cache/catcache.c:SearchCatCacheMiss` | `SearchCatCacheMiss()` |
+| 负缓存创建 | `src/backend/utils/cache/catcache.c:CatalogCacheCreateEntry` | `CatalogCacheCreateEntry()` |
+| catcache 失效 | `src/backend/utils/cache/catcache.c:CatCacheInvalidate` | `CatCacheInvalidate()` |
+| 失效登记 | `src/backend/utils/cache/catcache.c:PrepareToInvalidateCacheTuple` | `PrepareToInvalidateCacheTuple()` |
+| 哈希函数选择 | `src/backend/utils/cache/catcache.c:GetCCHashEqFuncs` | `GetCCHashEqFuncs()` |
+| 失效头注释 | `src/backend/utils/cache/inval.c` | 三阶段失效的设计说明 |
+| 失效登记 | `src/backend/utils/cache/inval.c:RegisterCatcacheInvalidation` | `RegisterCatcacheInvalidation()` |
+| relcache 失效登记 | `src/backend/utils/cache/inval.c:RegisterRelcacheInvalidation` | `RegisterRelcacheInvalidation()` |
+| 命令边界处理 | `src/backend/utils/cache/inval.c:CommandEndInvalidationMessages` | `CommandEndInvalidationMessages()` |
+| 堆元组失效 | `src/backend/utils/cache/inval.c:CacheInvalidateHeapTupleCommon` | `CacheInvalidateHeapTupleCommon()` |
+| 全量清缓存 | `src/backend/utils/cache/inval.c:InvalidateSystemCaches` | `InvalidateSystemCaches()` |
+| 接收消息 | `src/backend/utils/cache/inval.c:AcceptInvalidationMessages` | `AcceptInvalidationMessages()` |
+| 消息执行 | `src/backend/utils/cache/inval.c:LocalExecuteInvalidationMessage` | `LocalExecuteInvalidationMessage()` |
+| 整表失效 | `src/backend/utils/cache/inval.c:CacheInvalidateCatalog` | `CacheInvalidateCatalog()` |
+| relcache 全失效 | `src/backend/utils/cache/inval.c:CacheInvalidateRelcacheAll` | `CacheInvalidateRelcacheAll()` |
+| relcache 按 OID | `src/backend/utils/cache/inval.c:CacheInvalidateRelcacheByRelid` | `CacheInvalidateRelcacheByRelid()` |
+| 回调注册 | `src/backend/utils/cache/inval.c:CacheRegisterRelcacheCallback` | `CacheRegisterRelcacheCallback()` |
+| 消息结构 | `src/include/storage/sinval.h:id` | `SharedInvalidationMessage` |
+| 共享队列写入 | `src/backend/storage/ipc/sinvaladt.c:SIInsertDataEntries` | `SIInsertDataEntries()` |
+| 共享队列读取 | `src/backend/storage/ipc/sinvaladt.c:SIGetDataEntries` | `SIGetDataEntries()` |
+| 消息收发 | `src/backend/storage/ipc/sinval.c:SendSharedInvalidMessages` | `SendSharedInvalidMessages()` |
+| 目录快照 | `src/backend/utils/time/snapmgr.c:GetCatalogSnapshot` | `GetCatalogSnapshot()` |
+| 目录快照作废 | `src/backend/utils/time/snapmgr.c:InvalidateCatalogSnapshot` | `InvalidateCatalogSnapshot()` |
+| 活跃快照压栈 | `src/backend/utils/time/snapmgr.c:PushActiveSnapshot` | `PushActiveSnapshot()` |
+| 目录扫描取快照 | `src/backend/access/table/tableam.c:table_beginscan_catalog` | `table_beginscan_catalog()` |
+| 目录写接口 | `src/backend/catalog/indexing.c:CatalogTupleInsert` | `CatalogTupleInsert()` |
+| 目录行删除 | `src/backend/catalog/indexing.c:CatalogTupleDelete` | `CatalogTupleDelete()` |
+| 堆插入触发失效 | `src/backend/access/heap/heapam.c:heap_insert` | `heap_insert()` 内 |
+| 堆更新触发失效 | `src/backend/access/heap/heapam.c:heap_update` | `heap_update()` 内 |
+| 命令计数递增 | `src/backend/access/transam/xact.c:CommandCounterIncrement` | `CommandCounterIncrement()` |
+| 本地缓存刷新 | `src/backend/access/transam/xact.c:AtCCI_LocalCache` | `AtCCI_LocalCache()` |
 
 ## 18 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| 元数据存在哪 | 普通表，`pg_class` 有自己的堆与索引 | `pg_class.h:32`、`pg_class.h:158` |
-| 查目录走什么路径 | 系统表自带的 B-tree 索引 | `pg_class.h:158` |
-| 有几套缓存 | 两套：relcache 与 syscache | `relcache.c:4058`、`syscache.c:109` |
-| relcache 缓存什么 | 打开关系的描述符：`Relation` + `TupleDesc` | `rel.h:55`、`relcache.c:1114` |
-| syscache 缓存什么 | 目录行的整行元组，按复合键哈希 | `catcache.h:44`、`catcache.h:88` |
-| 有多少 syscache | 85 个，由 `MAKE_SYSCACHE` 声明 | `pg_class.h:162` |
-| 查找怎么走 | 哈希桶命中走快路径，未命中走索引扫描 | `catcache.c:1402`、`catcache.c:1510` |
-| 负缓存是什么 | 「这个对象不存在」也是一条缓存条目 | `catcache.c:2144` |
-| 负缓存何时失效 | 由目录改动的失效消息清除，无时间上限 | `catcache.c:2428` |
-| 失效从哪发起 | heap 层的 insert/delete/update | `heapam.c:2277`、`heapam.c:4379` |
-| 何时生效 | 命令边界（CCI）本地处理，提交时广播 | `inval.c:1409` |
-| 怎么跨进程传 | 共享内存环形缓冲区 + 两把轻量锁 | `sinvaladt.c:370`、`sinvaladt.c:473` |
-| 什么时候取 | 事务处理的第一步 | `inval.c:930` |
-| 失效粒度 | 哈希值（行）→ 整表 → 全局 | `catcache.c:636`、`inval.c:1612`、`inval.c:916` |
-| relcache 失效多重 | 描述符整体重建，且分两趟走 | `relcache.c:2883`、`relcache.c:3050` |
-| 目录快照是什么 | 事务内一致的目录结构视图 | `snapmgr.c:384` |
-| 与 MVCC 快照的关系 | 两套：目录结构可见性 vs 数据行可见性 | `snapmgr.c:271`、`snapmgr.c:384` |
-| 目录行何时真删 | 逻辑立即、物理由 VACUUM 回收；无「等所有 backend 失效」的同步点 | `indexing.c:365` |
+| 元数据存在哪 | 普通表，`pg_class` 有自己的堆与索引 | `pg_class.h:CATALOG`、`pg_class.h:DECLARE_UNIQUE_INDEX_PKEY` |
+| 查目录走什么路径 | 系统表自带的 B-tree 索引 | `DECLARE_UNIQUE_INDEX_PKEY` |
+| 有几套缓存 | 两套：relcache 与 syscache | `relcache.c:RelationCacheInitialize`、`syscache.c:InitCatalogCache` |
+| relcache 缓存什么 | 打开关系的描述符：`Relation` + `TupleDesc` | `rel.h:RelationData`、`relcache.c:RelationBuildDesc` |
+| syscache 缓存什么 | 目录行的整行元组，按复合键哈希 | `catcache.h:catcache`、`catcache.h:catctup` |
+| 有多少 syscache | 85 个，由 `MAKE_SYSCACHE` 声明 | `pg_class.h:MAKE_SYSCACHE` |
+| 查找怎么走 | 哈希桶命中走快路径，未命中走索引扫描 | `catcache.c:SearchCatCacheInternal`、`catcache.c:SearchCatCacheMiss` |
+| 负缓存是什么 | 「这个对象不存在」也是一条缓存条目 | `catcache.c:CatalogCacheCreateEntry` |
+| 负缓存何时失效 | 由目录改动的失效消息清除，无时间上限 | `catcache.c:PrepareToInvalidateCacheTuple` |
+| 失效从哪发起 | heap 层的 insert/delete/update | `heapam.c:heap_insert`、`heapam.c:heap_update` |
+| 何时生效 | 命令边界（CCI）本地处理，提交时广播 | `inval.c:CommandEndInvalidationMessages` |
+| 怎么跨进程传 | 共享内存环形缓冲区 + 两把轻量锁 | `sinvaladt.c:SIInsertDataEntries`、`sinvaladt.c:SIGetDataEntries` |
+| 什么时候取 | 事务处理的第一步 | `inval.c:AcceptInvalidationMessages` |
+| 失效粒度 | 哈希值（行）→ 整表 → 全局 | `catcache.c:CatCacheInvalidate`、`inval.c:CacheInvalidateCatalog`、`inval.c:InvalidateSystemCaches` |
+| relcache 失效多重 | 描述符整体重建，且分两趟走 | `relcache.c:RelationFlushRelation`、`relcache.c:RelationCacheInvalidate` |
+| 目录快照是什么 | 事务内一致的目录结构视图 | `snapmgr.c:GetCatalogSnapshot` |
+| 与 MVCC 快照的关系 | 两套：目录结构可见性 vs 数据行可见性 | `snapmgr.c:GetTransactionSnapshot`、`GetCatalogSnapshot` |
+| 目录行何时真删 | 逻辑立即、物理由 VACUUM 回收；无「等所有 backend 失效」的同步点 | `indexing.c:CatalogTupleDelete` |
 
 ## 19 同系列前后文
 
@@ -1720,4 +1720,4 @@ syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
   `inval.c`、`lsyscache.c`）、`src/backend/storage/ipc/sinvaladt.c`、
   `src/backend/catalog/indexing.c`、`src/backend/utils/time/snapmgr.c`
 - 官方文档给的是**行为契约**。想知道「为什么这条消息只带一个哈希值」，
-  得回到 `src/backend/utils/cache/catcache.c:617` 的注释里看。
+  得回到 `src/backend/utils/cache/catcache.c` 的注释里看。

@@ -30,7 +30,7 @@ diff -U3 .../src/test/regress/expected/delete.out .../src/test/regress/results/d
  ----+----+-------------
 ```
 
-`-` 开头的行来自第一份文件，`+` 开头的来自第二份：期望里的 HINT 是 `Perhaps you meant to reference the table alias "dt"`，实际输出多了 instead，差异就这一处。被改动的文案，正对着 `src/test/regress/expected/delete.out:14-18` 里那个「带了别名却引用原表名」的错误。
+`-` 开头的行来自第一份文件，`+` 开头的来自第二份：期望里的 HINT 是 `Perhaps you meant to reference the table alias "dt"`，实际输出多了 instead，差异就这一处。被改动的文案，正对着 `src/test/regress/expected/delete.out` 里那个「带了别名却引用原表名」的错误。
 
 这份 diff 的两份原料值得一一认脸。期望文件的开头是这样的：
 
@@ -56,7 +56,7 @@ HINT:  Perhaps you meant to reference the table alias "dt".
 SELECT id, a, char_length(b) FROM delete_test;
 ```
 
-对应的 SQL 在 `src/test/regress/sql/delete.sql:11-16`：
+对应的 SQL 在 `src/test/regress/sql/delete.sql`：
 
 ```sql
 # src/test/regress/sql/delete.sql:11-16
@@ -72,7 +72,7 @@ DELETE FROM delete_test dt WHERE delete_test.a > 25;
 
 这份取舍是成对给的：逐字节比对换来「规格即文件」，代价是任何合法变化都会红。PG 选了前者，代价用平台变体表和临时实例里固定下来的环境来摊。
 
-最值得读的其实是 diff 的头一行。它不是 diff 程序打的，是 pg_regress 自己写进 `regression.diffs` 的（`src/test/regress/pg_regress.c:1525-1531`）：`diff -U3` 后面跟着的，正是这次比对实际用的期望文件与实际输出文件。读失败报告先读头行——它告诉你 pg_regress 替你挑了哪份期望。
+最值得读的其实是 diff 的头一行。它不是 diff 程序打的，是 pg_regress 自己写进 `regression.diffs` 的（`src/test/regress/pg_regress.c:results_differ`）：`diff -U3` 后面跟着的，正是这次比对实际用的期望文件与实际输出文件。读失败报告先读头行——它告诉你 pg_regress 替你挑了哪份期望。
 
 从这一行倒推，链路全在后面：这份 diff 由谁、在哪一步、用什么命令生成；实际输出怎么收上来的；SQL 在哪台实例上跑的；实例又是谁起的。倒推链反过来读，就是本篇的章节序：
 
@@ -89,7 +89,7 @@ flowchart LR
 
 ## 一、临时实例怎么起：从 make check 到第一个连接
 
-入口是 `src/test/regress/GNUmakefile:97` 的 `check` 目标，依赖 `all`——先把 pg_regress 二进制编出来，再调它跑编排表：
+入口是 `src/test/regress/GNUmakefile:check` 的 `check` 目标，依赖 `all`——先把 pg_regress 二进制编出来，再调它跑编排表：
 
 ```make
 # src/test/regress/GNUmakefile:94-98
@@ -100,7 +100,7 @@ check: all
 	$(pg_regress_check) $(REGRESS_OPTS) --schedule=$(srcdir)/parallel_schedule $(MAXCONNOPT) $(EXTRA_TESTS)
 ```
 
-`pg_regress_check` 的定义在 `src/Makefile.global.in:705`；`check` 还挂着一个所有测试目录共用的前置 `temp-install`：
+`pg_regress_check` 的定义在 `src/Makefile.global.in`；`check` 还挂着一个所有测试目录共用的前置 `temp-install`：
 
 ```make
 # src/Makefile.global.in:434-443
@@ -137,7 +137,7 @@ pg_regress_check = \
 
 `--bindir=` 留空有讲究——`with_temp_install` 已把 `tmp_install` 的 bin 目录放到 PATH 最前，psql、initdb 都从临时安装树里拿，系统装的旧版本混不进来。
 
-进程侧，入口 `regression_main()`（`src/test/regress/pg_regress.h:60`）在解析完参数后先建实例。环境里带 `INITDB_TEMPLATE` 时（`make check` 总是带），可以直接拷模板；否则现场 initdb：
+进程侧，入口 `regression_main()`（`src/test/regress/pg_regress.h:regression_main`）在解析完参数后先建实例。环境里带 `INITDB_TEMPLATE` 时（`make check` 总是带），可以直接拷模板；否则现场 initdb：
 
 ```c
 // src/test/regress/pg_regress.c:2334-2359
@@ -169,7 +169,7 @@ pg_regress_check = \
 	}
 ```
 
-`--no-clean` 与 `--no-sync` 都是省时间的——清理与 fsync 对一次性实例没有意义。带 `--no-locale`、`--debug` 这类会改变实例形态的参数时退回现场 initdb（分支条件在 `src/test/regress/pg_regress.c:2335`）；纯拷贝走 `cp -RPp`（pg_regress.c:2363）。
+`--no-clean` 与 `--no-sync` 都是省时间的——清理与 fsync 对一次性实例没有意义。带 `--no-locale`、`--debug` 这类会改变实例形态的参数时退回现场 initdb（分支条件在 `src/test/regress/pg_regress.c:regression_main`）；纯拷贝走 `cp -RPp`。
 
 initdb 失败时 bail 消息直接把 `log/initdb.log` 的路径指给你。失败证据要指路，是这个程序从头到尾的习惯。
 
@@ -193,13 +193,13 @@ initdb 失败时 bail 消息直接把 `log/initdb.log` 的路径指给你。失�
 
 六项里五项在扩日志记录面：锁等待、checkpoint、autovacuum、临时文件全记下来，`log_line_prefix` 带上时间与应用名——为的是 postmaster 日志里每条记录都能归到具体用例。
 
-`max_prepared_transactions = 2` 是给 `prepared_xacts` 用例开的功能开关。用例需要额外配置时，`--temp-config` 指的文件会在其后追加（pg_regress.c:2410-2425）。
+`max_prepared_transactions = 2` 是给 `prepared_xacts` 用例开的功能开关。用例需要额外配置时，`--temp-config` 指的文件会在其后追加（`pg_regress.c:regression_main`）。
 
-端口不用人挑。没指定 `--port` 时由版本号推导（`src/test/regress/pg_regress.c:2262-2271`）：`0xC000 | (PG_VERSION_NUM & 0x3FFF)`——本树 18.7 算出来是 65319，落在私有端口段 49152-65535。
+端口不用人挑。没指定 `--port` 时由版本号推导（`src/test/regress/pg_regress.c:regression_main`）：`0xC000 | (PG_VERSION_NUM & 0x3FFF)`——本树 18.7 算出来是 65319，落在私有端口段 49152-65535。
 
-被占用就逐个加一重试：`PQpingParams` 探测，最多试 16 次（`src/test/regress/pg_regress.c:2458-2479`）。
+被占用就逐个加一重试：`PQpingParams` 探测，最多试 16 次（`src/test/regress/pg_regress.c:regression_main`）。
 
-Unix socket 更干脆——sockdir 用 `mkdtemp` 在 `/tmp/pg_regress-XXXXXX` 现造一个 0700 的目录（pg_regress.c:503-515），别的 OS 用户连不进来，trust 认证就够用了。
+Unix socket 更干脆——sockdir 用 `mkdtemp` 在 `/tmp/pg_regress-XXXXXX` 现造一个 0700 的目录（`pg_regress.c:make_temp_sockdir`），别的 OS 用户连不进来，trust 认证就够用了。
 
 然后起 postmaster：
 
@@ -219,7 +219,7 @@ Unix socket 更干脆——sockdir 用 `mkdtemp` 在 `/tmp/pg_regress-XXXXXX` �
 
 `-F` 关掉 fsync，一次性实例不值得等磁盘。服务端日志从这一刻起定向到 `log/postmaster.log`——用例还没跑，这份日志文件已经就位。
 
-实例只是运行环境，输出环境还要另钉三层。第一层在进程环境里。`initialize_environment()`（`src/test/regress/pg_regress.c:723`）把报错文案、时区、日期格式先定死：
+实例只是运行环境，输出环境还要另钉三层。第一层在进程环境里。`initialize_environment()`（`src/test/regress/pg_regress.c:initialize_environment`）把报错文案、时区、日期格式先定死：
 
 ```c
 // src/test/regress/pg_regress.c:770-786
@@ -242,9 +242,9 @@ Unix socket 更干脆——sockdir 用 `mkdtemp` 在 `/tmp/pg_regress-XXXXXX` �
 	setenv("PGDATESTYLE", "Postgres, MDY", 1);
 ```
 
-注释把动机点破了：不设 `LC_MESSAGES=C`，psql 会输出翻译过的消息，然后产生 diff。同一处还有 `intervalstyle=postgres_verbose` 追加进 `PGOPTIONS`（pg_regress.c:794）。
+注释把动机点破了：不设 `LC_MESSAGES=C`，psql 会输出翻译过的消息，然后产生 diff。同一处还有 `intervalstyle=postgres_verbose` 追加进 `PGOPTIONS`（`pg_regress.c:initialize_environment`）。
 
-另有一长串 `unsetenv` 清掉 `PGUSER`、`PGPASSWORD`、`PGSERVICE` 等本机变量（pg_regress.c:817-845）——你 shell 里攒下的连接偏好，一个都不许带进来。
+另有一长串 `unsetenv` 清掉 `PGUSER`、`PGPASSWORD`、`PGSERVICE` 等本机变量（`pg_regress.c:initialize_environment`）——你 shell 里攒下的连接偏好，一个都不许带进来。
 
 第二层在数据库里。测试库建好的同时，六项设置一次写死：
 
@@ -268,7 +268,7 @@ Unix socket 更干脆——sockdir 用 `mkdtemp` 在 `/tmp/pg_regress-XXXXXX` �
 
 消息、货币、数字、时间四种 locale，加 bytea 的输出形式，加时区缩写表；再加 `TEMPLATE=template0`，保证测试库里没有本机安装留下的杂物。
 
-这些命令由 `psql_add_command` 拼成一次 psql 调用的多个 `-c`（pg_regress.c:1131-1166），一次连库全做完。期望文件里 `Mon` 还是 `周一`、`1.5` 还是 `1,5`，都能追到上面几行。
+这些命令由 `psql_add_command` 拼成一次 psql 调用的多个 `-c`（`pg_regress.c:psql_add_command`），一次连库全做完。期望文件里 `Mon` 还是 `周一`、`1.5` 还是 `1,5`，都能追到上面几行。
 
 第三层在用例自己身上。编排表第一行是 `test: test_setup`，这个用例先把自己依赖的前提钉住：
 
@@ -341,7 +341,7 @@ test: boolean char name varchar text int2 int4 int8 oid float4 float8 bit numeri
 
 只认空行、`#` 注释和 `test: ` 前缀，其他直接 bail。所谓分组没有语法，就是排版：一行 `test:` 后面的名字构成一组，行与行之间串行，行内并发。
 
-行内怎么跑看三个分支。`num_tests == 1` 时起完立刻等、跑完立刻比对（pg_regress.c:1733-1738）；没限连接时整组同时起、一次 wait（pg_regress.c:1770-1776）。限了 `--max-connections` 就分波：
+行内怎么跑看三个分支。`num_tests == 1` 时起完立刻等、跑完立刻比对；没限连接时整组同时起、一次 wait（`pg_regress.c:run_schedule`）。限了 `--max-connections` 就分波：
 
 ```c
 // src/test/regress/pg_regress.c:1745-1766
@@ -369,9 +369,9 @@ test: boolean char name varchar text int2 int4 int8 oid float4 float8 bit numeri
 		note_end();
 ```
 
-波满就 wait 一批，批跑完再起下一批，日志里 `in groups of %d` 说的就是这件事。一行能塞的名字有硬上限：`MAX_PARALLEL_TESTS` 一百个（pg_regress.c:1646），超了 bail。
+波满就 wait 一批，批跑完再起下一批，日志里 `in groups of %d` 说的就是这件事。一行能塞的名字有硬上限：`MAX_PARALLEL_TESTS` 一百个（`pg_regress.c:MAX_PARALLEL_TESTS`），超了 bail。
 
-`REGRESS_OPTS` 里的 `--max-concurrent-tests=20` 是另一条硬约束——某一行超过声明的上限就直接拒绝跑（pg_regress.c:1740-1744）。编排表头部那句「一组不超过二十个」由此有了机器语义。
+`REGRESS_OPTS` 里的 `--max-concurrent-tests=20` 是另一条硬约束——某一行超过声明的上限就直接拒绝跑（`pg_regress.c:run_schedule`）。编排表头部那句「一组不超过二十个」由此有了机器语义。
 
 依赖关系不进机器，进注释。`sanity_check` 独占一行：
 
@@ -397,7 +397,7 @@ installcheck: all
 	$(pg_regress_installcheck) $(REGRESS_OPTS) --schedule=$(srcdir)/parallel_schedule --max-connections=1 $(EXTRA_TESTS)
 ```
 
-`make check-tests TESTS="foo"` 把名字交给 pg_regress 当位置参数，剩下的实参都进了 `extra_tests` 链表（pg_regress.c:2238-2242）。`installcheck` 则反过来强制串行：对已有实例跑，`--max-connections=1`——挤着并发跑别人的实例，环境噪音会把结果搅浑。
+`make check-tests TESTS="foo"` 把名字交给 pg_regress 当位置参数，剩下的实参都进了 `extra_tests` 链表（`pg_regress.c:regression_main`）。`installcheck` 则反过来强制串行：对已有实例跑，`--max-connections=1`——挤着并发跑别人的实例，环境噪音会把结果搅浑。
 
 两条路殊途同归：
 
@@ -417,7 +417,7 @@ installcheck: all
 	}
 ```
 
-`run_schedule` 与 `run_single_test`（pg_regress.c:1849）共用同一个 startfunc 与同一个 `results_differ`。单跑一个用例与全量回归，比对逻辑一字不差，差异只在谁排的队。
+`run_schedule` 与 `run_single_test`（`pg_regress.c:run_single_test`）共用同一个 startfunc 与同一个 `results_differ`。单跑一个用例与全量回归，比对逻辑一字不差，差异只在谁排的队。
 
 ```mermaid
 flowchart TB
@@ -508,7 +508,7 @@ flowchart TB
 	return pid;
 ```
 
-fork 之后直接 exec shell，命令前缀 `exec`——注释算过账：每个并发用例省掉两个多余进程。库名 `regression` 在 `psql_init` 里定死（pg_regress_main.c:107）；`PGAPPNAME` 设成 `pg_regress/<用例名>`，服务端日志里每条记录都能归到用例。
+fork 之后直接 exec shell，命令前缀 `exec`——注释算过账：每个并发用例省掉两个多余进程。库名 `regression` 在 `psql_init` 里定死（`pg_regress_main.c:psql_init`）；`PGAPPNAME` 设成 `pg_regress/<用例名>`，服务端日志里每条记录都能归到用例。
 
 承接输出的文件在第一个用例开跑前就建好：
 
@@ -541,7 +541,7 @@ fork 之后直接 exec shell，命令前缀 `exec`——注释算过账：每个
 		make_directory(file);
 ```
 
-`open_result_files()`（pg_regress.c:1916）造出三样：`regression.out`（运行状态的副本）、`regression.diffs`（差异汇总，先建为空）与 `results/` 目录。不管后面失败到什么程度，证据的存放位置先在。
+`open_result_files()`（`pg_regress.c:open_result_files`）造出三样：`regression.out`（运行状态的副本）、`regression.diffs`（差异汇总，先建为空）与 `results/` 目录。不管后面失败到什么程度，证据的存放位置先在。
 
 这套驱动不是 regress 专用。startfunc 拿到的三张表（resultfiles / expectfiles / tags）按位对齐，允许一个用例名挂多份输出：
 
@@ -560,13 +560,13 @@ fork 之后直接 exec shell，命令前缀 `exec`——注释算过账：每个
 	add_stringlist_item(tags, "source");
 ```
 
-ecpg 一个用例挂 stdout、stderr、翻译后源码三份输出，比对失败时 `diag("tag: %s", ...)` 告诉你红的是哪一份（pg_regress.c:1807-1810）。
+ecpg 一个用例挂 stdout、stderr、翻译后源码三份输出，比对失败时 `diag("tag: %s", ...)` 告诉你红的是哪一份（`pg_regress.c:run_schedule`）。
 
-isolationtester 的驱动 `pg_isolation_regress` 走得更远：它直接链接同一个 `pg_regress.o`，换的只是 startfunc（src/test/isolation/Makefile:40）——编排、比对、汇总三条链直接复用。
+isolationtester 的驱动 `pg_isolation_regress` 走得更远：它直接链接同一个 `pg_regress.o`，换的只是 startfunc（`src/test/isolation/Makefile:pg_isolation_regress`）——编排、比对、汇总三条链直接复用。
 
 ## 四、期望怎么比对：先挑平台期望，再挑最小差异
 
-比对入口是 `results_differ`（`src/test/regress/pg_regress.c:1407`）。它先回答第一问：这个平台该用哪份期望。平台差异登记在 resultmap 里，一行一条：
+比对入口是 `results_differ`（`src/test/regress/pg_regress.c:results_differ`）。它先回答第一问：这个平台该用哪份期望。平台差异登记在 resultmap 里，一行一条：
 
 ```text
 /* src/test/regress/resultmap:1-2 */
@@ -574,7 +574,7 @@ float4:out:.*-.*-cygwin.*=float4-misrounded-input.out
 float4:out:.*-.*-mingw.*=float4-misrounded-input.out
 ```
 
-每行三段：用例名、文件类型、平台正则，等号右边是变体文件名。正则匹配的对象是编译期钉进二进制的 `HOST_TUPLE`（pg_regress.c:52），也就是 config.guess 的输出。整张表目前只有两行，都是 float4 的「错误舍入输入」变体。
+每行三段：用例名、文件类型、平台正则，等号右边是变体文件名。正则匹配的对象是编译期钉进二进制的 `HOST_TUPLE`（`pg_regress.c:host_platform`），也就是 config.guess 的输出。整张表目前只有两行，都是 float4 的「错误舍入输入」变体。
 
 匹配在 `load_resultmap()` 里做，注意链表是头插：
 
@@ -592,7 +592,7 @@ float4:out:.*-.*-mingw.*=float4-misrounded-input.out
 		}
 ```
 
-头插意味着同用例多条规则时后写的赢——源码注释说这是在模仿旧 shell 脚本的行为。接线点在 `initialize_environment()` 尾部（pg_regress.c:921）：编排表还没读，平台期望已经定了。
+头插意味着同用例多条规则时后写的赢——源码注释说这是在模仿旧 shell 脚本的行为。接线点在 `initialize_environment()` 尾部（`pg_regress.c:initialize_environment`）：编排表还没读，平台期望已经定了。
 
 第二问：实际输出与这份期望差多少。先跑一轮基础 diff：
 
@@ -658,9 +658,9 @@ float4:out:.*-.*-mingw.*=float4-misrounded-input.out
 	}
 ```
 
-`i` 从 0 数到 9，候选名由 `get_alternative_expectfile()` 生成——把最后一个点替换成 `_N`，`foo.out` 变 `foo_1.out` 到 `foo_9.out`（pg_regress.c:1366）。每份候选跑一遍 diff，谁产生的差异行数最少谁胜出；任何一份 diff 为空，立即通过。
+`i` 从 0 数到 9，候选名由 `get_alternative_expectfile()` 生成——把最后一个点替换成 `_N`，`foo.out` 变 `foo_1.out` 到 `foo_9.out`（`pg_regress.c:get_alternative_expectfile`）。每份候选跑一遍 diff，谁产生的差异行数最少谁胜出；任何一份 diff 为空，立即通过。
 
-resultmap 指了平台变体时还有一次兜底：canonical 的默认期望也试一遍，同样按行数参与竞选（pg_regress.c:1497-1517）。三层挑选下来，`best_expect_file` 就是「离你的输出最近的那份期望」。
+resultmap 指了平台变体时还有一次兜底：canonical 的默认期望也试一遍，同样按行数参与竞选（`pg_regress.c:results_differ`）。三层挑选下来，`best_expect_file` 就是「离你的输出最近的那份期望」。
 
 挑完之后，报告用的 diff 才登场。比对与报告是两套参数：
 
@@ -675,7 +675,7 @@ const char *pretty_diff_opts = "--strip-trailing-cr -U3";
 #endif
 ```
 
-比对用空参数集——快，只要退出码；报告用 `-U3`——带三行上下文，给人看。Windows 两侧都加 `--strip-trailing-cr`，源码注释说是换行表示不一致的老问题。想换报告参数，环境变量 `PG_REGRESS_DIFF_OPTS` 在入口处覆盖（pg_regress.c:2137-2138）。
+比对用空参数集——快，只要退出码；报告用 `-U3`——带三行上下文，给人看。Windows 两侧都加 `--strip-trailing-cr`，源码注释说是换行表示不一致的老问题。想换报告参数，环境变量 `PG_REGRESS_DIFF_OPTS` 在入口处覆盖（`pg_regress.c:regression_main`）。
 
 开头那份 diff 的头一行，就是在这里写进文件的：
 
@@ -791,7 +791,7 @@ sequenceDiagram
 
 psql 非零退出（连接断、进程炸）直接 failed 并补一条 diag 说明退出码；退出码为零才看 differ。两类失败从此分流：进程问题去 `postmaster.log` 找，输出问题去 `regression.diffs` 找。
 
-失败的名字顺手攒进一个缓冲（`test_status_failed`，pg_regress.c:311-327），全部跑完后一次性 diag——TAP 模式下诊断可能被 prove 折叠，摘要要单独保证可见。
+失败的名字顺手攒进一个缓冲（`test_status_failed`，`pg_regress.c:test_status_failed`），全部跑完后一次性 diag——TAP 模式下诊断可能被 prove 折叠，摘要要单独保证可见。
 
 收尾是一条直线：
 
@@ -849,7 +849,7 @@ psql 非零退出（连接断、进程炸）直接 failed 并补一条 diag 说�
 
 停 postmaster；全绿才删临时实例——注释原话是省磁盘，红着就留在原地等人来查；然后打 TAP 的 `1..N` 计划行，报 `N of M tests failed`；最后按 `fail_count` 决定退出码。
 
-有个容易漏看的细节：全绿时 `regression.diffs` 与 `regression.out` 会被 unlink（pg_regress.c:2657-2661）——干净跑完不留报告文件，这两个文件在就说明有东西可看。`exit(1)` 顺着 make 一路传上去，CI 看到的就是这个数字。
+有个容易漏看的细节：全绿时 `regression.diffs` 与 `regression.out` 会被 unlink（`pg_regress.c:regression_main`）——干净跑完不留报告文件，这两个文件在就说明有东西可看。`exit(1)` 顺着 make 一路传上去，CI 看到的就是这个数字。
 
 ## 六、失败证据怎么读
 
@@ -857,7 +857,7 @@ psql 非零退出（连接断、进程炸）直接 failed 并补一条 diag 说�
 
 1. **先归因**：读 `regression.diffs`。每块头行告诉你用的是哪份期望；块内每一处 `+`/`-` 都要能归到你这次改动。归因得了的是行为变更，归因不了的块是副作用的信号。
 2. **再核对**：读 `results/<用例名>.out`。这是实际输出全量，不经比对算法挑选——归因不了的差异，先来这里确认它真的存在，还是候选挑选的副产物。
-3. **最后看服务端**：读 `log/postmaster.log`。崩溃、PANIC、连接断——psql 非零退出的那类失败，答案在这里。重定向点在 pg_regress.c:2487；实例整个起不来时，bail 消息直接指路（pg_regress.c:2541）。
+3. **最后看服务端**：读 `log/postmaster.log`。崩溃、PANIC、连接断——psql 非零退出的那类失败，答案在这里。重定向点在 `regression_main()`；实例整个起不来时，bail 消息直接指路（`pg_regress.c:regression_main`）。
 
 判据一句：每块差异都能归因，就更新期望（resultmap 里有变体的，变体也要过一遍）；有归因不了的块，先查副作用，期望一个字不动。
 

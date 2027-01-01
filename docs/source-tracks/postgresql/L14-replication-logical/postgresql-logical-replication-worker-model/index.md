@@ -14,11 +14,11 @@ description: "主要源码路径： - ~/cwork/postgresql/src/backend/replication
 > 上一篇讲"DML 怎么落到叶子分区"。这一篇专门讲**worker 进程**——一个订阅要起几个 worker、分区表多了不会多 worker、worker 之间怎么协调。重点回答：**"分区表的每一个子表都需要对应启动一个 apply worker 吗？"**
 
 主要源码路径：
-- `~/cwork/postgresql/src/backend/replication/logical/launcher.c`
-- `~/cwork/postgresql/src/backend/replication/logical/worker.c`
-- `~/cwork/postgresql/src/backend/replication/logical/tablesync.c`
-- `~/cwork/postgresql/src/backend/replication/logical/applyparallelworker.c`
-- `~/cwork/postgresql/src/include/replication/worker_internal.h`
+- `src/backend/replication/logical/launcher.c`
+- `src/backend/replication/logical/worker.c`
+- `src/backend/replication/logical/tablesync.c`
+- `src/backend/replication/logical/applyparallelworker.c`
+- `src/include/replication/worker_internal.h`
 
 ---
 
@@ -120,7 +120,7 @@ total worker slots = max_logical_replication_workers (默认 4)
 每个 subscription 的 tablesync worker 数 ≤ max_sync_workers_per_subscription (默认 2)
 ```
 
-源码 `launcher.c:354`：
+源码 `launcher.c:logicalrep_worker_launch`：
 
 ```c
 for (i = 0; i < max_logical_replication_workers; i++) {
@@ -162,9 +162,9 @@ stateDiagram-v2
 
 关键点：
 
-- 启动入口 `run_apply_worker`（`worker.c:4546`）：**先做 replication origin 初始化**、**连接 publisher**、**起 replication slot**、**进入 streaming**。
+- 启动入口 `run_apply_worker`（`src/backend/replication/logical/worker.c:start_apply`）：**先做 replication origin 初始化**、**连接 publisher**、**起 replication slot**、**进入 streaming**。
 - 主循环在 `start_apply` 里，不断从 `walreceiver` 拿 change，应用到本地。
-- 主循环里**关键回调**是 `process_syncing_tables_for_apply`（`tablesync.c:418`）——这是 apply worker 决定要不要拉起 tablesync worker 的地方。
+- 主循环里**关键回调**是 `process_syncing_tables_for_apply`（`tablesync.c:process_syncing_tables_for_apply`）——这是 apply worker 决定要不要拉起 tablesync worker 的地方。
 
 ### 4.2 tablesync worker 的生命周期
 
@@ -179,7 +179,7 @@ stateDiagram-v2
   EXIT --> [*]
 ```
 
-启动入口 `run_tablesync_worker`（`tablesync.c:1721`）：
+启动入口 `run_tablesync_worker`（`tablesync.c:run_tablesync_worker`）：
 
 ```c
 static void run_tablesync_worker() {
@@ -210,7 +210,7 @@ static void run_tablesync_worker() {
 
 ### 4.3 launcher 的工作循环
 
-`launcher.c:1185` 一带：
+`launcher.c:ApplyLauncherMain` 一带：
 
 ```c
 w = logicalrep_worker_find(sub->oid, InvalidOid, false);
@@ -325,7 +325,7 @@ if (nsyncworkers < max_sync_workers_per_subscription)
 
 ### 5.3 apply worker 和 tablesync worker 之间的同步原语
 
-`tablesync.c:518` 一带：
+`tablesync.c:process_syncing_tables_for_apply` 一带：
 
 ```c
 if (syncworker->relstate == SUBREL_STATE_SYNCWAIT) {
@@ -424,7 +424,7 @@ worker 数量等于 `pg_subscription_rel` 行数对应的 batch 数。
 
 PG 14 起，**官方推荐挂法 A**：只挂父表，设 `publish_via_partition_root = true`。
 
-源码 `pgoutput.c:2262`：
+源码 `pgoutput.c:get_rel_sync_entry`：
 
 ```c
 /* Don't publish changes for partitioned tables, because

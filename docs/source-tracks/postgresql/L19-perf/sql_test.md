@@ -42,15 +42,15 @@ description: "PostgreSQL 的测试分三套：pg_regress 对拍 sql/expected/res
 
 PG 18 把 pg_regress 拆成了两半：`src/test/regress/pg_regress.c` 负责通用流程（调度、对比、收尾），`src/test/regress/pg_regress_main.c` 负责 psql 这一侧的驱动。
 
-核心流程是 `regression_main()`（`src/test/regress/pg_regress.c:2069`），它按顺序调三个函数。
+核心流程是 `regression_main()`（`src/test/regress/pg_regress.c:regression_main`），它按顺序调三个函数。
 
-先 `initialize_environment()`（`src/test/regress/pg_regress.c:723`）准备环境，再 `run_schedule()`（`src/test/regress/pg_regress.c:1643`）跑调度表，最后 `open_result_files()`（`src/test/regress/pg_regress.c:1916`）建输出文件。
+先 `initialize_environment()` 准备环境，再 `run_schedule()`（`src/test/regress/pg_regress.c:run_schedule`）跑调度表，最后 `open_result_files()`（`src/test/regress/pg_regress.c:open_result_files`）建输出文件。
 
 拆分的动机来自 ECPG 测试驱动重写：为了让 ECPG 的测试驱动在 MSVC 上不依赖 shell，psql 那一半被单独拎出来，ECPG 那边复用剩下的一半。
 
 ### 实际跑的是什么：一条 psql 命令
 
-每个 `.sql` 用例最终就是一条 `psql` 命令行，由 `psql_start_test()`（`src/test/regress/pg_regress_main.c:29`）拼出来：
+每个 `.sql` 用例最终就是一条 `psql` 命令行，由 `psql_start_test()`（`src/test/regress/pg_regress_main.c:psql_start_test`）拼出来：
 
 ```c
 // src/test/regress/pg_regress_main.c:74-81
@@ -68,13 +68,13 @@ PG 18 把 pg_regress 拆成了两半：`src/test/regress/pg_regress.c` 负责通
 
 `-v HIDE_TABLEAM=on -v HIDE_TOAST_COMPRESSION=on` 是给用例用的 psql 变量，用来隐藏「本机默认表访问方法」「TOAST 压缩方式」这类环境差异。
 
-跑的是哪个进程？临时实例下 pg_regress 直接 `postgres -D .../data -F ...`（`src/test/regress/pg_regress.c:2484`）。
+跑的是哪个进程？临时实例下 pg_regress 直接 `postgres -D .../data -F ...`（`src/test/regress/pg_regress.c:regression_main`）。
 
-这个 `postgres` 的入口是 `src/backend/main/main.c:71` 的 `main()`，再进 `src/backend/tcop/postgres.c:4192` 的 `PostgresMain()`。也就是说回归测试跑的是**真正的后端进程**，不是某个模拟器。
+这个 `postgres` 的入口是 `src/backend/main/main.c:main` 的 `main()`，再进 `src/backend/tcop/postgres.c:PostgresMain` 的 `PostgresMain()`。也就是说回归测试跑的是**真正的后端进程**，不是某个模拟器。
 
 ### 比较怎么做
 
-拿到 `results/x.out` 之后，`results_differ()`（`src/test/regress/pg_regress.c:1407`）拿它跟 `expected/x.out` 跑 `diff`：
+拿到 `results/x.out` 之后，`results_differ()`（`src/test/regress/pg_regress.c:results_differ`）拿它跟 `expected/x.out` 跑 `diff`：
 
 ```c
 // src/test/regress/pg_regress.c:1438-1444
@@ -87,9 +87,9 @@ PG 18 把 pg_regress 拆成了两半：`src/test/regress/pg_regress.c` 负责通
 			 basic_diff_opts, expectfile, resultsfile, diff);
 ```
 
-`basic_diff_opts` 在 Unix 上是空串，在 Windows 上是 `--strip-trailing-cr`（`src/test/regress/pg_regress.c:64` 与 `:67`），用来吃掉 CRLF 差异。
+`basic_diff_opts` 在 Unix 上是空串，在 Windows 上是 `--strip-trailing-cr`（`basic_diff_opts` 与 `src/test/regress/pg_regress.c:basic_diff_opts`），用来吃掉 CRLF 差异。
 
-如果主期望文件不匹配，`results_differ()` 会接着试 10 个备选期望文件（`foo_1.out` … `foo_9.out`），构造备选文件名的函数是 `get_alternative_expectfile()`（`src/test/regress/pg_regress.c:1341`）。
+如果主期望文件不匹配，`results_differ()` 会接着试 10 个备选期望文件（`foo_1.out` … `foo_9.out`），构造备选文件名的函数是 `get_alternative_expectfile()`（`src/test/regress/pg_regress.c:get_alternative_expectfile`）。
 
 它挑**差异行数最少**的那一个当作最佳匹配，最后把带上下文的 diff 追加到 `regression.diffs`：
 
@@ -116,11 +116,11 @@ PG 18 把 pg_regress 拆成了两半：`src/test/regress/pg_regress.c` 负责通
 
 平台级映射走另一条路：`resultmap` 文件把「测试名 + 平台正则」映射到另一个期望文件。
 
-由 `load_resultmap()`（`src/test/regress/pg_regress.c:620`）在启动时读入，`get_expectfile()`（`src/test/regress/pg_regress.c:694`）按当前平台挑文件。PG 18.7 的 `resultmap` 只有两行，都是 `float4` 在 Cygwin/MinGW 上的特殊舍入期望。
+由 `load_resultmap()` 在启动时读入，`get_expectfile()`（`src/test/regress/pg_regress.c:get_expectfile`）按当前平台挑文件。PG 18.7 的 `resultmap` 只有两行，都是 `float4` 在 Cygwin/MinGW 上的特殊舍入期望。
 
 ### 环境差异怎么归一化
 
-对拍的前提是「除了被测行为，环境本身不能制造差异」。PG 18.7 在 `initialize_environment()`（`src/test/regress/pg_regress.c:723`）里做了四件事：
+对拍的前提是「除了被测行为，环境本身不能制造差异」。PG 18.7 在 `initialize_environment()`（`src/test/regress/pg_regress.c:initialize_environment`）里做了四件事：
 
 - 把 `LC_ALL`、`LANGUAGE` 清掉、`LC_MESSAGES` 设成 `C`，否则服务端报错文案会随 locale 变。
 - 把 `PGTZ` 固定成 `America/Los_Angeles`、`PGDATESTYLE` 固定成 `Postgres, MDY`。
@@ -142,13 +142,13 @@ PG 18 把 pg_regress 拆成了两半：`src/test/regress/pg_regress.c` 负责通
 | `make check` | 临时实例，跑完即删 | 改完代码自己验 | 隔离环境，可重复 |
 | `make installcheck` | 连到已有实例 | 对着生产同构环境验 | `--max-connections=1` 串行 |
 
-两者的定义在 `src/test/regress/GNUmakefile:97` 与 `:103`，底层的命令行在 `src/Makefile.global.in` 的 `pg_regress_check` 与 `pg_regress_installcheck` 两个变量里。
+两者的定义在 `src/test/regress/GNUmakefile:check` 与 `src/test/regress/GNUmakefile:installcheck`，底层的命令行在 `src/Makefile.global.in` 的 `pg_regress_check` 与 `pg_regress_installcheck` 两个变量里。
 
 `pg_regress_check` 会带上 `--temp-instance=./tmp_check`，pg_regress 于是自己 `initdb`、起 postmaster、跑完删掉。删是有条件的：源码里只有在 `fail_count == 0` 时才 `rmtree` 临时实例，失败时故意留着给你查。
 
 `pg_regress_installcheck` 不带 `--temp-instance`，改用 `--host`/`--port`/`--user` 连你指定的实例。
 
-顶层 `make check` 还有一个前置步骤 `temp-install`（`src/Makefile.global.in:411` 的 `check: temp-install`）：它把整棵树装到 `tmp_install/` 并跑一次 `initdb`，让测试用的是**刚编出来的二进制**，而不是系统里装着的旧版本。
+顶层 `make check` 还有一个前置步骤 `temp-install`（`src/Makefile.global.in` 的 `check: temp-install`）：它把整棵树装到 `tmp_install/` 并跑一次 `initdb`，让测试用的是**刚编出来的二进制**，而不是系统里装着的旧版本。
 
 日常开发通常不跑完整 schedule，而是只跑自己那条：
 
@@ -158,11 +158,11 @@ make -C src/test/regress check-tests TESTS="my_feature"
 make -C src/test/regress installcheck-tests TESTS="my_feature"
 ```
 
-`check-tests` 与 `installcheck-tests` 在 `src/test/regress/GNUmakefile:100` 与 `:109`。
+`check-tests` 与 `installcheck-tests` 在 `src/test/regress/GNUmakefile:check` 与 `src/test/regress/GNUmakefile:installcheck`。
 
 ### 另外两套怎么跑
 
-隔离测试在 `src/test/isolation/Makefile:64` 有自己的 `check` 目标，跑的是 `isolation_schedule`：
+隔离测试在 `src/test/isolation/Makefile:check` 有自己的 `check` 目标，跑的是 `isolation_schedule`：
 
 ```bash
 make -C src/test/isolation check
@@ -170,7 +170,7 @@ make -C src/test/isolation check
 ./src/test/isolation/pg_isolation_regress fk-contention fk-deadlock
 ```
 
-TAP 测试由 Perl 的 `prove` 驱动，封装在 `src/Makefile.global.in` 的 `prove_check` / `prove_installcheck` 里，需要配置时打开 `--enable-tap-tests`（`configure.ac:236`）。只跑某几个用 `PROVE_TESTS`：
+TAP 测试由 Perl 的 `prove` 驱动，封装在 `src/Makefile.global.in` 的 `prove_check` / `prove_installcheck` 里，需要配置时打开 `--enable-tap-tests`（`configure.ac`）。只跑某几个用 `PROVE_TESTS`：
 
 ```bash
 make -C src/test/perl check PROVE_TESTS="t/001_basic.pl"
@@ -206,9 +206,9 @@ diff -U3 expected/boolean.out results/boolean.out
 
 **一、输出不匹配。** psql 退出码是 0，但 `diff` 非空。这是绝大多数情况，通常意味着行为真的变了——可能是你改错了，也可能是你改对了、该更新 `expected/`。
 
-**二、进程崩溃。** psql 退出码非 0，`run_single_test()`（`src/test/regress/pg_regress.c:1849`）会调 `log_child_failure()`（`src/test/regress/pg_regress.c:1620`）打出 `(test process exited with exit code %d)` 之类的信息。
+**二、进程崩溃。** psql 退出码非 0，`run_single_test()`（`src/test/regress/pg_regress.c:run_single_test`）会调 `log_child_failure()` 打出 `(test process exited with exit code %d)` 之类的信息。
 
-因为 psql 是 `2>&1` 重定向的，崩溃现场的 server 消息会混在 `results/<test>.out` 里；临时实例的服务端日志在 `log/postmaster.log`（见 `src/test/regress/pg_regress.c:2487`）。
+因为 psql 是 `2>&1` 重定向的，崩溃现场的 server 消息会混在 `results/<test>.out` 里；临时实例的服务端日志在 `log/postmaster.log`（见 `src/test/regress/pg_regress.c:regression_main`）。
 
 **三、挂起。** 这一点最容易被误判：`pg_regress` 自己**没有** per-test 的墙钟超时（源码里没有 `alarm`/`SIGALRM`）。所以一个真的死锁的用例不会自己超时退出，它会让整个 schedule 卡在那儿不动，表现为 `results/<test>.out` 不再增长、控制台也不出新行。隔离测试才有明确超时。
 
@@ -264,9 +264,9 @@ step s2c: COMMIT;
 
 `<waiting ...>` 与 `<... completed>` 是关键：测试断言的不只是最终结果，还有**谁在等谁**。这就是 isolation 测试比 pg_regress 强的地方。
 
-不写 `permutation` 的话，isolationtester 会自动枚举所有可能的交错（`run_all_permutations_recurse()`，`src/test/isolation/isolationtester.c:446`）。但显式写 permutation 更好，因为自动枚举会让耗时指数增长，而且遇到阻塞的命令时行为不可控。
+不写 `permutation` 的话，isolationtester 会自动枚举所有可能的交错（`run_all_permutations_recurse()`，`isolationtester.c:run_all_permutations_recurse`）。但显式写 permutation 更好，因为自动枚举会让耗时指数增长，而且遇到阻塞的命令时行为不可控。
 
-spec 的语法由 `specparse.y` 解析，解析完立刻做后置校验（`check_testspec()`，`src/test/isolation/isolationtester.c:252`），比如 step 名必须全局唯一，重复就直接 `exit(1)`。
+spec 的语法由 `specparse.y` 解析，解析完立刻做后置校验（`check_testspec()`，`src/test/isolation/isolationtester.c:check_testspec`），比如 step 名必须全局唯一，重复就直接 `exit(1)`。
 
 超时由环境变量控制：
 
@@ -366,13 +366,13 @@ make -C src/test/regress check-tests TESTS="my_feature"
 
 调度表里到处写着「xxx depends on yyy」「xxx shouldn't run concurrently with yyy」的注释。删掉整轮、只跑自己那条，很可能因为前置对象不存在而假红，也可能在缺少某个前置状态的前提下假绿。
 
-并行度也是有意压住的：`src/test/regress/GNUmakefile:94` 的 `REGRESS_OPTS` 里有 `--max-concurrent-tests=20`，每组最多 20 个用例同时跑。组内用例之间必须互不干扰，这是写新用例时的硬约束。
+并行度也是有意压住的：`src/test/regress/GNUmakefile:REGRESS_OPTS` 的 `REGRESS_OPTS` 里有 `--max-concurrent-tests=20`，每组最多 20 个用例同时跑。组内用例之间必须互不干扰，这是写新用例时的硬约束。
 
 `installcheck` 更保守，直接 `--max-connections=1` 全部串行。代价是慢，收益是结果与机器负载无关——所以 CI 用 `check`，对着真实环境验时才用 `installcheck`。
 
 ### 三个目标各自的代价
 
-| | 优点 | 代价 |
+|  | 优点 | 代价 |
 | --- | --- | --- |
 | pg_regress | 极快、判据明确、天然可并行 | 只能测单会话、只认文本 |
 | isolation | 能测并发语义 | 慢、写法笨拙、易 flaky |

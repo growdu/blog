@@ -550,7 +550,7 @@ pa_unlock_stream(xid);
 
 区分两次决定。首段没有分到 worker，整笔事务由 leader 暂存。已经分到 worker 后，若共享消息队列持续无法写入，leader 可以把剩余消息转存到文件，仍由原 worker 应用。
 
-在 `applyparallelworker.c` 中搜索 `SHM_SEND_TIMEOUT_MS`。PG18 此处有约十秒的内部重试预算。以提交消息为例，跟踪 `worker.c:2218–2230` 的模式切换、文件写入和 `FS_SERIALIZE_DONE`，最后仍需等待原 worker 完成。
+在 `applyparallelworker.c` 中搜索 `SHM_SEND_TIMEOUT_MS`。PG18 此处有约十秒的内部重试预算。以提交消息为例，跟踪 `worker.c` 的模式切换、文件写入和 `FS_SERIALIZE_DONE`，最后仍需等待原 worker 完成。
 
 ## 七、Worker Pool 设计
 

@@ -284,7 +284,7 @@ LIMIT 100;
 ### 8.1 对比
 
 | 维度 | pg_duckdb | Citus Columnar | TimescaleDB hypercore |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 引擎 | DuckDB | Citus | TimescaleDB |
 | 实时 DML | ⚠️ | ✅ | ✅ |
 | Parquet 直查 | ✅ | ❌ | ❌ |
@@ -308,7 +308,7 @@ flowchart TB
 ## 九、pg_duckdb 性能基准
 
 | 场景 | PG 原生 | pg_duckdb | 加速 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 亿行 count(*) | 30 s | 1 s | 30x |
 | 1 亿行 GROUP BY | 60 s | 3 s | 20x |
 | Parquet 5 GB | N/A | 5 s | - |

@@ -43,7 +43,7 @@ ID 生成器、进程数组、统计——都住在这段共享内存里。剩�
 ### 1.1 key 是数据目录的 inode
 
 换个数据目录再 `ipcs -m`，key 就不一样——因为 key 不是随机的，
-是从数据目录算出来的（`src/backend/port/sysv_shmem.c:707-713`）：
+是从数据目录算出来的（`src/backend/port/sysv_shmem.c:PGSharedMemoryCreate`）：
 
 ```c
 // src/backend/port/sysv_shmem.c:706-713
@@ -58,19 +58,19 @@ ID 生成器、进程数组、统计——都住在这段共享内存里。剩�
 ```
 
 注释说得直白：拿数据目录的 inode 和设备号做种子找空闲 key
-（`src/backend/port/sysv_shmem.c:763` 的
+（`sysv_shmem.c:PGSharedMemoryCreate` 的
 `NextShmemSegID = statbuf.st_ino`）。所以同一个数据目录反复重启，
 key 稳定不变——我们的实验集群重启后 key 一直是 `0x0c5276e6`，
 只有内核分配的 shmid 从 4 变成 15。
 
 这份稳定还顺带解决了一个安全问题：挂着别的集群的段没有意义，
-inode 对不上就是别人的段（`src/include/storage/pg_shmem.h:39-40`
+inode 对不上就是别人的段（`src/include/storage/pg_shmem.h:PGShmemHeader`
 那对 `device`/`inode` 字段就是干这个的）。
 
 ### 1.2 大小是启动前算出来的总账
 
 段要一次建好、之后不能再长，所以建段前得把所有子系统的需求加总
-（`src/backend/storage/ipc/ipci.c:89` 的 `CalculateShmemSize`）：
+（`src/backend/storage/ipc/ipci.c:CalculateShmemSize` 的 `CalculateShmemSize`）：
 
 ```c
 // src/backend/storage/ipc/ipci.c:101-114
@@ -98,11 +98,11 @@ inode 对不上就是别人的段（`src/include/storage/pg_shmem.h:39-40`
 `ShmemAlloc` 分配到它就 `out of shared memory`。
 
 真正的系统调用就藏在这条链的末端：`PGSharedMemoryCreate`
-（`src/backend/port/sysv_shmem.c:700`）拿到 key 和 size，转手交给
-`InternalIpcMemoryCreate`（`src/backend/port/sysv_shmem.c:121`）。
+（`src/backend/port/sysv_shmem.c:PGSharedMemoryCreate`）拿到 key 和 size，转手交给
+`InternalIpcMemoryCreate`（`src/backend/port/sysv_shmem.c:InternalIpcMemoryCreate`）。
 
 里面那句 `shmget(memKey, size, IPC_CREAT | IPC_EXCL | IPCProtection)`
-（`src/backend/port/sysv_shmem.c:156`）才是真正向内核要内存的地方。
+（`src/backend/port/sysv_shmem.c:InternalIpcMemoryCreate`）才是真正向内核要内存的地方。
 第五幕的启动失败报错，砸的就是这一行。
 
 这条挂载链是第一幕的骨架，画在一起：
@@ -129,7 +129,7 @@ flowchart TB
 
 ### 1.3 段的开头：PGShmemHeader
 
-段建成后的第一个住户是定长的头（`src/include/storage/pg_shmem.h:29-42`）：
+段建成后的第一个住户是定长的头（`src/include/storage/pg_shmem.h:PGShmemHeader`）：
 
 ```c
 // src/include/storage/pg_shmem.h:29-42
@@ -158,7 +158,7 @@ typedef struct PGShmemHeader	/* standard header for all Postgres shmem */
 ### 1.4 分配器是一个只进不退的游标
 
 所有 `ShmemInitStruct` 的申请最终落到这里
-（`src/backend/storage/ipc/shmem.c:186-227` 的 `ShmemAllocRaw`）：
+（`src/backend/storage/ipc/shmem.c:ShmemAllocRaw` 的 `ShmemAllocRaw`）：
 
 ```c
 // src/backend/storage/ipc/shmem.c:208-219
@@ -179,7 +179,7 @@ typedef struct PGShmemHeader	/* standard header for all Postgres shmem */
 一个自旋锁保护下的 bump 分配：游标前移，永不回头。没有 free——
 「释放」共享结构只有逻辑上的废弃，物理复用要等下次重启把整段
 推倒重建（第六幕）。另外每块分配先过 `CACHELINEALIGN`
-（`src/backend/storage/ipc/shmem.c:202`），避免关键结构被拆在两条
+（`src/backend/storage/ipc/shmem.c:ShmemAllocRaw`），避免关键结构被拆在两条
 cache line 上——第四幕里你会看到这笔开销真实存在。
 
 ### 1.5 每个后端怎么看见同一份：fork 继承
@@ -187,7 +187,7 @@ cache line 上——第四幕里你会看到这笔开销真实存在。
 九个进程为什么能访问同一段？Unix 上答案朴素得惊人：**fork 继承
 映射**。postmaster 把段映射进自己的地址空间，之后每个子进程 fork
 出来时原样带着这份映射——连虚拟地址都一样。源码注释自己把这事
-写明了（`src/backend/storage/lmgr/lock.c:430-436`）：
+写明了（`src/backend/storage/lmgr/lock.c`）：
 
 ```c
 // src/backend/storage/lmgr/lock.c:432-443
@@ -257,12 +257,12 @@ LIMIT 12;
   ShmemIndex 里挂号，所以只有大小没有名字。
 
 那张「名字 → 地址」的表本身也是段内的一个住户
-（`src/include/storage/shmem.h:53-59`，键长度上限
+（`src/include/storage/shmem.h:key`，键长度上限
 `SHMEM_INDEX_KEYSIZE = 48` 字节）。
 
-登记接口 `ShmemInitStruct`（`src/backend/storage/ipc/shmem.c:387`）
+登记接口 `ShmemInitStruct`（`src/backend/storage/ipc/shmem.c:ShmemInitStruct`）
 有一条硬契约：**同名结构两次申请的大小必须完全一致**，否则
-`src/backend/storage/ipc/shmem.c:451` 直接报
+`ShmemInitStruct()` 直接报
 `ShmemIndex entry size is wrong for data structure`。
 
 扩展作者最容易踩的就是这条，第四幕会绕一次。
@@ -317,8 +317,8 @@ ShareLock，等了 6.011 秒——正好是 A 持锁的窗口。
 ### 2.2 等待本身就是共享内存里的一行
 
 `granted = f` 那一行物理上在哪？就在段内的锁表里。锁管理器的
-两张哈希表建在共享内存（`src/backend/storage/lmgr/lock.c:465` 和
-`src/backend/storage/lmgr/lock.c:484`）：
+两张哈希表建在共享内存（`src/backend/storage/lmgr/lock.c:LockManagerShmemInit` 和
+`LockManagerShmemInit()`）：
 
 ```c
 // src/backend/storage/lmgr/lock.c:465-470
@@ -338,9 +338,9 @@ ShareLock，等了 6.011 秒——正好是 A 持锁的窗口。
 发现元组头里的 xid 是 766，于是去共享锁表里对 766 申请 ShareLock
 （「有事务在提交时叫醒我」），塞进等待队列，然后睡觉。
 
-睡觉的动作在 `src/backend/storage/lmgr/lmgr.c:663` 的
+睡觉的动作在 `src/backend/storage/lmgr/lmgr.c:XactLockTableWait` 的
 `XactLockTableWait` 里发起，最终落到
-`src/backend/storage/lmgr/proc.c:1345` 的 `ProcSleep`——把自己的
+`src/backend/storage/lmgr/proc.c:ProcSleep` 的 `ProcSleep`——把自己的
 PGPROC 挂进等待链，对准自己的信号量 `PGSemaphoreLock` 睡下去。
 
 ### 2.3 提交那一下发生了什么
@@ -348,18 +348,18 @@ PGPROC 挂进等待链，对准自己的信号量 `PGSemaphoreLock` 睡下去。
 A 会话 `ROLLBACK`（或提交）的那一瞬间，共享内存里连续发生三件事：
 
 1. **CLOG 翻字节**——事务 766 的最终状态写进提交日志
-   （`src/backend/access/transam/clog.c:183` 的
+   （`src/backend/access/transam/clog.c:TransactionIdSetTreeStatus` 的
    `TransactionIdSetTreeStatus`）。CLOG 也在段里，8 KB 页存放
    每事务 2 个比特。
 2. **ProcArray 除名**——766 从活跃进程数组里摘掉
-   （`src/backend/storage/ipc/procarray.c:667` 的
+   （`src/backend/storage/ipc/procarray.c:ProcArrayEndTransaction` 的
    `ProcArrayEndTransaction`）。快照从此看不到这个事务。
 3. **解锁并唤醒**——锁表里 766 的等待者被逐个唤醒，B 的信号量
    收到信号，醒来重新检查 766 的状态，确认锁可以继续（或重试），
    六秒的等待结束。
 
 `wait_event` 名字是机器可查的，不是文档笔谈：取值来自
-`src/backend/utils/activity/wait_event_names.txt:423` 起的
+`src/backend/utils/activity/wait_event_names.txt` 起的
 `WaitEventLock` 段。
 
 ```mermaid
@@ -426,7 +426,7 @@ worker 的参数、各 worker 的扫描进度、元组队列——查完就没�
 需求准备的第二套体系。
 
 查询的共享段是 leader 在 `InitializeParallelDSM`
-（`src/backend/access/transam/parallel.c:211`）里建出来的：
+（`src/backend/access/transam/parallel.c:InitializeParallelDSM`）里建出来的：
 
 ```c
 // src/backend/access/transam/parallel.c:325-327
@@ -441,7 +441,7 @@ fork 出 worker 后把段句柄递进去，worker `dsm_attach` 挂上来，
 `/dev/shm` 里的文件随之消失。
 
 底层落盘的名字在 posix 实现里拼出来
-（`src/backend/storage/ipc/dsm_impl.c:627`）：
+（`src/backend/storage/ipc/dsm_impl.c:dsm_impl_windows`）：
 
 ```c
 // src/backend/storage/ipc/dsm_impl.c:627
@@ -455,11 +455,11 @@ fork 出 worker 后把段句柄递进去，worker `dsm_attach` 挂上来，
 
 查询结束还赖着不走的文件有两个，先看小的那个，29776 字节——
 它不是查询的，是**服务器的 DSM 控制段**，postmaster 启动时就建好
-（`src/backend/storage/ipc/dsm.c:177` 的 `dsm_postmaster_startup`）。
+（`src/backend/storage/ipc/dsm.c:dsm_postmaster_startup` 的 `dsm_postmaster_startup`）。
 
 控制段有多大、能管多少段，是写死的公式
-（`src/backend/storage/ipc/dsm.c:52-53` 和
-`src/backend/storage/ipc/dsm.c:195-196`）：
+（`src/backend/storage/ipc/dsm.c:PG_DYNSHMEM_FIXED_SLOTS` 和
+`src/backend/storage/ipc/dsm.c:dsm_postmaster_startup`）：
 
 ```c
 // src/backend/storage/ipc/dsm.c:195-196
@@ -471,12 +471,12 @@ fork 出 worker 后把段句柄递进去，worker `dsm_attach` 挂上来，
 （`max_connections=100 + autovacuum_worker_slots=16 +
 max_worker_processes=8 + max_wal_senders=10 + 2`）。
 
-公式在 `src/backend/utils/init/postinit.c:560`，尾项定义在
-`src/include/storage/proc.h:448`。所以
+公式在 `src/backend/utils/init/postinit.c:InitializeMaxBackends`，尾项定义在
+`src/include/storage/proc.h:NUM_SPECIAL_WORKER_PROCS`。所以
 64 + 5×136 = **744 个槽位**。
 
 每槽是一条 40 字节的 `dsm_control_item`（句柄、引用计数、页区间、
-pinned 位，定义在 `src/backend/storage/ipc/dsm.c:79-87`），加
+pinned 位，定义在 `src/backend/storage/ipc/dsm.c:dsm_control_item`），加
 16 字节头，16 + 40×744 = **29776 字节**——现场那个文件的字节数，
 一分不差。
 
@@ -498,7 +498,7 @@ DEBUG:  dynamic shared memory system will support 744 segments
 
 而 DSA 的「出生地」特殊——它先在**主共享内存里**开了一个
 256 KB 的内置区（注释原话见
-`src/backend/utils/activity/pgstat_shmem.c:100-103`：
+`src/backend/utils/activity/pgstat_shmem.c:pgstat_dsa_init_size`：
 `allowing it to be initialized in postmaster`）：
 
 ```c
@@ -512,8 +512,8 @@ DEBUG:  dynamic shared memory system will support 744 segments
 ```
 
 统计条目一多、256 KB 装不下，DSA 就要外扩段，首段大小是
-`DSA_DEFAULT_INIT_SEGMENT_SIZE = 1 MB`（`src/include/utils/dsa.h:97`）；
-再往后按几何级数走（`src/backend/utils/mmgr/dsa.c:2125`）：
+`DSA_DEFAULT_INIT_SEGMENT_SIZE = 1 MB`（`src/include/utils/dsa.h:DSA_DEFAULT_INIT_SEGMENT_SIZE`）；
+再往后按几何级数走（`src/backend/utils/mmgr/dsa.c:make_new_segment`）：
 
 ```c
 // src/backend/utils/mmgr/dsa.c:2125-2126
@@ -552,7 +552,7 @@ DETAIL:  Add 'shmem_board' to shared_preload_libraries configuration
 ```
 
 守卫就写在 `_PG_init` 开头——检查那个标志变量
-（`src/include/miscadmin.h:513`）：
+（`src/include/miscadmin.h:process_shared_preload_libraries_in_progress`）：
 
 ```c
 // src/include/miscadmin.h:513
@@ -694,11 +694,11 @@ board_get(PG_FUNCTION_ARGS)
 
 | 扩展里的动作 | 内核侧对应物 |
 | --- | --- |
-| `RequestAddinShmemSpace` | 把字节数记进总账，`src/backend/storage/ipc/ipci.c:74` |
-| `shmem_request_hook` / `shmem_startup_hook` | 两个 hook 槽位，`src/include/miscadmin.h:533-534`、`src/include/storage/ipc.h:78` |
+| `RequestAddinShmemSpace` | 把字节数记进总账，`src/backend/storage/ipc/ipci.c:RequestAddinShmemSpace` |
+| `shmem_request_hook` / `shmem_startup_hook` | 两个 hook 槽位，`src/include/miscadmin.h:shmem_request_hook_type`、`src/include/storage/ipc.h:shmem_startup_hook` |
 | `ShmemInitStruct("shmem_board data", ...)` | 按名登记进 ShmemIndex（§1.5） |
-| `RequestNamedLWLockTranche` / `GetNamedLWLockTranche` | 领一把属于扩展的 LWLock，声明在 `src/include/storage/lwlock.h:156` |
-| `LWLockAcquire` / `LWLockRelease` | 轻量锁，`src/backend/storage/lmgr/lwlock.c:1180` |
+| `RequestNamedLWLockTranche` / `GetNamedLWLockTranche` | 领一把属于扩展的 LWLock，声明在 `src/include/storage/lwlock.h:GetNamedLWLockTranche` |
+| `LWLockAcquire` / `LWLockRelease` | 轻量锁，`src/backend/storage/lmgr/lwlock.c:LWLockAcquire` |
 
 ### 4.3 现场：两个会话，一块内存
 
@@ -739,12 +739,12 @@ FROM pg_shmem_allocations WHERE name LIKE 'shmem_board%';
 ### 5.1 锁表打满：out of shared memory
 
 第二幕看过锁表是共享哈希，它有硬上限：`LOCK hash` 的
-`max_table_size` 由 `NLOCKENTS()` 算出（`src/backend/storage/lmgr/lock.c:56`），
+`max_table_size` 由 `NLOCKENTS()` 算出（`src/backend/storage/lmgr/lock.c:NLOCKENTS`），
 约为 `max_locks_per_transaction × MaxBackends`。
 
 默认 `max_locks_per_transaction = 64`、这台机器 MaxBackends=136，
 上限就是九千多把「对象锁」。超过之后，申请路径在
-`src/backend/storage/lmgr/lock.c:1038-1042` 抛出：
+`src/backend/storage/lmgr/lock.c:LockAcquireExtended` 抛出：
 
 ```c
 // src/backend/storage/lmgr/lock.c:1038-1042
@@ -773,7 +773,7 @@ PL/pgSQL function inline_code_block line 1 at EXECUTE
 
 ### 5.2 启动失败：shmget 撞上内核红线
 
-第一幕说建段走 `shmget`（`src/backend/port/sysv_shmem.c:156`），
+第一幕说建段走 `shmget`（`src/backend/port/sysv_shmem.c:InternalIpcMemoryCreate`），
 内核的 `SHMMAX`/`SHMALL` 就是拦在这。把 `shared_buffers` 开到
 512 GB 再启动：
 
@@ -788,10 +788,10 @@ HINT:  This error usually means that PostgreSQL's request for a shared
 `DETAIL` 把失败的系统调用原样端出来了：key 来自数据目录 inode
 （1.1 节），size 是算出来的总账。这条报错的出口正是
 `InternalIpcMemoryCreate` 里 `shmget` 失败后的分支
-（`src/backend/port/sysv_shmem.c:121` 起）。
+（`src/backend/port/sysv_shmem.c:InternalIpcMemoryCreate` 起）。
 
 绕开内核红线的口子是 `shared_memory_type`（取值 `sysv` /
-`mmap` / `windows`，`src/include/storage/pg_shmem.h:60-65`）：
+`mmap` / `windows`，`pg_shmem.h:SHMEM_TYPE_WINDOWS`）：
 默认 `mmap` 的匿名映射不受 `SHMMAX` 约束。本文实验集群特意设了
 `sysv`，就是为了 `ipcs` 能看见它——代价是又回到了内核红线之下，
 这正是两种实现的取舍所在。

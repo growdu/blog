@@ -8,7 +8,7 @@ description: "SQL Server 和 PG 本身在数据库架构层面 schema 的含义�
 SQL Server 和 PG 本身在数据库架构层面 schema 的含义就不一致：
 
 | 维度 | SQL Server | PostgreSQL |
-|------|-----------|------------|
+| --- | --- | --- |
 | 命名空间 | 三级：Database → Schema → Object | 两级：Schema → Object |
 | 逻辑数据库 | 有（SQL Server 数据库） | 无（PG 直接用 schema 组织） |
 | 端口区分 | 无 | Babelfish 用端口区分模式 |
@@ -66,7 +66,7 @@ Babelfish 支持两种部署模式：
 **关键差异**：
 
 | 特性 | Multi-DB | Single-DB |
-|------|----------|-----------|
+| --- | --- | --- |
 | 数据库隔离 | 强（不同物理 DB） | 弱（共用一个 DB） |
 | `CREATE DATABASE` | 支持 | 不支持 |
 | 跨库查询 | 不支持 | 支持（通过 schema 区分） |
@@ -147,14 +147,14 @@ Babelfish 维护逻辑 schema 到物理 schema 的映射：
 
 **Multi-DB 模式**：
 | 逻辑 Schema | 物理 Schema |
-|------------|-------------|
+| --- | --- |
 | dbo | public |
 | sys | sys |
 | INFORMATION_SCHEMA | information_schema |
 
 **Single-DB 模式**：
 | 逻辑 Schema | 物理 Schema |
-|------------|-------------|
+| --- | --- |
 | dbo | dbo |
 | sys | sys |
 | INFORMATION_SCHEMA | INFORMATION_SCHEMA |
@@ -278,7 +278,7 @@ Babelfish TDS 端口 (1433)
 ### PG-TSQL 和 TDS 的执行差异
 
 | 操作 | PG-TSQL | TDS |
-|------|---------|-----|
+| --- | --- | --- |
 | `ALTER VIEW` | ❌ 报错 | ✅ 支持 |
 | `CREATE TRIGGER` | ⚠️ 有限支持 | ✅ 支持 |
 | `SELECT INTO` | ⚠️ 有限支持 | ✅ 支持 |
@@ -297,7 +297,7 @@ Babelfish TDS 端口 (1433)
 **转换类型**：
 
 | T-SQL 类型 | 转换规则 | PG 结果 |
-|-----------|---------|---------|
+| --- | --- | --- |
 | `INT IDENTITY(1,1)` | → `SERIAL` | 自增序列 |
 | `NVARCHAR(MAX)` | → `TEXT` | 文本类型 |
 | `DATETIME2` | → `TIMESTAMP` | 时间戳 |
@@ -676,7 +676,7 @@ PostgreSQL 的核心设计原则之一是**内核不依赖任何插件**，而�
 ### PostgreSQL 主要 Hook 类型
 
 | Hook 类型 | 定义位置 | 用途 |
-|-----------|---------|------|
+| --- | --- | --- |
 | `ProcessUtility_hook` | tcop/utility.h | DDL/DML 语句执行 |
 | `ExecutorStart_hook` | executor.h | 执行器启动 |
 | `ExecutorRun_hook` | executor.h | 执行器运行 |
@@ -799,7 +799,7 @@ set_config_option("babelfishpg_tsql.sql_dialect", "tsql", ...);
 **这违反了以下原则**：
 
 | 原则 | 违反原因 |
-|------|---------|
+| --- | --- |
 | 内核不依赖插件 | 内核代码中直接调用 `babelfishpg_tsql_raw_parser()` |
 | 插件化架构 | apply worker 逻辑中硬编码了 Babelfish 判断 |
 | 可插拔 | PG 编译需要 Babelfish 代码存在 |
@@ -927,7 +927,7 @@ typedef struct Common_Utility_Plugin {
 ### 总结：内核与插件的正确关系
 
 | 问题 | 答案 |
-|------|------|
+| --- | --- |
 | PG 内核能否直接调用 Babelfish 函数？ | **不能**，违反插件化原则 |
 | apply worker 执行 DDL 时 Babelfish hook 会触发吗？ | **会**，如果 `ProcessUtility_hook` 已注册 |
 | 方案二的问题在哪里？ | 假设 `sql_dialect = 'tsql'` 足以让 Babelfish 正确处理 DDL |
@@ -941,7 +941,7 @@ typedef struct Common_Utility_Plugin {
 ### 各方案上下文获取能力
 
 | 上下文需求 | 方案一 (发布端转换) | 方案二 (PG-TSQL) | 方案三 (TDS 连接) |
-|-----------|-------------------|-----------------|-----------------|
+| --- | --- | --- | --- |
 | Schema 映射 | 发布端处理 ✅ | PG 连接上下文 ⚠️ | 完整 TDS 上下文 ✅ |
 | 逻辑数据库 | 发布端处理 ✅ | 需要额外获取 ⚠️ | 通过连接指定 ✅ |
 | T-SQL 兼容 | 无需 | 部分支持 ❌ | 完全支持 ✅ |

@@ -52,7 +52,7 @@ difficulty: 3
 
 语义上的分工一句话说清：
 
-- **`confirmed_flush`**（视图列名 `confirmed_flush_lsn`，`src/backend/catalog/system_views.sql:1032`）：**客户端确认已收到的位置**。它是消费者下次重连时的默认起点，也是「数据消费进度」的真值。
+- **`confirmed_flush`**（视图列名 `confirmed_flush_lsn`，`src/backend/catalog/system_views.sql`）：**客户端确认已收到的位置**。它是消费者下次重连时的默认起点，也是「数据消费进度」的真值。
 - **`restart_lsn`**：**解码需要的最老 WAL 位置**。所有还没提交的事务，它们的记录都可能在它之后——所以它必须能覆盖每一个在途事务的第一条记录，同时也是 WAL 保留的下界和重连时实际读 WAL 的起点。
 
 两个字段之外，真正的机制大部分发生在四个**非持久**的影子字段里（重启即消失，只在内存）：
@@ -72,7 +72,7 @@ difficulty: 3
 
 这四个字段构成两对同构的「候选 + 生效条件」：`candidate_restart_lsn` 是提议的新值，`candidate_restart_valid` 是**允许它转正所需确认到的 LSN**。`xmin` 那对管目录表垃圾回收的水位，机制与 `restart_lsn` 这对一模一样，本文顺带提及、不展开。
 
-还有两个「上次落盘值」字段：`last_saved_confirmed_flush` 与 `last_saved_restart_lsn`（`src/include/replication/slot.h:205-210`、`slot.h:219-224`），记录**槽文件里**实际保存的值——第 5 节的落盘节奏全靠它们。
+还有两个「上次落盘值」字段：`last_saved_confirmed_flush` 与 `last_saved_restart_lsn`（`src/include/replication/slot.h:ReplicationSlot`、`slot.h:ReplicationSlot`），记录**槽文件里**实际保存的值——第 5 节的落盘节奏全靠它们。
 
 一个全文都成立的不变式先钉在这里：
 
@@ -84,9 +84,9 @@ difficulty: 3
 
 ## 2. 初值：建槽时一次写死的 `restart_lsn`，追认出来的 `confirmed_flush`
 
-建槽（`CREATE REPLICATION SLOT` / `pg_create_logical_replication_slot`）走 `CreateInitDecodingContext`（`src/backend/replication/logical/logical.c:425`）。
+建槽（`CREATE REPLICATION SLOT` / `pg_create_logical_replication_slot`）走 `CreateInitDecodingContext`（`src/backend/replication/logical/logical.c:CreateInitDecodingContext`）。
 
-此时 `restart_lsn` 还是无效值，处理就一行分支（`logical.c:484-491`）：
+此时 `restart_lsn` 还是无效值，处理就一行分支（`logical.c:CreateInitDecodingContext`）：
 
 ```c
 // src/backend/replication/logical/logical.c:484-491
@@ -100,7 +100,7 @@ difficulty: 3
 	}
 ```
 
-`else` 分支是给备库槽同步用的（远端已经算好了 `restart_lsn`，直接抄）。主库正常建槽走 `ReplicationSlotReserveWal`（`src/backend/replication/slot.c:1573`），它做两件事。第一件，选定起点——物理槽取 redo 点，主库上的逻辑槽取**当前 WAL 插入位置**：
+`else` 分支是给备库槽同步用的（远端已经算好了 `restart_lsn`，直接抄）。主库正常建槽走 `ReplicationSlotReserveWal`（`src/backend/replication/slot.c:ReplicationSlotReserveWal`），它做两件事。第一件，选定起点——物理槽取 redo 点，主库上的逻辑槽取**当前 WAL 插入位置**：
 
 ```c
 // src/backend/replication/slot.c:1614-1623
@@ -130,7 +130,7 @@ difficulty: 3
 	}
 ```
 
-注意此时 **`confirmed_flush` 还是无效值**。把它填上的是 `DecodingContextFindStartpoint`（`src/backend/replication/logical/logical.c:728`）：从 `restart_lsn` 起逐条读 WAL（`logical.c:732-733`），直到快照构建器到达 `SNAPBUILD_CONSISTENT`。
+注意此时 **`confirmed_flush` 还是无效值**。把它填上的是 `DecodingContextFindStartpoint`：从 `restart_lsn` 起逐条读 WAL（`logical.c:DecodingContextFindStartpoint`），直到快照构建器到达 `SNAPBUILD_CONSISTENT`。
 
 然后把「读完的那条记录的结尾」追认为确认点：
 
@@ -152,9 +152,9 @@ difficulty: 3
 
 ### 3.1 汇聚函数怎么写这个字段
 
-`confirmed_flush` 在整个后端只有**一个**推进函数：`LogicalConfirmReceivedLocation`（`src/backend/replication/logical/logical.c:1917`）。不管确认来自网络反馈、SQL 消费还是槽推进 API，最后都汇进这里。
+`confirmed_flush` 在整个后端只有**一个**推进函数：`LogicalConfirmReceivedLocation`（`src/backend/replication/logical/logical.c:LogicalConfirmReceivedLocation`）。不管确认来自网络反馈、SQL 消费还是槽推进 API，最后都汇进这里。
 
-它开头是一个「有没有候选在等」的无锁快判（`logical.c:1921-1923`），有候选才进入主分支。四条入口与两个出口先画成一张图，后文按顺序拆：
+它开头是一个「有没有候选在等」的无锁快判（`logical.c:LogicalConfirmReceivedLocation`），有候选才进入主分支。四条入口与两个出口先画成一张图，后文按顺序拆：
 
 ```mermaid
 flowchart TB
@@ -189,7 +189,7 @@ flowchart TB
 
 ### 3.2 确认从哪里来：订阅端反馈是主路径
 
-流式复制的主路径是订阅端的 apply worker 周期性汇报。`send_feedback`（`src/backend/replication/logical/worker.c:3876`）按 `wal_receiver_status_interval`（默认 10 秒）节流，把当前消费位置打包成反馈消息：
+流式复制的主路径是订阅端的 apply worker 周期性汇报。`send_feedback`（`src/backend/replication/logical/worker.c:send_feedback`）按 `wal_receiver_status_interval`（默认 10 秒）节流，把当前消费位置打包成反馈消息：
 
 ```c
 // src/backend/replication/logical/worker.c:3890-3925（节选，省略了取 flush 位置与防回退的细节）
@@ -208,7 +208,7 @@ flowchart TB
 	send_time = now;
 ```
 
-发布端 walsender 收到反馈消息后，在 `ProcessStandbyReplyMessage`（`src/backend/replication/walsender.c:2455`）末尾按槽类型分派：
+发布端 walsender 收到反馈消息后，在 `ProcessStandbyReplyMessage`（`src/backend/replication/walsender.c:ProcessStandbyReplyMessage`）末尾按槽类型分派：
 
 ```c
 // src/backend/replication/walsender.c:2549-2558（节选，注释压成中文提示）
@@ -227,7 +227,7 @@ flowchart TB
 
 流式之外还有三条路径，殊途同归：
 
-1. **SQL 消费**：`pg_logical_slot_get_changes`（`confirm = true` 的那对函数）消费完直接确认（`src/backend/replication/logical/logicalfuncs.c:285-291`）：
+1. **SQL 消费**：`pg_logical_slot_get_changes`（`confirm = true` 的那对函数）消费完直接确认（`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes`）：
 
    ```c
    // src/backend/replication/logical/logicalfuncs.c:285-291
@@ -240,7 +240,7 @@ flowchart TB
    			LogicalConfirmReceivedLocation(ctx->reader->EndRecPtr);
    ```
 
-2. **槽推进 API**：`pg_replication_slot_advance` 对逻辑槽走 `LogicalSlotAdvanceAndCheckSnapState`（`src/backend/replication/logical/logical.c:2178`），解码到目标位置后确认 `moveto`（`logical.c:2256-2258`）。它头顶的注释把这个 API 和「直接改数字」划清了界限，也是 `restart_lsn` 为什么不能跳变的权威解释：
+2. **槽推进 API**：`pg_replication_slot_advance` 对逻辑槽走 `LogicalSlotAdvanceAndCheckSnapState`（`src/backend/replication/logical/logical.c:LogicalSlotAdvanceAndCheckSnapState`），解码到目标位置后确认 `moveto`（`logical.c:LogicalSlotAdvanceAndCheckSnapState`）。它头顶的注释把这个 API 和「直接改数字」划清了界限，也是 `restart_lsn` 为什么不能跳变的权威解释：
 
    ```c
    // src/backend/replication/logical/logical.c:2163-2172（节选）
@@ -260,7 +260,7 @@ flowchart TB
 
 ### 3.4 关键的不对称：纯确认不落盘
 
-汇聚函数把「有候选」和「没候选」分成两个分支，代价结构完全不同。没候选时（`logical.c:2001-2013`）**只改内存，连 dirty 标记都不设**：
+汇聚函数把「有候选」和「没候选」分成两个分支，代价结构完全不同。没候选时（`logical.c:LogicalConfirmReceivedLocation`）**只改内存，连 dirty 标记都不设**：
 
 ```c
 // src/backend/replication/logical/logical.c:2020-2033（节选，注释压成中文提示）
@@ -279,7 +279,7 @@ flowchart TB
 
 为什么敢这么省？因为 `confirmed_flush` 丢一步的代价只是**重发**：崩溃后槽文件里的旧值让发布端从旧位置重放，消费端按事务去重即可，不丢数据、不出错。反馈频率又高（每 10 秒/订阅者），每次都 fsync 槽文件就太贵了。这个「内存先行、落盘攒批」的设计与 `restart_lsn` 的「提拔即 fsync」形成全文最重要的对比——下一节先看候选怎么来，第 5 节看落盘。
 
-（SQL 消费路径倒是不放心这套攒批：`logicalfuncs.c:293-302` 在确认之后特意 `ReplicationSlotMarkDirty()`，理由写在注释里——SQL 接口的用户没法自己记进度。）
+（SQL 消费路径倒是不放心这套攒批：`logicalfuncs.c:pg_logical_slot_get_changes_guts` 在确认之后特意 `ReplicationSlotMarkDirty()`，理由写在注释里——SQL 接口的用户没法自己记进度。）
 
 ---
 
@@ -287,7 +287,7 @@ flowchart TB
 
 ### 4.1 候选生产的唯一触发器：`RUNNING_XACTS`
 
-`restart_lsn` 的候选由**解码过程**产生，触发器只有一种 WAL 记录：`XLOG_RUNNING_XACTS`（后台每 15 秒左右写一条的全事务快照）。解码端在 `standby_decode`（`src/backend/replication/logical/decode.c:359`）里认领它：
+`restart_lsn` 的候选由**解码过程**产生，触发器只有一种 WAL 记录：`XLOG_RUNNING_XACTS`（后台每 15 秒左右写一条的全事务快照）。解码端在 `standby_decode`（`src/backend/replication/logical/decode.c:standby_decode`）里认领它：
 
 ```c
 // src/backend/replication/logical/decode.c:369-373
@@ -298,7 +298,7 @@ flowchart TB
 				SnapBuildProcessRunningXacts(builder, buf->origptr, running);
 ```
 
-进入 `SnapBuildProcessRunningXacts`（`src/backend/replication/logical/snapbuild.c:1176`）后先处理快照构建，候选提议在函数尾部，且**只在已一致之后**才做（`snapbuild.c:1244-1245` 的卫兵语句）：
+进入 `SnapBuildProcessRunningXacts`（`src/backend/replication/logical/snapbuild.c:SnapBuildProcessRunningXacts`）后先处理快照构建，候选提议在函数尾部，且**只在已一致之后**才做（`snapbuild.c:SnapBuildProcessRunningXacts` 的卫兵语句）：
 
 ```c
 // src/backend/replication/logical/snapbuild.c:1247-1264（节选，注释压成中文提示）
@@ -326,9 +326,9 @@ flowchart TB
 		txn->restart_decoding_lsn = rb->current_restart_decoding_lsn;
 ```
 
-`current_restart_decoding_lsn` 由 `ReorderBufferSetRestartPoint`（`src/backend/replication/logical/reorderbuffer.c:1088-1091`）维护，赋值点在快照序列化收尾处。
+`current_restart_decoding_lsn` 由 `ReorderBufferSetRestartPoint`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetRestartPoint`）维护，赋值点在快照序列化收尾处。
 
-序列化完成后，这个位置就成了「从此处重放可以完整重建该快照」的锚点（`src/backend/replication/logical/snapbuild.c:1756-1766`）：
+序列化完成后，这个位置就成了「从此处重放可以完整重建该快照」的锚点（`src/backend/replication/logical/snapbuild.c:SnapBuildSerialize`）：
 
 ```c
 // src/backend/replication/logical/snapbuild.c:1756-1766（节选，注释压成中文提示）
@@ -344,13 +344,13 @@ out:
 
 这条链解释了 `restart_lsn` 真正的物理含义：**它必须落在一个「磁盘上有完整序列化快照」的位置**——重启解码时从这里读 WAL、恢复这张快照，才能把在途事务的目录可见性判断做对。这也是长事务一直钉住 `restart_lsn` 的原因：只要它还在途，`ReorderBufferGetOldestTXN` 返回的就是它，候选值就停在它建账时的那个序列化点上。
 
-**来源二：没有在途事务时，用最后一次快照序列化位置**（`snapbuild.c:1260-1264` 的 `else if` 分支）。
+**来源二：没有在途事务时，用最后一次快照序列化位置**（`snapbuild.c:SnapBuildProcessRunningXacts` 的 `else if` 分支）。
 
-同一个函数还顺带推进 `catalog_xmin` 的候选（`snapbuild.c:1221-1226`，取 reorderbuffer 里最老基础快照的 xmin，否则退到本条记录的 `oldestRunningXid`，调 `LogicalIncreaseXminForSlot`，`logical.c:1773`）——两对候选总是在同一个触发器里成对提出。
+同一个函数还顺带推进 `catalog_xmin` 的候选（`snapbuild.c:SnapBuildProcessRunningXacts`，取 reorderbuffer 里最老基础快照的 xmin，否则退到本条记录的 `oldestRunningXid`，调 `logical.c:LogicalIncreaseXminForSlot`）——两对候选总是在同一个触发器里成对提出。
 
 ### 4.2 候选怎么登记：四个分支
 
-`LogicalIncreaseRestartDecodingForSlot`（`src/backend/replication/logical/logical.c:1841`）把候选登记进槽结构，逻辑是四分支：
+`LogicalIncreaseRestartDecodingForSlot`（`src/backend/replication/logical/logical.c:LogicalIncreaseRestartDecodingForSlot`）把候选登记进槽结构，逻辑是四分支：
 
 ```c
 // src/backend/replication/logical/logical.c:1852-1872（节选，注释压成中文提示）
@@ -371,7 +371,7 @@ out:
 	}
 ```
 
-分支一，提议值不比现值新，直接丢弃。分支二最有趣：这条 `RUNNING_XACTS` 记录的位置**已经被客户端确认过了**（典型于重连追赶场景），候选登记完当场转正——函数末尾拿当前 `confirmed_flush` 回调一次汇聚函数，`xmin` 侧的同构逻辑在 `logical.c:1828-1830`：
+分支一，提议值不比现值新，直接丢弃。分支二最有趣：这条 `RUNNING_XACTS` 记录的位置**已经被客户端确认过了**（典型于重连追赶场景），候选登记完当场转正——函数末尾拿当前 `confirmed_flush` 回调一次汇聚函数，`xmin` 侧的同构逻辑在 `logical.c:LogicalIncreaseXminForSlot`：
 
 ```c
 // src/backend/replication/logical/logical.c:1908-1910
@@ -393,7 +393,7 @@ out:
 	}
 ```
 
-分支四，候选位**已被占用**——上一次的提议还没等到确认，新提议直接丢弃（`logical.c:1889-1906`，只在 `DEBUG1` 级别留一条 `failed to increase restart lsn: proposed ...`）。
+分支四，候选位**已被占用**——上一次的提议还没等到确认，新提议直接丢弃（`logical.c:LogicalIncreaseRestartDecodingForSlot`，只在 `DEBUG1` 级别留一条 `failed to increase restart lsn: proposed ...`）。
 
 注意这个丢弃不是异常：注释说得清楚，丢掉的提议只是让「下次重连多读一点 WAL」。但它是第 8 节那个经典症状（反馈慢导致 `restart_lsn` 追不上）在源码里的唯一痕迹。
 
@@ -421,13 +421,13 @@ out:
 		}
 ```
 
-`xmin` 对（`candidate_xmin_lsn` / `candidate_catalog_xmin`）在 `logical.c:1949-1969` 做完全同构的提拔。
+`xmin` 对（`candidate_xmin_lsn` / `candidate_catalog_xmin`）在 `logical.c:LogicalConfirmReceivedLocation` 做完全同构的提拔。
 
 到这里，第 1 节的不变式可以验证了：转正条件是 `candidate_restart_valid ≤ lsn`，而 `candidate_restart_lsn`（某个序列化点）**必然小于**提议它的那条记录的位置——所以每次提拔后 `restart_lsn ≤ confirmed_flush` 依然成立，且两者都只增不减。
 
 ### 5.2 提拔即落盘
 
-`updated_xmin || updated_restart` 任一为真，立刻走**同步落盘**（`logical.c:1984-2032`，中间省略了注入点桩代码）：
+`updated_xmin || updated_restart` 任一为真，立刻走**同步落盘**（`logical.c:LogicalConfirmReceivedLocation`，中间省略了注入点桩代码）：
 
 ```c
 // src/backend/replication/logical/logical.c:1984-2032（节选，省略了注入点桩与善后，注释压成中文提示）
@@ -451,9 +451,9 @@ out:
 	}
 ```
 
-`ReplicationSlotSave`（`src/backend/replication/slot.c:1093`）→ `SaveSlotToPath`（`slot.c:2329`）：写 `state.tmp` → rename → 三连 fsync，一次完整的原子替换。
+`ReplicationSlotSave`（`src/backend/replication/slot.c:ReplicationSlotSave`）→ `SaveSlotToPath`（`slot.c:SaveSlotToPath`）：写 `state.tmp` → rename → 三连 fsync，一次完整的原子替换。
 
-顺序是硬约束：`xmin` 注释（`logical.c:1953-1959`）写明**必须先落盘、再放内存生效值**——崩溃后恢复时 `effective_*` 从落盘值重建，先落盘才能保证「提拔过的保护水位」不会因为崩溃而凭空消失，vacuum 才不会删掉槽还需要的目录行。
+顺序是硬约束：`xmin` 注释（`logical.c:LogicalConfirmReceivedLocation`）写明**必须先落盘、再放内存生效值**——崩溃后恢复时 `effective_*` 从落盘值重建，先落盘才能保证「提拔过的保护水位」不会因为崩溃而凭空消失，vacuum 才不会删掉槽还需要的目录行。
 
 提拔的完整时序，从确认进门到影子字段刷新：
 
@@ -475,7 +475,7 @@ sequenceDiagram
 
 ### 5.3 每次落盘都会记住「上次保存值」
 
-`SaveSlotToPath`（`src/backend/replication/slot.c:2329`）写完在自旋锁里更新两个影子字段：
+`SaveSlotToPath`（`src/backend/replication/slot.c:SaveSlotToPath`）写完在自旋锁里更新两个影子字段：
 
 ```c
 // src/backend/replication/slot.c:2478-2483
@@ -487,7 +487,7 @@ sequenceDiagram
 	SpinLockRelease(&slot->mutex);
 ```
 
-这两个值马上派上两个用场。**用场一：WAL 保留按「已落盘」的保守值算。**checkpoint 计算 WAL 删除下界时，持久槽取的是 `min(restart_lsn, last_saved_restart_lsn)`（`src/backend/replication/slot.c:1265-1280`）：
+这两个值马上派上两个用场。**用场一：WAL 保留按「已落盘」的保守值算。**checkpoint 计算 WAL 删除下界时，持久槽取的是 `min(restart_lsn, last_saved_restart_lsn)`（`src/backend/replication/slot.c:ReplicationSlotsComputeRequiredLSN`）：
 
 ```c
 // src/backend/replication/slot.c:1265-1280（节选，注释压成中文提示）
@@ -504,9 +504,9 @@ sequenceDiagram
 
 道理和 5.2 节相同：内存里的新 `restart_lsn` 已经落盘才算数，否则崩溃后那两个值之间夹着的 WAL 段，正是重启后解码需要的——一刀删掉就是事故。
 
-**用场二：关停 checkpoint 强制补写 `confirmed_flush`。** 平时的 checkpoint 只写带 dirty 标记的槽（`SaveSlotToPath` 开头的 `was_dirty` 判断，`slot.c:2355-2361`）。
+**用场二：关停 checkpoint 强制补写 `confirmed_flush`。** 平时的 checkpoint 只写带 dirty 标记的槽（`SaveSlotToPath` 开头的 `was_dirty` 判断，`slot.c:SaveSlotToPath`）。
 
-但第 3.4 节说过，纯确认推进不设 dirty——于是关停时专门补一刀（`src/backend/replication/slot.c:2162-2181`）：
+但第 3.4 节说过，纯确认推进不设 dirty——于是关停时专门补一刀（`src/backend/replication/slot.c:CheckPointReplicationSlots`）：
 
 ```c
 // src/backend/replication/slot.c:2162-2181（节选，注释压成中文提示）
@@ -547,7 +547,7 @@ sequenceDiagram
 
 ### 6.1 `restart_lsn` 是重连时的 WAL 读取起点
 
-walsender 开始流式输出时，读 WAL 的起点不是 `confirmed_flush` 而是 `restart_lsn`（`src/backend/replication/walsender.c:1524-1532`）：
+walsender 开始流式输出时，读 WAL 的起点不是 `confirmed_flush` 而是 `restart_lsn`（`src/backend/replication/walsender.c:StartLogicalReplication`）：
 
 ```c
 // src/backend/replication/walsender.c:1524-1532（节选，注释压成中文提示）
@@ -560,7 +560,7 @@ walsender 开始流式输出时，读 WAL 的起点不是 `confirmed_flush` 而�
 
 起点和「输出起点」是分开的两个值：`sentPtr`（对订阅端宣称的进度）取 `confirmed_flush`，而 WAL 从 `restart_lsn` 读起。
 
-中间夹着的那段 WAL **一条不少地全部解码**，靠跳过规则丢弃，判定入口集中在 `DecodeTXNNeedSkip`（`src/backend/replication/logical/decode.c:1302-1309`），其中 `SnapBuildXactNeedsSkip`（`snapbuild.c:303-307`）按 `ptr < start_decoding_at` 跳过：
+中间夹着的那段 WAL **一条不少地全部解码**，靠跳过规则丢弃，判定入口集中在 `DecodeTXNNeedSkip`，其中 `SnapBuildXactNeedsSkip`（`snapbuild.c:SnapBuildXactNeedsSkip`）按 `ptr < start_decoding_at` 跳过：
 
 ```c
 // src/backend/replication/logical/decode.c:1302-1309
@@ -574,7 +574,7 @@ DecodeTXNNeedSkip(LogicalDecodingContext *ctx, XLogRecordBuffer *buf,
 		return true;
 ```
 
-`start_decoding_at` 就是 `CreateDecodingContext`（`src/backend/replication/logical/logical.c:593`）里定下的：调用方不给 `start_lsn` 就用 `confirmed_flush`，给了但比它老，会被**静默前推**并留一条 LOG（`logical.c:646-670`）：
+`start_decoding_at` 就是 `CreateDecodingContext` 里定下的：调用方不给 `start_lsn` 就用 `confirmed_flush`，给了但比它老，会被**静默前推**并留一条 LOG（`logical.c:CreateDecodingContext`）：
 
 ```c
 // src/backend/replication/logical/logical.c:646-670（节选，注释压成中文提示）
@@ -589,9 +589,9 @@ DecodeTXNNeedSkip(LogicalDecodingContext *ctx, XLogRecordBuffer *buf,
 	}
 ```
 
-每次重连日志里那对 `Streaming transactions committing after %X/%X, reading WAL from %X/%X`（`logical.c:705-710`）就是把这两个起点打印出来——前半句是 `confirmed_flush`，后半句是 `restart_lsn`，两者差多少，重连就要白读多少 WAL。
+每次重连日志里那对 `Streaming transactions committing after %X/%X, reading WAL from %X/%X`（`logical.c:CreateDecodingContext`）就是把这两个起点打印出来——前半句是 `confirmed_flush`，后半句是 `restart_lsn`，两者差多少，重连就要白读多少 WAL。
 
-SQL 消费（`logicalfuncs.c:241-246`）和槽推进（`logical.c:2207-2209`）同样从 `restart_lsn` 起读。
+SQL 消费（`logicalfuncs.c:pg_logical_slot_get_changes_guts`）和槽推进（`logical.c:LogicalSlotAdvanceAndCheckSnapState`）同样从 `restart_lsn` 起读。
 
 ### 6.2 槽推进 API 为什么「必须消化 WAL」
 
@@ -628,9 +628,9 @@ flowchart TB
     T -->|物理槽| P["直接改 restart_lsn<br/>加 MarkDirty"]
 ```
 
-判定图里的钳位与两道报错：`moveto` 会先被钳到已刷盘位置——主库取 `GetFlushRecPtr`，备库取 `GetXLogReplayRecPtr`（`slotfuncs.c:535-542`）；moveto 无效、restart_lsn 无效两道报错分别在其前后（`slotfuncs.c:526-553`）。
+判定图里的钳位与两道报错：`moveto` 会先被钳到已刷盘位置——主库取 `GetFlushRecPtr`，备库取 `GetXLogReplayRecPtr`；moveto 无效、restart_lsn 无效两道报错分别在其前后（`slotfuncs.c:pg_replication_slot_advance`）。
 
-`minlsn` 的取法与按槽类型分派是判定图的核心——逻辑槽比 `confirmed_flush`，物理槽比 `restart_lsn`（`src/backend/replication/slotfuncs.c:555-576`）：
+`minlsn` 的取法与按槽类型分派是判定图的核心——逻辑槽比 `confirmed_flush`，物理槽比 `restart_lsn`（`src/backend/replication/slotfuncs.c:pg_replication_slot_advance`）：
 
 ```c
 // src/backend/replication/slotfuncs.c:555-576（节选，注释压成中文提示）
@@ -653,15 +653,15 @@ flowchart TB
 		endlsn = pg_physical_replication_slot_advance(moveto);
 ```
 
-顺带一提对照面：物理槽的推进就真的只是改数字——`startlsn < moveto` 时直接 `data.restart_lsn = moveto` 加 MarkDirty（`src/backend/replication/slotfuncs.c:472-477`），因为物理槽的 `restart_lsn` 没有快照语义。
+顺带一提对照面：物理槽的推进就真的只是改数字——`startlsn < moveto` 时直接 `data.restart_lsn = moveto` 加 MarkDirty（`src/backend/replication/slotfuncs.c:pg_physical_replication_slot_advance`），因为物理槽的 `restart_lsn` 没有快照语义。
 
-逻辑槽还有一道容易漏的前置：动手解码之前先过 `WaitForStandbyConfirmation`（`src/backend/replication/slot.c:3059`）——failover 槽要等 `synchronized_standby_slots` 里的物理备库确认收到 WAL，槽推进与 SQL 消费（`logicalfuncs.c:237`）都卡在这道闸上。
+逻辑槽还有一道容易漏的前置：动手解码之前先过 `WaitForStandbyConfirmation`——failover 槽要等 `synchronized_standby_slots` 里的物理备库确认收到 WAL，槽推进与 SQL 消费（`logicalfuncs.c:pg_logical_slot_get_changes_guts`）都卡在这道闸上。
 
 ### 6.3 备库同步是第五个写手
 
 PG17 起逻辑槽可以同步到备库（failover 槽），PG18 里这条链在 `src/backend/replication/logical/slotsync.c`。
 
-同步任务 `update_local_synced_slot` 改写备库槽的两个字段，两条路：本地已有对应位置的序列化快照就直接抄远端值；否则老实走一遍 `LogicalSlotAdvanceAndCheckSnapState`（在 `src/backend/replication/logical/slotsync.c:287` 被调用，本体是 `logical.c:2178`）：
+同步任务 `update_local_synced_slot` 改写备库槽的两个字段，两条路：本地已有对应位置的序列化快照就直接抄远端值；否则走一遍 `LogicalSlotAdvanceAndCheckSnapState`（在 `src/backend/replication/logical/slotsync.c:update_local_synced_slot` 里调用）：
 
 ```c
 // src/backend/replication/logical/slotsync.c:263-274（节选，注释压成中文提示）
@@ -675,7 +675,7 @@ PG17 起逻辑槽可以同步到备库（failover 槽），PG18 里这条链在 
 			SpinLockRelease(&slot->mutex);
 ```
 
-「快照存在才允许直抄」这个前置条件再次呼应了第 4.1 节的结论：`restart_lsn` 的合法性锚在序列化快照上，没有快照就抄不得。另外注意第 2 节建槽代码里 `CreateInitDecodingContext` 的 `else` 分支（`logical.c:487-491`）——同步建槽时远端 `restart_lsn` 直接入槽，走的正是这条口子。
+「快照存在才允许直抄」这个前置条件再次呼应了第 4.1 节的结论：`restart_lsn` 的合法性锚在序列化快照上，没有快照就抄不得。另外注意第 2 节建槽代码里 `CreateInitDecodingContext` 的 `else` 分支（`logical.c:CreateInitDecodingContext`）——同步建槽时远端 `restart_lsn` 直接入槽，走的正是这条口子。
 
 ---
 

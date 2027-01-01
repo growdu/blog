@@ -36,7 +36,7 @@ difficulty: 3
 - 谁持锁:订阅端一个本地会话。它改了某一行,事务未提交。
 - 谁等锁:apply worker。它按 replica identity 找到目标行,行上挂着未收尾的事务。
 - 哪个层级:不在表上,在事务本身——等的是持行事务的 `LOCKTAG_TRANSACTION`,以 ShareLock 等它收尾。
-- 源码证据:找行循环 `src/backend/executor/execReplication.c:242-256`;等待原语 `src/backend/storage/lmgr/lmgr.c:690-699`。
+- 源码证据:找行循环 `src/backend/executor/execReplication.c:RelationFindReplTupleByIndexExt`;等待原语 `src/backend/storage/lmgr/lmgr.c:XactLockTableWait`。
 - 解开的手法:等本地事务提交或回滚;急了先 `pg_blocking_pids()` 找到持锁进程,再决定杀不杀。
 
 ### 1.2 源码现场
@@ -80,11 +80,11 @@ apply 找行的循环:索引扫到候选行后,先看行上有没有未收尾的
 
 ### 1.3 等待看得见,后果在别处
 
-这条等待挂在 `LOCKTAG_TRANSACTION` 上,`pg_locks` 的 transactionid 行谁都能查;死锁检测器也在等待图里走(`src/backend/storage/lmgr/proc.c:1866`)。
+这条等待挂在 `LOCKTAG_TRANSACTION` 上,`pg_locks` 的 transactionid 行谁都能查;死锁检测器也在等待图里走(`src/backend/storage/lmgr/proc.c:CheckDeadLock`)。
 
-`deadlock_timeout` 默认 1 秒(`src/backend/utils/misc/guc_tables.c:2274-2282`),到点就查环。判例一不是检测盲区——它的问题不在检测,在**排队**。
+`deadlock_timeout` 默认 1 秒(`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`),到点就查环。判例一不是检测盲区——它的问题不在检测,在**排队**。
 
-apply 是单循环单线程:worker 一个事务一个事务地重放(`src/backend/replication/logical/worker.c:3608-3612` 是主循环,`3402-3406` 是分发器)。一个事务等住,后面全部排队;此刻发布端还在往 WAL 里写,落差从这里开始积累——积累成什么,判例四拆。
+apply 是单循环单线程:worker 一个事务一个事务地重放(`src/backend/replication/logical/worker.c:LogicalRepApplyLoop` 是主循环,`apply_dispatch` 是分发器)。一个事务等住,后面全部排队;此刻发布端还在往 WAL 里写,落差从这里开始积累——积累成什么,判例四拆。
 
 ```c
 // src/backend/replication/logical/worker.c:3608-3612
@@ -125,7 +125,7 @@ flowchart LR
 - 谁持锁:apply worker。从远端事务的第一条变更起,它在每张目标表上持 `RowExclusiveLock`,直到本地提交;TRUNCATE 重放例外,直接 `AccessExclusiveLock`。
 - 谁等锁:订阅端在这张表上排 DDL 的会话(AE 档)、建索引的会话(Share 档)、拿 Exclusive 档的操作。
 - 哪个层级:`LOCKTAG_RELATION`,表级,八级矩阵的主场。
-- 源码证据:事务窗口 `worker.c:499-513`;三条 DML 路径 `worker.c:2421-2428`、`2583-2585`、`2796-2797`;TRUNCATE `worker.c:3289-3297`;冲突表 `lock.c:74-81`。
+- 源码证据:事务窗口 `worker.c`;三条 DML 路径 `worker.c`、`worker.c`、`worker.c`;TRUNCATE `worker.c`;冲突表 `lock.c:LockConflicts`。
 - 解开的手法:等 apply 提交;发布端把大事务拆小;订阅端排 DDL 前先看 `pg_stat_activity` 里有没有 apply 在跑。
 
 ### 2.2 事务窗口
@@ -151,7 +151,7 @@ begin_replication_step(void)
 }
 ```
 
-三条 DML 路径开表全是同一个参数 `RowExclusiveLock`(`src/backend/replication/logical/worker.c:2421-2428` 的 INSERT,UPDATE 与 DELETE 两路在 `2583-2585`、`2796-2797`),和你的应用写同一张表拿的锁一模一样。唯一的结构级例外是 TRUNCATE:
+三条 DML 路径开表都是 `RowExclusiveLock`（INSERT 走 `src/backend/replication/logical/worker.c:apply_handle_insert`，UPDATE 与 DELETE 两路在 `apply_handle_update`、`apply_handle_delete`），和应用写同一张表拿的锁一样。唯一的例外是 TRUNCATE:
 
 ```c
 // src/backend/replication/logical/worker.c:3289-3297
@@ -184,7 +184,7 @@ begin_replication_step(void)
 
 读法:**apply 的长事务挡得住 DDL(AE)与非并发建索引(S),挡不住 VACUUM/ANALYZE/CIC(SUE)**。把订阅端 vacuum 卡住赖到 apply 头上,你查不出任何锁——负向边界同样值钱。
 
-AE 一行则与全部八档为敌(`src/backend/storage/lmgr/lock.c:99-104`),所以 TRUNCATE 重放的窗口里,连 `SELECT` 都要排队。
+AE 一行则与全部八档为敌(`src/backend/storage/lmgr/lock.c:LockConflicts`),所以 TRUNCATE 重放的窗口里,连 `SELECT` 都要排队。
 
 事务窗口收成时序图:
 
@@ -212,7 +212,7 @@ sequenceDiagram
 - 谁持锁:发布端上的 COPY 进程。初值同步开始搬数时,订阅端向发布端发 `COPY 表 TO STDOUT`,发布端以 `AccessShareLock` 打开表,搬完才放。
 - 谁等锁:发布端想对这张表做 DDL 的会话(AE 档)。
 - 哪个层级:仍是 `LOCKTAG_RELATION` 表级——但这次发生在发布端,持锁的进程是被订阅端拉起的 COPY。
-- 源码证据:命令构造 `src/backend/replication/logical/tablesync.c:1171-1176`;锁档位 `src/backend/commands/copy.c:113-125`。
+- 源码证据:命令构造 `src/backend/replication/logical/tablesync.c:copy_table`;锁档位 `src/backend/commands/copy.c:DoCopy`。
 - 解开的手法:等初值完成再发 DDL;窗口内先看发布端 `pg_stat_activity` 有没有 COPY 在跑。
 
 ### 3.2 命令与锁
@@ -269,7 +269,7 @@ flowchart LR
 - 谁持锁:没有人。发布端被顶住的不是锁,是复制槽的坐标:`restart_lsn` 与 `catalog_xmin`。
 - 谁等锁:没有。清理在等坐标前进,坐标由订阅端的确认推进。
 - 哪个层级:无档位可查。`pg_locks` 里没有行,`pg_blocking_pids()` 返回空。
-- 源码证据:确认只认「本地已落盘」`src/backend/replication/logical/worker.c:3526-3547`;槽坐标并进清理判据 `src/backend/storage/ipc/procarray.c:1784-1790`;WAL 回收以槽为下界 `src/backend/access/transam/xlog.c:7991-8004`。
+- 源码证据:确认只认「本地已落盘」`src/backend/replication/logical/worker.c:get_flush_position`;槽坐标并进清理判据 `src/backend/storage/ipc/procarray.c:ComputeXidHorizons`;WAL 回收以槽为下界 `src/backend/access/transam/xlog.c:KeepLogSeg`。
 - 解开的手法:回到判例一至判例三找 apply 卡在哪;观察不看锁,看 `pg_replication_slots` 的 restart_lsn 与 confirmed_flush。
 
 ### 4.2 确认只认落盘
@@ -302,7 +302,7 @@ get_flush_position(XLogRecPtr *write, XLogRecPtr *flush,
 		}
 ```
 
-apply 卡住时,`have_pending_txes` 恒真,反馈里的 flush 停在原地(发送侧的组装在 `src/backend/replication/logical/worker.c:3902-3908`)。
+apply 卡住时,`have_pending_txes` 恒真,反馈里的 flush 停在原地(发送侧的组装在 `src/backend/replication/logical/worker.c:send_feedback`)。
 
 ### 4.3 坐标顶住的是什么
 
@@ -339,7 +339,7 @@ KeepLogSeg(XLogRecPtr recptr, XLogSegNo *logSegNo)
 		XLByteToSeg(keep, segno, wal_segment_size);
 ```
 
-apply 卡多久,这两条线就停多久。兜底是 `max_slot_wal_keep_size`:超过后槽先被标成 unreserved,下一次 checkpoint 把段删掉,槽变 removed(`src/backend/access/transam/xlog.c:7880-7900` 列出全部四个状态),复制断流,订阅要重建。
+apply 卡多久,这两条线就停多久。兜底是 `max_slot_wal_keep_size`:超过后槽先被标成 unreserved,下一次 checkpoint 把段删掉,槽变 removed(`src/backend/access/transam/xlog.c` 列出全部四个状态),复制断流,订阅要重建。
 
 判例四的全部症状里没有一把锁——这就是开头说的「直觉对了一半」的那一半。
 
@@ -352,7 +352,7 @@ apply 卡多久,这两条线就停多久。兜底是 `max_slot_wal_keep_size`:�
 - 谁持锁:LA(leader apply worker)或 PA(并行 apply worker)之一,持两把会话锁之一,均以 AccessExclusive 档握住。
 - 谁等锁:另一方以 AccessShare 档试锁;环上还串着普通的数据锁(订阅端唯一索引等)。
 - 哪个层级:`LOCKTAG_APPLY_TRANSACTION`——新 tag,旧矩阵:tag 构成宏最后一行是 `DEFAULT_LOCKMETHOD`,与表锁共用同一张冲突表、同一个等待队列、同一个死锁检测。
-- 源码证据:风险定义 `applyparallelworker.c:60-67`;两把锁的协议 `87-99`、`114-129`;tag 与构成 `lock.h:145-151`、`279-289`;落锁点 `lmgr.c:1201-1221`。
+- 源码证据:风险定义 `applyparallelworker.c`;两把锁的协议 `applyparallelworker.c`、`applyparallelworker.c`;tag 与构成 `lock.h:LockTagType`、`lock.h:SET_LOCKTAG_APPLY_TRANSACTION`;落锁点 `lmgr.c:LockApplyTransactionForSession`。
 - 解开的手法:环闭合后,死锁检测器在 `deadlock_timeout` 到点时踢环上一员;观测走 `pg_locks` 的 applytransaction 行(§5.5)。
 
 ### 5.2 风险:发布端独立,订阅端依赖
@@ -530,7 +530,7 @@ sequenceDiagram
 
 ### 5.4 新 tag,借来的 mode
 
-PG 16 没有发明新的锁级别、没有发明新模式,只加了一类 tag。头文件对 tag 的说明只有一句:tag 决定「锁什么」(`src/include/storage/lock.h:133-134`);枚举末尾就是为 apply 而生的那一个:
+PG 16 没有发明新的锁级别、没有发明新模式,只加了一类 tag。头文件对 tag 的说明只有一句:tag 决定「锁什么」(`src/include/storage/lock.h:LockTagType`);枚举末尾就是为 apply 而生的那一个:
 
 ```c
 // src/include/storage/lock.h:133-134
@@ -659,7 +659,7 @@ const char *const LockTagTypeNames[] = {
 
 对照 `pg_locks` 的列序读:database=库 OID,transactionid=远端 xid,objid=订阅 OID,objsubid=0 是流锁、1 是事务锁;relation/page/tuple/virtualxid 全空。
 
-等待者的 wait_event 同名(`src/backend/utils/activity/wait_event_names.txt:429`)。「哪把锁、谁在等」一行 SQL 全齐:
+等待者的 wait_event 同名(`src/backend/utils/activity/wait_event_names.txt`)。「哪把锁、谁在等」一行 SQL 全齐:
 
 ```sql
 # pg_locks 里一眼分出两把锁与等待者
@@ -677,7 +677,7 @@ ORDER BY granted, objsubid;
 - 谁持锁:订阅端一个已经 PREPARE 的事务。apply worker 收到 PREPARE 消息后把本地事务 `PrepareTransactionBlock`,行锁表锁移交 prepared 状态,直到 COMMIT PREPARED 到来才放。
 - 谁等锁:等这些行、这张表的全部本地会话。窗口由发布端什么时候发 COMMIT PREPARED 决定,不再由 apply 循环的节奏决定——发布端预提交之后崩了,窗口以小时计。
 - 哪个层级:与判例二同一套表级机械,窗口被拉长到跨消息边界。
-- 源码证据:本地 PREPARE 在 `src/backend/replication/logical/worker.c:1081-1113`;`XactLockTableWait` 为什么等不到,在 `src/backend/replication/logical/applyparallelworker.c:131-134`。
+- 源码证据:本地 PREPARE 在 `src/backend/replication/logical/worker.c:apply_handle_prepare_internal`;`XactLockTableWait` 为什么等不到,在 `src/backend/replication/logical/applyparallelworker.c`。
 - 解开的手法:盯 `pg_prepared_xacts`;COMMIT PREPARED 到来前别在订阅端排 DDL。
 
 ### 6.2 源码现场
@@ -737,7 +737,7 @@ apply_handle_prepare_internal(LogicalRepPreparedTxnData *prepare_data)
 
 ## 7. 兜底:等待进不了等待图时,退回顺序
 
-判例五补了两条边,但缺边的形态不止两种。第三种:LA 与 PA 之间的共享内存队列写满(容量 16 MB,`src/backend/replication/logical/applyparallelworker.c:183-185`),LA 等着发消息——这条等待同样不在 lmgr 里。
+判例五补了两条边,但缺边的形态不止两种。第三种:LA 与 PA 之间的共享内存队列写满(容量 16 MB,`src/backend/replication/logical/applyparallelworker.c:PARALLEL_APPLY_KEY_MQ`),LA 等着发消息——这条等待同样不在 lmgr 里。
 
 ```c
 // src/backend/replication/logical/applyparallelworker.c:136-147

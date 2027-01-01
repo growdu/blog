@@ -28,27 +28,27 @@ description: "initdb 如何在空目录里造出一个可用的 PostgreSQL 集�
 
 ## initdb 自己做了什么
 
-`main()` 在 `src/bin/initdb/initdb.c:3158`，参数解析完就进 `initialize_data_directory()`，定义在 `src/bin/initdb/initdb.c:3044`。
+`main()` 在 `src/bin/initdb/initdb.c:main`，参数解析完就进 `initialize_data_directory()`，定义在 `src/bin/initdb/initdb.c:initialize_data_directory`。
 
 这个函数按顺序做四件事：
 
-1. `create_data_directory()`（`src/bin/initdb/initdb.c:2890`）建 PGDATA 根目录并设好权限位。
-2. 逐个 `mkdir()` 建子目录，然后 `write_version_file()`（`src/bin/initdb/initdb.c:1024`）写 `PG_VERSION`。
-3. `setup_config()`（`src/bin/initdb/initdb.c:1283`）生成各配置文件，其中 `postgresql.conf` 来自 `postgresql.conf.sample`。
-4. 调 `bootstrap_template1()`（调用点在 `src/bin/initdb/initdb.c:3097`）——从这里开始就不是 initdb 自己在写了。
+1. `create_data_directory()`（`src/bin/initdb/initdb.c:create_data_directory`）建 PGDATA 根目录并设好权限位。
+2. 逐个 `mkdir()` 建子目录，然后 `write_version_file()`（`src/bin/initdb/initdb.c:write_version_file`）写 `PG_VERSION`。
+3. `setup_config()`（`src/bin/initdb/initdb.c:setup_config`）生成各配置文件，其中 `postgresql.conf` 来自 `postgresql.conf.sample`。
+4. 调 `bootstrap_template1()`（调用点在 `src/bin/initdb/initdb.c:initialize_data_directory`）——从这里开始就不是 initdb 自己在写了。
 
 ## 关键机制：initdb 跑了一个后端
 
-`bootstrap_template1()` 定义在 `src/bin/initdb/initdb.c:1545`。它读 `postgres.bki`（initdb 阶段预生成的一份纯文本建库指令），然后拼出一条命令行：
+`bootstrap_template1()` 定义在 `src/bin/initdb/initdb.c:bootstrap_template1`。它读 `postgres.bki`（initdb 阶段预生成的一份纯文本建库指令），然后拼出一条命令行：
 
 ```c
 // src/bin/initdb/initdb.c:1612-1612
 	printfPQExpBuffer(&cmd, "\"%s\" --boot %s %s", backend_exec, boot_options, extra_options);
 ```
 
-`boot_options` 是常量 `" -F -c log_checkpoints=false"`（`src/bin/initdb/initdb.c:225`）。`backend_exec` 是 initdb 自己编译出来的 `postgres` 可执行文件路径。
+`boot_options` 是常量 `" -F -c log_checkpoints=false"`（`src/bin/initdb/initdb.c:boot_options`）。`backend_exec` 是 initdb 自己编译出来的 `postgres` 可执行文件路径。
 
-接下来 `PG_CMD_OPEN(cmd.data)`（`src/bin/initdb/initdb.c:1620`）把这行命令变成一个管道。这个宏定义在 `src/bin/initdb/initdb.c:321`：
+接下来 `PG_CMD_OPEN(cmd.data)`（`src/bin/initdb/initdb.c:bootstrap_template1`）把这行命令变成一个管道。这个宏定义在 `src/bin/initdb/initdb.c:PG_CMD_OPEN`：
 
 ```c
 // src/bin/initdb/initdb.c:321-326
@@ -60,27 +60,27 @@ do { \
 } while (0)
 ```
 
-`popen_check()` 在 `src/bin/initdb/initdb.c:745`，本质上就是 `popen()` 加错误检查。于是 **initdb 变成了 `postgres --boot` 的标准输入管道**：initdb 往管道里写 BKI 脚本，postgres 读一条、执行一条。
+`popen_check()` 在 `src/bin/initdb/initdb.c:popen_check`，本质上就是 `popen()` 加错误检查。于是 **initdb 变成了 `postgres --boot` 的标准输入管道**：initdb 往管道里写 BKI 脚本，postgres 读一条、执行一条。
 
 ### postgres 那一端
 
-`postgres` 的入口是 `src/backend/main/main.c:71`。它先看 `argv[1]` 是不是 `--` 开头的 dispatch 选项：
+`postgres` 的入口是 `src/backend/main/main.c:main`。它先看 `argv[1]` 是不是 `--` 开头的 dispatch 选项：
 
 ```c
 // src/backend/main/main.c:210-210
 			BootstrapModeMain(argc, argv, false);
 ```
 
-不带 `--boot` 时走的是 `PostmasterMain(argc, argv)`（`src/backend/main/main.c:227`），也就是正常启动一个监听端口的服务端。initdb 用的是前者，所以**整个建库过程没有任何网络端口被打开**。
+不带 `--boot` 时走的是 `PostmasterMain(argc, argv)`（`src/backend/main/main.c:main`），也就是正常启动一个监听端口的服务端。initdb 用的是前者，所以**整个建库过程没有任何网络端口被打开**。
 
-`BootstrapModeMain()` 在 `src/backend/bootstrap/bootstrap.c:198`，它做后端式的初始化，然后：
+`BootstrapModeMain()` 在 `src/backend/bootstrap/bootstrap.c:BootstrapModeMain`，它做后端式的初始化，然后：
 
 ```c
 // src/backend/bootstrap/bootstrap.c:364
 	BootStrapXLOG(bootstrap_data_checksum_version);
 ```
 
-`BootStrapXLOG()` 定义在 `src/backend/access/transam/xlog.c:5067`，负责把 WAL 段、控制文件、初始 checkpoint 一次性造出来。声明在 `src/include/access/xlog.h:240`。
+`BootStrapXLOG()` 定义在 `src/backend/access/transam/xlog.c:BootStrapXLOG`，负责把 WAL 段、控制文件、初始 checkpoint 一次性造出来。声明在 `src/include/access/xlog.h:BootStrapXLOG`。
 
 至此调用链完整了：
 
@@ -93,11 +93,11 @@ initdb main()
           → BootStrapXLOG() → 写 global/pg_control + pg_wal/00000001000000000000000001
 ```
 
-BKI 脚本写完后 initdb 再用 `backend_options`（`src/bin/initdb/initdb.c:226`，含 `--single`）跑一遍，补上 `postgres` 库和权限。
+BKI 脚本写完后 initdb 再用 `backend_options`（`src/bin/initdb/initdb.c:backend_options`，含 `--single`）跑一遍，补上 `postgres` 库和权限。
 
 ## 用 gdb 跟一遍
 
-下面是实际跟出来的会话。**注意其中的行号不是 PG 18 的行号**（PG 18 里 `bootstrap_template1` 在 1545 行，调用点在 3097 行），这段 transcript 来自更早的分支，读的时候按函数名对齐：
+下面是实际跟出来的会话。**注意其中的行号不是 PG 18 的行号**，这段 transcript 来自更早的分支，读的时候按函数名对齐：
 
 ```shell
 Breakpoint 2, bootstrap_template1 () at initdb.c:1309
@@ -122,7 +122,7 @@ $1 = "\"/usr/local/postgresql/bin/postgres\" --boot -X 16777216  -F -c log_check
 
 可以看到，initdb最终会调用postgres来初始化数据库。
 
-这条结论在 PG 18 依然成立，而且更精确：**initdb 调用的是 `postgres --boot`，即 bootstrap 模式的后端，而不是完整的服务端**。`--boot` 这个词直接写在 initdb 拼出来的命令行里（`src/bin/initdb/initdb.c:1612`），是可以在 gdb 里直接看到的事实。
+这条结论在 PG 18 依然成立，而且更精确：**initdb 调用的是 `postgres --boot`，即 bootstrap 模式的后端，而不是完整的服务端**。`--boot` 这个词直接写在 initdb 拼出来的命令行里（`src/bin/initdb/initdb.c:bootstrap_template1`），是可以在 gdb 里直接看到的事实。
 
 想在 PG 18 上复核，把断点打在 `PG_CMD_OPEN` 宏展开处：
 
@@ -176,8 +176,8 @@ test=# select count(*) from pg_class where relnamespace = 'pg_catalog'::regnames
 
 `initdb` 的真正工作只有一句话：**它把 `postgres --boot` 当成自己的子进程，用 BKI 脚本喂出一个完整的集群**。
 
-- `src/bin/initdb/initdb.c:3158` 是入口，`src/bin/initdb/initdb.c:3044` 是骨架搭建。
-- `src/bin/initdb/initdb.c:1612` 是那条 `--boot` 命令行，`src/bin/initdb/initdb.c:321` 是把它变成管道的宏。
-- `src/backend/main/main.c:210` 是 dispatch 点，`src/backend/bootstrap/bootstrap.c:364` 是 WAL 落地的位置。
+- `src/bin/initdb/initdb.c:main` 是入口，`src/bin/initdb/initdb.c:initialize_data_directory` 是骨架搭建。
+- `src/bin/initdb/initdb.c:bootstrap_template1` 是那条 `--boot` 命令行，`src/bin/initdb/initdb.c:PG_CMD_OPEN` 是把它变成管道的宏。
+- `src/backend/main/main.c:main` 是 dispatch 点，`src/backend/bootstrap/bootstrap.c:BootstrapModeMain` 是 WAL 落地的位置。
 
 理解了这条链，后面看 `pg_ctl` 怎么拉起正常服务端、postmaster 怎么 fork 出一堆子进程，就顺下来了。

@@ -98,18 +98,18 @@ make -C src/test/subscription check PROVE_TESTS='t/006_rewrite.pl'
 
 把六十五行按段落切开，就是后文各节的次序：
 
-- `:7-9`——use 块，四个模块各管一摊，对应「use 了什么」；
-- `:11-17`——两个节点 new、init、start，对应「节点怎么起」；
-- `:19-35`——建表、发布、订阅，`safe_psql` 的主场；
-- `:32` `:37` `:49` `:54`——四次等待，对应「等待类」；
-- `:39-42` `:56-60`——全文仅有的两条断言，对应「断言怎么写」；
-- `:62-65`——停库与 `done_testing`，对应「done、prove 与证明文件」。
+- `src/test/subscription/t/006_rewrite.pl`——use 块，四个模块各管一摊，对应「use 了什么」；
+- `src/test/subscription/t/006_rewrite.pl:new`——两个节点 new、init、start，对应「节点怎么起」；
+- `src/test/subscription/t/006_rewrite.pl:safe_psql`——建表、发布、订阅，`safe_psql` 的主场；
+- `src/test/subscription/t/006_rewrite.pl:wait_for_subscription_sync` `wait_for_catchup` `wait_for_catchup` `src/test/subscription/t/006_rewrite.pl:wait_for_catchup`——四次等待，对应「等待类」；
+- `safe_psql` `safe_psql`——全文仅有的两条断言，对应「断言怎么写」；
+- `src/test/subscription/t/006_rewrite.pl:done_testing`——停库与 `done_testing`，对应「done、prove 与证明文件」。
 
 值得先说破的是体量分配：全文六十五行里，`Test::More` 的断言只占两处，其余全在搭环境。工具级测试和前三套引擎一样，断言是最后一道工序，前面所有行都在把世界装出来。
 
 ## use 了什么
 
-`:7-9` 三个 use，加上 `:5-6` 的 strict 与 warnings，一共五行。这不是作者的个人口味，是库的明文约定：
+`src/test/subscription/t/006_rewrite.pl` 三个 use，加上 `src/test/subscription/t/006_rewrite.pl` 的 strict 与 warnings，一共五行。这不是作者的个人口味，是库的明文约定：
 
 ```text
 # src/test/perl/README:55-64
@@ -128,7 +128,7 @@ Each test script should begin with:
 
 四个模块各管一摊。`Test::More` 出断言词：`is`、`ok`、`like` 这些都来自它，`ok` 行的编号也是它递增发的。
 
-`Cluster` 出节点对象，后文的 init/start 全是它的方法；`Utils` 出命令级断言与工具函数。库自己还钉了一个版本下限：`use Test::More 0.98`，理由写在同一行注释里——要支持 subtests（`src/test/perl/PostgreSQL/Test/Utils.pm:62-63`）。
+`Cluster` 出节点对象，后文的 init/start 全是它的方法；`Utils` 出命令级断言与工具函数。库自己还钉了一个版本下限：`use Test::More 0.98`，理由写在同一行注释里——要支持 subtests（`src/test/perl/PostgreSQL/Test/Utils.pm:qw`）。
 
 `use warnings FATAL => 'all'` 值得单独一句：警告不是提示，是异常。写错了变量名，脚本当场死掉，不会带着脏状态跑出一片假绿。
 
@@ -136,11 +136,11 @@ Each test script should begin with:
 
 ## 节点怎么起：new、init、start
 
-`:11-17` 六行，起了两个节点。动作只有三个动词：`new`、`init`、`start`，背后是 `Cluster.pm` 的三个方法。
+`src/test/subscription/t/006_rewrite.pl:new` 六行，起了两个节点。动作只有三个动词：`new`、`init`、`start`，背后是 `Cluster.pm` 的三个方法。
 
-`new`（`src/test/perl/PostgreSQL/Test/Cluster.pm:1564`）先解决「这个节点用哪个端口」：不给 `port` 参数就走 `get_free_port()`（`:1575-1582`）。
+`new` 先解决「这个节点用哪个端口」：不给 `port` 参数就走 `get_free_port()`（`src/test/perl/PostgreSQL/Test/Cluster.pm:new`）。
 
-选号的逻辑在 `src/test/perl/PostgreSQL/Test/Cluster.pm:1813`——先避开已注册节点占用的号，再 `can_bind` 探测，最后 `_reserve_port` 预留。哪怕走 Unix 套接字也先挑一个空闲 TCP 端口，注释说明了理由：Windows 上必须有，Unix 上图省心。
+选号的逻辑在 `src/test/perl/PostgreSQL/Test/Cluster.pm:get_free_port`——先避开已注册节点占用的号，再 `can_bind` 探测，最后 `_reserve_port` 预留。哪怕走 Unix 套接字也先挑一个空闲 TCP 端口，注释说明了理由：Windows 上必须有，Unix 上图省心。
 
 然后 new 把节点的家底写进一个 hash：
 
@@ -162,11 +162,11 @@ Each test script should begin with:
 	};
 ```
 
-对 006 而言，`publisher` 这个节点的数据目录是 `tmp_check/t_006_rewrite_publisher_data`，服务端日志是 `log/006_rewrite_publisher.log`——文件名的两段都来自这里：`006_rewrite` 是脚本名去扩展名（`:1601-1602`），`publisher` 是 `new` 的入参。
+对 006 而言，`publisher` 这个节点的数据目录是 `tmp_check/t_006_rewrite_publisher_data`，服务端日志是 `log/006_rewrite_publisher.log`——文件名的两段都来自这里：`006_rewrite` 是脚本名去扩展名（`Cluster.pm:new`），`publisher` 是 `new` 的入参。
 
-最后 new 把节点塞进 `@all_nodes`（`:1650-1651`），这个数组后面还有一笔账要算。
+最后 new 把节点塞进 `@all_nodes`（`src/test/perl/PostgreSQL/Test/Cluster.pm:new`），这个数组后面还有一笔账要算。
 
-`init`（`src/test/perl/PostgreSQL/Test/Cluster.pm:602`）是真正干活的一步。核心是跑一次 initdb：
+`init`（`src/test/perl/PostgreSQL/Test/Cluster.pm:init`）是真正干活的一步。核心是跑一次 initdb：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:640-651
@@ -186,9 +186,9 @@ Each test script should begin with:
 
 `--auth trust` 是 TAP 实例的认证底色：本地连接一律信任。
 
-`--config-auth` 那一步（`src/test/perl/PostgreSQL/Test/Cluster.pm:683-684`）在非 SSPI 构建上其实什么都不做——`src/test/regress/pg_regress.c:2253-2259` 里它只在 `ENABLE_SSPI` 且非 Unix 套接字时才动手，做完直接 `exit(0)`。
+`--config-auth` 那一步（`src/test/perl/PostgreSQL/Test/Cluster.pm:init`）在非 SSPI 构建上其实什么都不做——`src/test/regress/pg_regress.c:regression_main` 里它只在 `ENABLE_SSPI` 且非 Unix 套接字时才动手，做完直接 `exit(0)`。
 
-这段还有一个容易被扫过去的分支：环境变量 `INITDB_TEMPLATE` 指向一个现成模板时，init 可以直接 `cp -RPp` 拷目录，省掉 initdb（`:652-681`）。
+这段还有一个容易被扫过去的分支：环境变量 `INITDB_TEMPLATE` 指向一个现成模板时，init 可以直接 `cp -RPp` 拷目录，省掉 initdb（`src/test/regress/pg_regress.c:load_resultmap`）。
 
 但只要传了 `extra` 参数就强制走真 initdb——006 的 publisher 没传 extra，能吃模板红利；后面 019 传了 `--wal-segsize=1`，就只能老老实实 initdb。
 
@@ -235,9 +235,9 @@ initdb 之后是往 `postgresql.conf` 追加测试专用的基线配置：
 	}
 ```
 
-没传的节点落到 `else` 分支：`wal_level = minimal`、`max_wal_senders = 0`（`:723-727`）。订阅端不需要发 WAL，一发送器都不给。收尾时 `port` 与监听地址写进去（`:729-739`），开了流复制的节点再补 `set_replication_conf`（`:745`，实现在 `:551`）。
+没传的节点落到 `else` 分支：`wal_level = minimal`、`max_wal_senders = 0`（`postgresql.conf`）。订阅端不需要发 WAL，一发送器都不给。收尾时 `port` 与监听地址写进去（`postgresql.conf`），开了流复制的节点再补 `set_replication_conf`（实现在 `postgresql.conf`）。
 
-`start`（`src/test/perl/PostgreSQL/Test/Cluster.pm:1123`）比 init 短得多，两件事：起 postmaster，确认它真的活了。
+`start`（`src/test/perl/PostgreSQL/Test/Cluster.pm:start`）比 init 短得多，两件事：起 postmaster，确认它真的活了。
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:1131-1162
@@ -281,7 +281,7 @@ initdb 之后是往 `postgresql.conf` 追加测试专用的基线配置：
 
 其三，失败即 `BAIL_OUT`：环境装不起来，后面没有任何断言值得跑，整个文件立刻按失败收场。
 
-起来之后 `_update_pid`（`:1492`）读 `postmaster.pid` 验明正身，顺手往日志里打一行你能认出来的记号：
+起来之后 `_update_pid`（`src/test/perl/PostgreSQL/Test/Cluster.pm:_update_pid`）读 `postmaster.pid` 验明正身，顺手往日志里打一行你能认出来的记号：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:1499-1514
@@ -330,7 +330,7 @@ flowchart LR
 
 ### 发一条 SQL：safe_psql 与 psql
 
-`:20-21`、`:25-29`、`:34-35` 反复出现的是 `safe_psql`（`src/test/perl/PostgreSQL/Test/Cluster.pm:2000`）。它的实现只有一层糖：
+`safe_psql`、`safe_psql`、`src/test/subscription/t/006_rewrite.pl:safe_psql` 反复出现的是 `safe_psql`（`src/test/perl/PostgreSQL/Test/Cluster.pm:safe_psql`）。它的实现只有一层糖：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:2000-2025
@@ -364,13 +364,13 @@ sub safe_psql
 
 两层意思。第一，`on_error_die => 1` 加 `on_error_stop => 1`：SQL 一错，测试当场死，不存在「带病跑完」——safe 这个词的含义就在这。第二，stderr 不吞：NOTICE 之类的输出原样打进日志，前后用 `####` 括起来，你在日志里搜 `#### Begin standard error` 就能定位哪条语句吐了话。
 
-被包着的 `psql`（`:2119`）才是干活的，它给 psql 的参数定死了输出形状：`--no-psqlrc --no-align --tuples-only --quiet`，SQL 从 stdin 进（`src/test/perl/PostgreSQL/Test/Cluster.pm:2143-2147`）。
+被包着的 `psql` 才是干活的，它给 psql 的参数定死了输出形状：`--no-psqlrc --no-align --tuples-only --quiet`，SQL 从 stdin 进（`src/test/perl/PostgreSQL/Test/Cluster.pm:psql`）。
 
 对 006 里那条 `is()` 断言，这个形状就是断言成立的前提：`--no-align --tuples-only` 让 `SELECT a, b FROM test1` 的输出是 `1|one` 加换行 `2|two`，与脚本里 `qq(...)` 的期望串逐字符可比。脱离这个形状，`is` 的比较就没意义——期望串里那个 `|` 分隔符由此而来。
 
 `psql` 与 `safe_psql` 的分工一句话说清：要结果、按失败即停走，用 safe 版；要自己处置失败（比如断言「失败长什么样」），用裸版拿返回码。006 全程只用 safe 版，因为它的断言全是「应当发生的事」。
 
-连库的字符串也有讲究。`:23` 的 `my $publisher_connstr = $node_publisher->connstr . ' dbname=postgres'`——`connstr` 不带库名时只返回 `port=N host=H`（`src/test/perl/PostgreSQL/Test/Cluster.pm:273-281`），库名由调用侧补上。
+连库的字符串也有讲究。`Cluster.pm:append_conf` 的 `my $publisher_connstr = $node_publisher->connstr . ' dbname=postgres'`——`connstr` 不带库名时只返回 `port=N host=H`（`Cluster.pm:connstr`），库名由调用侧补上。
 
 CREATE SUBSCRIPTION 的 CONNECTION 串要嵌在 SQL 文本里，所以这里拼的是纯字符串而不是靠环境变量——环境变量只对进程有效，写进 SQL 的连接串只能自己拼。
 
@@ -391,7 +391,7 @@ command_exit_is([ 'pg_ctl', 'start', '--pgdata' => "$tempdir/nonexistent" ],
 	1, 'pg_ctl start with nonexistent directory');
 ```
 
-三件套的实现集中在 `src/test/perl/PostgreSQL/Test/Utils.pm:927`。以 `program_help_ok` 为例：
+三件套的实现集中在 `src/test/perl/PostgreSQL/Test/Utils.pm:program_help_ok`。以 `program_help_ok` 为例：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Utils.pm:927-949
@@ -419,17 +419,17 @@ sub program_help_ok
 }
 ```
 
-一次 `--help` 折成四条断言：退出码 0、stdout 非空、stderr 为空、没有超过 95 列的长行（阈值在 `:942`，断言在 `:944`）。`program_version_ok`（`:959`）同样三件，少了行宽检查；`program_options_handling_ok`（`:983`）断言未知参数返回非零并往 stderr 打错误。
+一次 `--help` 折成四条断言：退出码 0、stdout 非空、stderr 为空、没有超 95 列的长行（阈值在 `program_help_ok()`，断言在 `Utils.pm:program_help_ok`）。`program_version_ok` 同样三件，少了行宽检查；`program_options_handling_ok` 断言未知参数返回非零并往 stderr 打错误。
 
-`command_exit_is`（`src/test/perl/PostgreSQL/Test/Utils.pm:900`）是最朴素的一个：先 `print` 一行 `# Running:`，`IPC::Run::start` 跑命令，`finish` 之后取退出码交给 `is`（`:905-915`）。
+`command_exit_is` 是最朴素的一个：先 `print` 一行 `# Running:`，`IPC::Run::start` 跑命令，`finish` 之后取退出码交给 `is`（`src/test/perl/PostgreSQL/Test/Utils.pm:command_exit_is`）。
 
 Windows 配旧版 IPC::Run 时要改用 `full_results` 取码，注释里连 issue 号都写着。
 
 三件套的 print 不是废话——`# Running: ...` 按 TAP 协议是注释行，落进日志后，你能按顺序对出每条断言当时跑的是哪条命令。`local $Test::Builder::Level` 同理：让失败报告定位到调用方那一行，而不是包装函数自己。
 
-工具级测试的断言大多就这么朴素，复杂度全在「把环境装出来」那一步。001 从 `:21` 才真正 initdb 一套实例，`src/bin/pg_ctl/t/001_start_stop.pl:7` 引入的 `PostgreSQL::Test::Cluster` 到那时才开始干活。
+工具级测试的断言大多就这么朴素，复杂度全在「把环境装出来」那一步。001 从 `src/bin/pg_ctl/t/001_start_stop.pl:command_ok` 才真正 initdb 一套实例，`src/bin/pg_ctl/t/001_start_stop.pl` 引入的 `PostgreSQL::Test::Cluster` 到那时才开始干活。
 
-两族之间的桥也真实存在：`src/bin/pg_ctl/t/003_promote.pl` 前半是 `command_fails_like`（对着一个不存在的数据目录断言报错文本），后半立刻换到节点侧——`:18` 建 `Cluster`、`:33-37` 用 `init_from_backup` 铺出备库。它中间这一段把「节点级命令包装」用得最典型：
+两族之间的桥也真实存在：`src/bin/pg_ctl/t/003_promote.pl` 前半是 `command_fails_like`（对着一个不存在的数据目录断言报错文本），后半立刻换到节点侧——`new` 建 `Cluster`、`init_from_backup` 用 `init_from_backup` 铺出备库。它中间这一段把「节点级命令包装」用得最典型：
 
 ```perl
 # src/bin/pg_ctl/t/003_promote.pl:42-52
@@ -446,15 +446,15 @@ ok( $node_standby->poll_query_until(
 	'promoted standby is not in recovery');
 ```
 
-Cluster 上同名包装（`src/test/perl/PostgreSQL/Test/Cluster.pm:2748`）与 Utils 版的差别只有一处：先 `local %ENV = $self->_get_env()` 把 `PGHOST`/`PGPORT` 指到本节点，再转手调 Utils。
+Cluster 上同名包装（`src/test/perl/PostgreSQL/Test/Cluster.pm:command_ok`）与 Utils 版的差别只有一处：先 `local %ENV = $self->_get_env()` 把 `PGHOST`/`PGPORT` 指到本节点，再转手调 Utils。
 
-同一份命令，落在哪个节点由环境定——`_get_env`（`:1718`）的全部工作就是 `(%ENV, PGHOST => ..., PGPORT => ...)` 这一行加 install_path 的路径修正。
+同一份命令，落在哪个节点由环境定——`_get_env`（`src/test/perl/PostgreSQL/Test/Cluster.pm:_get_env`）的全部工作就是 `(%ENV, PGHOST => ..., PGPORT => ...)` 这一行加 install_path 的路径修正。
 
 ### 等待类：条件驱动的四种形态
 
 006 里有四次等待，两种形态。
 
-`:32` 的 `wait_for_subscription_sync`（`src/test/perl/PostgreSQL/Test/Cluster.pm:3454`）管初始表同步，`:37` `:49` `:54` 的 `wait_for_catchup`（`src/test/perl/PostgreSQL/Test/Cluster.pm:3295`）管增量追平。前者其实分两步走：
+006 的 `wait_for_subscription_sync`（`src/test/subscription/t/006_rewrite.pl:wait_for_subscription_sync`）管初始表同步，三处 `wait_for_catchup` 管增量追平。前者其实分两步走：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:3461-3483
@@ -483,9 +483,9 @@ ${details});
 	return;
 ```
 
-先轮询 `pg_subscription_rel` 直到没有非 ready/syncdone 的表，再回头在 publisher 上等 catchup——006 的 `:32` 传了 `$node_publisher`，所以这一行实际是两步都在做。后面三个 `wait_for_catchup('mysub')` 就只有追平这一步。
+先轮询 `pg_subscription_rel` 直到没有非 ready/syncdone 的表，再回头在 publisher 上等 catchup——006 的 `Cluster.pm:config_data` 传了 `$node_publisher`，所以这一行实际是两步都在做。后面三个 `wait_for_catchup('mysub')` 就只有追平这一步。
 
-所有等待类的地基是 `poll_query_until`（`src/test/perl/PostgreSQL/Test/Cluster.pm:2686`）：
+所有等待类的地基是 `poll_query_until`（`src/test/perl/PostgreSQL/Test/Cluster.pm:poll_query_until`）：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:2692-2722
@@ -522,11 +522,11 @@ ${details});
 	}
 ```
 
-期望值默认 `'t'`，所以调用侧只写「什么算真」。上限是 `10 * timeout_default`，`timeout_default` 取自 `PG_TEST_TIMEOUT_DEFAULT`，缺省 180 秒（`src/test/perl/PostgreSQL/Test/Utils.pm:172-174`），也就是最多一千八百次、每次间隔 0.1 秒。
+期望值默认 `'t'`，所以调用侧只写「什么算真」。上限是 `10 * timeout_default`，`timeout_default` 取自 `PG_TEST_TIMEOUT_DEFAULT`，缺省 180 秒（`src/test/perl/PostgreSQL/Test/Utils.pm`），也就是最多一千八百次、每次间隔 0.1 秒。
 
 注意两个判定是合取：stdout 等于期望且 stderr 为空——查询报错时 stderr 非空，循环不会误判成「还没到」，只会继续等或最后超时。
 
-超时的死法也有讲究：先 `diag` 出查询、期望、最后一次的实际输出与 stderr（`:2724-2736`），再返回 0。失败现场直接铺在你眼前。
+超时的死法也有讲究：先 `diag` 出查询、期望、最后一次的实际输出与 stderr（`src/test/perl/PostgreSQL/Test/Cluster.pm:poll_query_until`），再返回 0。失败现场直接铺在你眼前。
 
 `wait_for_catchup` 在这层地基上拼了一条具体的查询：
 
@@ -569,13 +569,13 @@ ${details});
 
 判据是 `pg_stat_replication` 里那条连接的 `${mode}_lsn` 越过目标且 `state = 'streaming'`——不只是「连着」，还要「在追」。
 
-目标 LSN 没给时自己取：先问 `pg_is_in_recovery()`，备库取 `replay`，主库取 `write`（`:3311-3324`）；`mode` 缺省 `replay`，合法值 sent/write/flush/replay，传错直接 croak（`:3298-3303`）。
+目标 LSN 没给时自己取：先问 `pg_is_in_recovery()`，备库取 `replay`，主库取 `write`；`mode` 缺省 `replay`，合法值 sent/write/flush/replay，传错直接 croak（`src/test/perl/PostgreSQL/Test/Cluster.pm:wait_for_catchup`）。
 
 `application_name IN (..., 'walreceiver')` 那一项是给 12 之前的版本留的兼容。
 
 超时分支里藏着一个值得单独记的机关：`has_wal_read_bug` 命中时（个别文件系统组合的真实内核缺陷），不报失败，而是补一条哑测试再 `done_testing` + `exit 0`——注释说得明白，harness 不收「零断言的 skip」，也不收「断言之后又补的 skip」，只能先跑一条凑数再把整个文件按通过收掉。环境级缺陷由此与测试失败区分开。
 
-第三种形态是等日志。`wait_for_log`（`src/test/perl/PostgreSQL/Test/Cluster.pm:3498`）拿正则扫服务端日志：
+第三种形态是等日志。`wait_for_log`（`src/test/perl/PostgreSQL/Test/Cluster.pm:wait_for_log`）拿正则扫服务端日志：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:3500-3519
@@ -601,7 +601,7 @@ ${details});
 	croak "timed out waiting for match: $regexp";
 ```
 
-返回值是整份日志的长度——设计给链式调用：把返回值存下来，下一次 `wait_for_log` 从那里接着扫，上一段匹配过的旧日志不会重复入账。底层是 `slurp_file`（`src/test/perl/PostgreSQL/Test/Utils.pm:512`）的偏移量参数，`seek` 到指定字节再读。
+返回值是整份日志的长度——设计给链式调用：把返回值存下来，下一次 `wait_for_log` 从那里接着扫，上一段匹配过的旧日志不会重复入账。底层是 `slurp_file`（`src/test/perl/PostgreSQL/Test/Utils.pm:slurp_file`）的偏移量参数，`seek` 到指定字节再读。
 
 四种形态凑齐了。它们的适用面按「你在等什么」分：
 
@@ -653,9 +653,9 @@ $node_primary->safe_psql('postgres',
 	"SELECT pg_create_physical_replication_slot('rep1')");
 ```
 
-对比 006 又多了一层：`append_conf`（`src/test/perl/PostgreSQL/Test/Cluster.pm:763`）往 conf 追加任意参数，`extra => ['--wal-segsize=1']` 把 WAL 段压到 1MB——这个测试要观察段被回收，段大就等不起。
+对比 006 又多了一层：`append_conf`（`src/test/perl/PostgreSQL/Test/Cluster.pm:append_conf`）往 conf 追加任意参数，`extra => ['--wal-segsize=1']` 把 WAL 段压到 1MB——这个测试要观察段被回收，段大就等不起。
 
-往后是同一条链的不同环节：`:37` 发起备份，`:40` 新建第二个节点，`:41` 用备份把它铺成备库，`:45` 启动它，`:48` 等它追上，`:60` 推进 WAL 段。
+往后是同一条链的不同环节：`src/test/recovery/t/019_replslot_limit.pl:backup` 发起备份，`new` 新建第二个节点，`init_from_backup` 用备份把它铺成备库，`start` 启动它，`wait_for_catchup` 等它追上，`advance_wal` 推进 WAL 段。
 
 ```mermaid
 flowchart TB
@@ -667,7 +667,7 @@ flowchart TB
     F --> G["查 pg_replication_slots.wal_status"]
 ```
 
-`:60` 的 `advance_wal`（`src/test/perl/PostgreSQL/Test/Cluster.pm:3828`）是个值得记的小机关：
+`src/test/recovery/t/019_replslot_limit.pl:advance_wal` 的 `advance_wal`（`src/test/perl/PostgreSQL/Test/Cluster.pm:advance_wal`）是个值得记的小机关：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:3828-3843
@@ -697,27 +697,27 @@ sub advance_wal
 
 | 动作 | 方法 | 落点 |
 | --- | --- | --- |
-| 建一套实例 | `init` | `src/test/perl/PostgreSQL/Test/Cluster.pm:602` |
-| 备份 | `backup` | `src/test/perl/PostgreSQL/Test/Cluster.pm:837` |
-| 用备份铺第二个节点 | `init_from_backup` | `src/test/perl/PostgreSQL/Test/Cluster.pm:921` |
-| 起 | `start` | `src/test/perl/PostgreSQL/Test/Cluster.pm:1123` |
-| 停 | `stop` | `src/test/perl/PostgreSQL/Test/Cluster.pm:1212` |
-| 提升 | `promote` | `src/test/perl/PostgreSQL/Test/Cluster.pm:1326` |
-| 发一条 SQL 拿结果 | `safe_psql` | `src/test/perl/PostgreSQL/Test/Cluster.pm:2000` |
-| 要原始返回码 | `psql` | `src/test/perl/PostgreSQL/Test/Cluster.pm:2119` |
-| 起一个后台会话 | `background_psql` | `src/test/perl/PostgreSQL/Test/Cluster.pm:2330` |
-| 等备库追上 | `wait_for_catchup` | `src/test/perl/PostgreSQL/Test/Cluster.pm:3295` |
-| 推进 WAL | `advance_wal` | `src/test/perl/PostgreSQL/Test/Cluster.pm:3828` |
+| 建一套实例 | `init` | `src/test/perl/PostgreSQL/Test/Cluster.pm:init` |
+| 备份 | `backup` | `src/test/perl/PostgreSQL/Test/Cluster.pm:backup` |
+| 用备份铺第二个节点 | `init_from_backup` | `src/test/perl/PostgreSQL/Test/Cluster.pm:init_from_backup` |
+| 起 | `start` | `src/test/perl/PostgreSQL/Test/Cluster.pm:start` |
+| 停 | `stop` | `src/test/perl/PostgreSQL/Test/Cluster.pm:stop` |
+| 提升 | `promote` | `src/test/perl/PostgreSQL/Test/Cluster.pm:promote` |
+| 发一条 SQL 拿结果 | `safe_psql` | `src/test/perl/PostgreSQL/Test/Cluster.pm:safe_psql` |
+| 要原始返回码 | `psql` | `src/test/perl/PostgreSQL/Test/Cluster.pm:psql` |
+| 起一个后台会话 | `background_psql` | `src/test/perl/PostgreSQL/Test/Cluster.pm:background_psql` |
+| 等备库追上 | `wait_for_catchup` | `src/test/perl/PostgreSQL/Test/Cluster.pm:wait_for_catchup` |
+| 推进 WAL | `advance_wal` | `src/test/perl/PostgreSQL/Test/Cluster.pm:advance_wal` |
 
 `safe_psql` 失败即中止测试；`psql` 返回原始结构，由你自己处置——除非要断言「失败长什么样」，否则一律用 safe 版。
 
-表里没列的 `lsn`（`src/test/perl/PostgreSQL/Test/Cluster.pm:3040`）也常被测试直接用：insert/flush/write/receive/replay 五种模式各映射到一个 LSN 函数（`:3043-3048`），`wait_for_catchup` 没给目标 LSN 时自己取的值就出自这里。
+表里没列的 `lsn` 也常被测试直接用：insert/flush/write/receive/replay 五种模式各映射到一个 LSN 函数（`src/test/perl/PostgreSQL/Test/Cluster.pm:lsn`），`wait_for_catchup` 没给目标 LSN 时自己取的值就出自这里。
 
 ## 会话开着的那一支：BackgroundPsql
 
 等待类方法管「另一个进程把事做完」。还有一类行为发生在会话没关的窗口里：一个 psql 会话开着事务不动，另一个会话做操作，观察前者收到什么。这类用例要的是 `PostgreSQL::Test::BackgroundPsql`。
 
-入口只有 `Cluster` 上的 `background_psql`（`src/test/perl/PostgreSQL/Test/Cluster.pm:2330`），它拼好 psql 参数后转手建对象：
+入口只有 `Cluster` 上的 `background_psql`（`src/test/perl/PostgreSQL/Test/Cluster.pm:background_psql`），它拼好 psql 参数后转手建对象：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:2351-2367
@@ -740,11 +740,11 @@ sub advance_wal
 		$params{wait});
 ```
 
-BackgroundPsql 自己的构造函数（`src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:84`）第一件事是验明调用者：`caller` 的包不是 `Cluster` 子类就直接 `die`（`:97-101`），会话超时缺省取 `timeout_default`（`:103-106`）。
+BackgroundPsql 自己的构造函数第一件事是验明调用者：`caller` 的包不是 `Cluster` 子类就直接 `die`，会话超时缺省取 `timeout_default`（`src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:new`）。
 
-会话进程由 `IPC::Run::start` 拉起（`:110-123`），交互式会话挂 PTY，后台会话接管道。
+会话进程由 `IPC::Run::start` 拉起（`src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:new`），交互式会话挂 PTY，后台会话接管道。
 
-真正有意思的是「怎么知道 psql 连上了」——`wait_connect`（`:147`）往会话里塞了一条探针：
+真正有意思的是「怎么知道 psql 连上了」——`wait_connect`（`src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:wait_connect`）往会话里塞了一条探针：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:157-175
@@ -769,7 +769,7 @@ BackgroundPsql 自己的构造函数（`src/test/perl/PostgreSQL/Test/Background
 	die "psql startup timed out" if $self->{timeout}->is_expired;
 ```
 
-`\echo` 走 stdout、`\warn` 走 stderr，两边都等到才算连上——注释里说破动机：连接失败在这里就被抓住，调用方不用自己处理。窗口期的断言靠 `query`（`src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:235`）往这个活会话里发语句，它同样靠横幅判断「这条语句执行完了」：
+`\echo` 走 stdout、`\warn` 走 stderr，两边都等到才算连上——注释里说破动机：连接失败在这里就被抓住，调用方不用自己处理。窗口期的断言靠 `query`（`src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:query`）往这个活会话里发语句，它同样靠横幅判断「这条语句执行完了」：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:266-272
@@ -784,7 +784,7 @@ BackgroundPsql 自己的构造函数（`src/test/perl/PostgreSQL/Test/Background
 
 psql 的协议里没有「语句结束」信号，库就自己造一个：每条语句后面追加 `\echo` 加计数器横幅，横幅出现在输出里就是这条语句收尾了。计数器让多次 query 的横幅互不混淆，也便于对着日志数。
 
-还有一支是「等会话的输出出现某段字」：`query_until`（`src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:332`）发完语句不等结束横幅，改等调用方给的正则：
+还有一支是「等会话的输出出现某段字」：`query_until`（`src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:query_until`）发完语句不等结束横幅，改等调用方给的正则：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:334-345
@@ -802,15 +802,15 @@ psql 的协议里没有「语句结束」信号，库就自己造一个：每条
 	$ret = $self->{stdout};
 ```
 
-`pump_until` 是 `Utils` 提供的轮询原语（`src/test/perl/PostgreSQL/Test/Utils.pm:439`），BackgroundPsql 开头显式 `qw(pump_until)` 引进来（`src/test/perl/PostgreSQL/Test/BackgroundPsql.pm:62`）——等待这块没有第二套实现，同一条纪律贯穿两层。
+`pump_until` 是 `Utils` 提供的轮询原语（`src/test/perl/PostgreSQL/Test/Utils.pm:pump_until`），BackgroundPsql 开头显式 `qw(pump_until)` 引进来（`src/test/perl/PostgreSQL/Test/BackgroundPsql.pm`）——等待这块没有第二套实现，同一条纪律贯穿两层。
 
-真实用例在 recovery 套件：`src/test/recovery/t/035_standby_logical_decoding.pl:1088` 的注释写明要在提升之前打开后台会话，`:1090` 才真正调 `background_psql`。
+真实用例在 recovery 套件：`background_psql` 的注释写明要在提升之前打开后台会话，`src/test/recovery/t/035_standby_logical_decoding.pl:background_psql` 才真正调 `background_psql`。
 
-那个用例顺手也示范了注入点的挂法（`:1084` 起的 `injection_points_attach`）——注入框架本身在 L16 已拆过：[injection points 的机制与运行时观察](../../L16-utils/postgresql-injection-points/index.md)，这里到链接为止。
+那个用例顺手也示范了注入点的挂法（`035_standby_logical_decoding.pl:safe_psql` 起的 `injection_points_attach`）——注入框架本身在 L16 已拆过：[injection points 的机制与运行时观察](../../L16-utils/postgresql-injection-points/index.md)，这里到链接为止。
 
 ## done、prove 与证明文件
 
-`:62-63` 两个 stop，`:65` 一行 `done_testing()`，文件收尾。README 对收尾同样有明文：
+`src/test/subscription/t/006_rewrite.pl:stop` 两个 stop，`src/test/subscription/t/006_rewrite.pl:done_testing` 一行 `done_testing()`，文件收尾。README 对收尾同样有明文：
 
 ```text
 # src/test/perl/README:78-80
@@ -820,7 +820,7 @@ Each test script should end with:
 	done_testing();
 ```
 
-`done_testing` 让 `Test::More` 按实际跑过的断言数补计划行。006 全文只有两条断言，所以它的 TAP 流一共三行——`ok` 行的文本就是 `is()` 的断言名（`:42` 与 `:60`），这两行是从文件推出来的，不是抄运行输出：
+`done_testing` 让 `Test::More` 按实际跑过的断言数补计划行。006 全文只有两条断言，所以它的 TAP 流一共三行——`ok` 行的文本就是 `is()` 的断言名（`src/test/subscription/t/006_rewrite.pl` 两处），这两行是从文件推出来的，不是抄运行输出：
 
 ```text
 ok 1 - initial data replicated to subscriber
@@ -858,7 +858,7 @@ ok 2 - data replicated to subscriber
 
 代码注释自己就是文档：普通 `print`（Cluster 的 `### Starting node`、`#### Begin standard error`、`Waiting for ...`）只落日志；`Test::More` 的 ok 行与失败输出经 `SimpleTee` 双写——一份给 prove 实时解析，一份进日志。
 
-所以你在终端看到的流比日志干净得多：终端是纯 TAP，日志才是全量现场。文件名的出处就在 `:216-219`，`regress_log_006_rewrite` 这个名字由此而来。
+所以你在终端看到的流比日志干净得多：终端是纯 TAP，日志才是全量现场。文件名的出处就在 `src/test/perl/PostgreSQL/Test/Utils.pm:basename`，`regress_log_006_rewrite` 这个名字由此而来。
 
 一次运行里各组件的关系如下：
 
@@ -880,7 +880,7 @@ flowchart TB
     PL --> END["END 块：<br/>teardown_node 停节点<br/>全绿才 clean_node"]
 ```
 
-脚本退出时还有最后一笔账，`Cluster` 的 END 块（`src/test/perl/PostgreSQL/Test/Cluster.pm:1924`）逐节点收尾：
+脚本退出时还有最后一笔账，`Cluster` 的 END 块（`src/test/perl/PostgreSQL/Test/Cluster.pm`）逐节点收尾：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:1924-1947
@@ -910,11 +910,11 @@ END
 	}
 ```
 
-停节点无条件做（`new` 时塞进 `@all_nodes` 的那笔账在这里还）；删数据目录有条件——退出码为 0 且所有断言都过。失败时目录留在原地供你验尸，`PG_TEST_NOCLEAN` 则无条件保留（`src/test/perl/README:32`）。
+停节点无条件做（`new` 时塞进 `@all_nodes` 的那笔账在这里还）；删数据目录有条件——退出码为 0 且所有断言都过。失败时目录留在原地供你验尸，`PG_TEST_NOCLEAN` 则无条件保留（`src/test/perl/README`）。
 
-临时目录同理：`Utils` 的 `tempdir`（`src/test/perl/PostgreSQL/Test/Utils.pm:293`）建在 `tmp_check` 下，`CLEANUP` 参数同样受 `PG_TEST_NOCLEAN` 翻转。
+临时目录同理：`Utils` 的 `tempdir`（`src/test/perl/PostgreSQL/Test/Utils.pm:tempdir`）建在 `tmp_check` 下，`CLEANUP` 参数同样受 `PG_TEST_NOCLEAN` 翻转。
 
-prove 那一侧的接线在 `src/Makefile.global.in:492`：
+prove 那一侧的接线在 `src/Makefile.global.in`：
 
 ```makefile
 # src/Makefile.global.in:492-504
@@ -933,13 +933,13 @@ cd $(srcdir) && \
 endef
 ```
 
-环境变量 `TESTLOGDIR`/`TESTDATADIR` 正是 `Utils` 初始化里 `tmp_check` 与 `log` 的来源（`src/test/perl/PostgreSQL/Test/Utils.pm:210-211`）。
+环境变量 `TESTLOGDIR`/`TESTDATADIR` 正是 `Utils` 初始化里 `tmp_check` 与 `log` 的来源（`src/test/perl/PostgreSQL/Test/Utils.pm`）。
 
-加载路径由 `src/Makefile.global.in:457` 统一给：`-I $(top_srcdir)/src/test/perl/ -I $(srcdir)`——所以任何脚本 `use PostgreSQL::Test::Cluster` 都能命中，套件自带的辅助模块（recovery 的 `RewindTest` 这类）靠第二段 `-I $(srcdir)`。
+加载路径由 `src/Makefile.global.in` 统一给：`-I $(top_srcdir)/src/test/perl/ -I $(srcdir)`——所以任何脚本 `use PostgreSQL::Test::Cluster` 都能命中，套件自带的辅助模块（recovery 的 `RewindTest` 这类）靠第二段 `-I $(srcdir)`。
 
-跑哪些文件由 `src/Makefile.global.in:503` 决定：`PROVE_TESTS` 优先，否则 `t/*.pl`。没开 `--enable-tap-tests` 时整套退化成一句提示（`src/Makefile.global.in:507-508`）。
+跑哪些文件由 `src/Makefile.global.in` 决定：`PROVE_TESTS` 优先，否则 `t/*.pl`。没开 `--enable-tap-tests` 时整套退化成一句提示（`src/Makefile.global.in`）。
 
-各工具自己的一行挂接看 `src/bin/pg_ctl/Makefile:49-50`：
+各工具自己的一行挂接看 `src/bin/pg_ctl/Makefile:check`：
 
 ```makefile
 # src/bin/pg_ctl/Makefile:49-50
@@ -947,26 +947,26 @@ check:
 	$(prove_check)
 ```
 
-跟前两套引擎一样，新测试接入是数据不是代码——建 `t/` 目录放脚本，Makefile 挂一行。也跟前两套一样，`prove` 的终端输出通常不足以诊断问题，日志文件才是正本（`src/test/perl/README:20`）。
+跟前两套引擎一样，新测试接入是数据不是代码——建 `t/` 目录放脚本，Makefile 挂一行。也跟前两套一样，`prove` 的终端输出通常不足以诊断问题，日志文件才是正本（`src/test/perl/README`）。
 
 失败之后按现象查，别从头翻：
 
 | 现象 | 先查哪一件 |
 | --- | --- |
-| 只知道红了，不知道红在哪条 | `tmp_check/log/regress_log_<脚本名>`，脚本自己的 stdout 都在这里（路径由 `src/test/perl/PostgreSQL/Test/Utils.pm:219` 拼） |
-| 实例没起来 | `tmp_check/log/<脚本名>_<节点名>.log`，服务端日志在 `src/test/perl/PostgreSQL/Test/Cluster.pm:1610-1613` 拼出来后缀 `.log` |
-| 一直等到超时 | 等待条件写窄了或写宽了。`src/test/perl/README:26` 说单个操作默认超时 180 秒，慢机器可调 `PG_TEST_TIMEOUT_DEFAULT` |
-| 只在 Windows 红 | 换行与文件权限。`src/test/perl/README:32` 说数据目录会留在原地，权限模式自己看 |
+| 只知道红了，不知道红在哪条 | `tmp_check/log/regress_log_<脚本名>`，脚本自己的 stdout 都在这里（路径由 `src/test/perl/PostgreSQL/Test/Utils.pm` 拼） |
+| 实例没起来 | `tmp_check/log/<脚本名>_<节点名>.log`，服务端日志在 `src/test/perl/PostgreSQL/Test/Cluster.pm:new` 拼出来后缀 `.log` |
+| 一直等到超时 | 等待条件写窄了或写宽了。`src/test/perl/README` 说单个操作默认超时 180 秒，慢机器可调 `PG_TEST_TIMEOUT_DEFAULT` |
+| 只在 Windows 红 | 换行与文件权限。`src/test/perl/README` 说数据目录会留在原地，权限模式自己看 |
 
 单跑一个文件的命令同开头那一条，换 `PROVE_TESTS` 的文件名即可——001 在 `src/bin/pg_ctl`，019 在 `src/test/recovery`。
 
 ## 依赖纪律
 
-整套 TAP 库唯一的非核心依赖是 `IPC::Run`（`src/test/perl/PostgreSQL/Test/Utils.pm:58`），库自己的 README 明文要求不得引入其他非核心模块（`src/test/perl/README:106`）。
+整套 TAP 库唯一的非核心依赖是 `IPC::Run`（`src/test/perl/PostgreSQL/Test/Utils.pm`），库自己的 README 明文要求不得引入其他非核心模块（`src/test/perl/README`）。
 
 这不是洁癖。TAP 测试要在所有支持平台跑得起来，包括 Perl 生态贫乏的 Windows；依赖面每宽一分，某个平台的 CI 就多一分「环境装不上」的失败。`BackgroundPsql` 也守这条线：它多要的只有 `pump_until`，而那是 `Utils` 自己的函数，不算引入。
 
-依赖只有一个，坑却有一处细节。`IPC::Run` 内部缓存了命令到路径的映射，测试跨多套安装（`install_path` 参数）时，光改 `$ENV{PATH}` 不够——`installed_command`（`src/test/perl/PostgreSQL/Test/Cluster.pm:1774`）的注释专门交代了这件事。本文不展开，写跨版本测试时记得它。
+依赖只有一个，坑却有一处细节。`IPC::Run` 内部缓存了命令到路径的映射，测试跨多套安装（`install_path` 参数）时，光改 `$ENV{PATH}` 不够——`installed_command`（`src/test/perl/PostgreSQL/Test/Cluster.pm:installed_command`）的注释专门交代了这件事。本文不展开，写跨版本测试时记得它。
 
 集群管理库建在 `IPC::Run` 的进程编排能力上，其余全部用核心模块拼。相比 regress 与 isolation，这套设施的代价是样板更长——一个多节点用例要先把拓扑搭起来才能写第一行断言。回报是它能覆盖前两套够不到的行为面：跨实例的时序、工具的退出码、进程的生老病死。
 
@@ -974,12 +974,12 @@ check:
 
 按本文的推进次序，写一个节点级 TAP 文件要过六道：
 
-1. **抄对 use 块**。五行照 `src/test/perl/README:58` 的约定，一个都别省；`warnings FATAL` 是让你早死不是让你难堪。
+1. **抄对 use 块**。五行照 `src/test/perl/README` 的约定，一个都别省；`warnings FATAL` 是让你早死不是让你难堪。
 2. **先写动词序列再填断言**。new → init（想清楚 `allows_streaming` 给不给）→ start → 操作 → 等待，先跑通「装、起、做、等」，再回头埋 `is()`。环境装不起来就 `BAIL_OUT`，别让测试在坏环境里跑出假红。
 3. **断言名写行为不写步骤**。它要进 TAP 流、要进失败报告，给人看。
 4. **等待全部条件驱动**。`poll_query_until` 及其上层封装够用；固定 sleep 只在文档写明的地方出现（比如 001 里给 Windows 留的那一处）。
 5. **读日志的断言记下偏移量**。`wait_for_log` 返回新长度，链着用，别把上一段的旧日志算进来。
-6. **失败现场先翻两处**：`regress_log_<脚本名>` 与 `<脚本名>_<节点名>.log`，顺序照 `src/test/perl/README:20` 说的来。
+6. **失败现场先翻两处**：`regress_log_<脚本名>` 与 `<脚本名>_<节点名>.log`，顺序照 `src/test/perl/README` 说的来。
 
 给一处工具行为找样板：工具行为看 `src/bin/*/t/`，复制恢复看 `src/test/recovery/t/`，逻辑复制看 `src/test/subscription/t/`——同名行为几乎必有先例。
 

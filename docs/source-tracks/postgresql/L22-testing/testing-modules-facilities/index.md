@@ -42,9 +42,9 @@ detach 之后的 verify 把索引扫一遍：不完整分裂还在，扫描照�
 
 `src/test/modules` 下有 46 个扩展子目录（`ls -d src/test/modules/*/` 的数；连 Makefile、meson.build 与 README 一共 49 个条目）。
 
-它们不会出现在任何生产库里：`src/test/modules/README:4-7` 明说这些扩展不适合「真干活」，`:13-14` 还提醒顶层 `make installcheck-world` 不递归进这个目录。
+它们不会出现在任何生产库里：`src/test/modules/README` 明说这些扩展不适合「真干活」，`src/test/modules/README` 还提醒顶层 `make installcheck-world` 不递归进这个目录。
 
-它们与三套引擎的关系，`src/test/modules/README:16` 一句话点破：「Most extensions have their own pg_regress tests or isolationtester specs. Some are also used by tests elsewhere in the tree.」
+它们与三套引擎的关系，`src/test/modules/README` 一句话点破：「Most extensions have their own pg_regress tests or isolationtester specs. Some are also used by tests elsewhere in the tree.」
 
 大部分扩展自己带 regress 用例或 isolation 剧本，另一些被全树其他测试消费。按目录数一遍（REL_18_7 实测）：34 个带 `expected/`（regress 用例），3 个带 `specs/`（isolation 剧本），18 个带 `t/`（TAP 脚本）。
 
@@ -93,7 +93,7 @@ flowchart TB
 | 索引回归件 | 3 | `gin`、`hash`、`spgist_name_ops` | 索引子系统自带的回归件；gin 与 hash 靠注入点制造「不完整分裂」 |
 | 共享设施 | 8 个 .pm | `src/test/perl` 的 Cluster、Utils、BackgroundPsql、RecursiveCopy、SimpleTee、AdjustDump、AdjustUpgrade、Kerberos | 不在 modules 里，是 TAP 侧被全树共享的地基 |
 
-替身类的代表是 `test_custom_rmgrs`：它往内核注册一个自定义 WAL 资源管理器，ID 用实验位 RM_EXPERIMENTAL_ID（`src/test/modules/test_custom_rmgrs/test_custom_rmgrs.c:47`），名字定在 `:48`。注册本身三行写完：
+替身类的代表是 `test_custom_rmgrs`：它往内核注册一个自定义 WAL 资源管理器，ID 用实验位 RM_EXPERIMENTAL_ID（`src/test/modules/test_custom_rmgrs/test_custom_rmgrs.c:RM_TESTCUSTOMRMGRS_ID`），名字定在 `TESTCUSTOMRMGRS_NAME`。注册本身三行写完：
 
 ```c
 /* src/test/modules/test_custom_rmgrs/test_custom_rmgrs.c:55-73 */
@@ -120,9 +120,9 @@ _PG_init(void)
 
 注释把前提写明：必须经 shared_preload_libraries 装载，否则注册失败。要写自己的替身，这个文件就是最小清单——一个 RmgrData、一句注册、三个 redo/desc/identify 回调。
 
-`worker_spi` 是后台进程的样板替身。worker 主循环在 `src/test/modules/worker_spi/worker_spi.c:134`，模块装载在 `:302`，运行期注册动态后台 worker 在 `:471`。装几个、看它们把表里的行读走，后台进程的生死由测试全权控制。
+`worker_spi` 是后台进程的样板替身。worker 主循环在 `src/test/modules/worker_spi/worker_spi.c:worker_spi_main`，模块装载在 `_PG_init`，运行期注册动态后台 worker 在 `worker_spi_launch`。装几个、看它们把表里的行读走，后台进程的生死由测试全权控制。
 
-数据结构类是最接近传统单元测试的一角。`src/test/modules/test_rbtree/test_rbtree.c:500` 起的 SQL 入口把红黑树的内部 API 一样样调过去：
+数据结构类是最接近传统单元测试的一角。`src/test/modules/test_rbtree/test_rbtree.c:test_rb_tree` 起的 SQL 入口把红黑树的内部 API 一样样调过去：
 
 ```c
 /* src/test/modules/test_rbtree/test_rbtree.c:503-516 */
@@ -142,11 +142,11 @@ test_rb_tree(PG_FUNCTION_ARGS)
 }
 ```
 
-同型的入口还有 test_lfind 的 `test_lfind8`（`src/test/modules/test_lfind/test_lfind.c:57`）与 test_integerset 的 `test_integerset`（`src/test/modules/test_integerset/test_integerset.c:36`）。
+同型的入口还有 test_lfind 的 `test_lfind8`（`src/test/modules/test_lfind/test_lfind.c:test_lfind8`）与 test_integerset 的 `test_integerset`（`src/test/modules/test_integerset/test_integerset.c:test_integerset`）。
 
 四套引擎都够不到这一层——SQL 里没有对应语句，这些函数就是内核给自己开的单元测试口。
 
-`test_dsa` 与 `test_slru` 各守一块更底层的地：动态共享内存的分配释放（`src/test/modules/test_dsa/test_dsa.c:25`）与 SLRU 页的读写（`src/test/modules/test_slru/test_slru.c:30`）。
+`test_dsa` 与 `test_slru` 各守一块更底层的地：动态共享内存的分配释放（`src/test/modules/test_dsa/test_dsa.c:test_dsa_basic`）与 SLRU 页的读写（`src/test/modules/test_slru/test_slru.c:test_slru_page_write`）。
 
 工具面类里，test_pg_dump 用大量对象组合验证 dump 出的子集对不对；libpq_pipeline 钉 libpq 的流水线消息时序，`t/` 目录驱动、`traces/` 目录存对照。这类需求在 regress 里表达不了：对象选择是组合问题，消息时序不是逐字节期望能表达的。
 
@@ -194,7 +194,7 @@ NO_INSTALLCHECK = 1
 
 同一个扩展同时带 regress 用例、isolation 剧本与 TAP 脚本——三副面孔在一个 Makefile 里登记完。`NO_INSTALLCHECK = 1` 是必须的：注入点全实例共享，不能在已装实例上乱跑。
 
-挂载本身有条件。父 Makefile 的基础清单是 40 个子目录（`src/test/modules/Makefile:8-47`），条件追加 6 个，其中 4 个挂在注入点开关下：
+挂载本身有条件。父 Makefile 的基础清单是 40 个子目录（`src/test/modules/Makefile:SUBDIRS`），条件追加 6 个，其中 4 个挂在注入点开关下：
 
 ```make
 # src/test/modules/Makefile:50-54
@@ -207,9 +207,9 @@ endif
 
 注意 gin、hash、typcache 也在这一条里——它们的回归用例靠注入点制造失败（gin 的「不完整分裂」就是开头那一段）。
 
-剩下两个：ssl_passphrase_callback 要求 OpenSSL 构建（`src/test/modules/Makefile:56-57`），ldap_password_func 要求构建带 LDAP 且 `PG_TEST_EXTRA` 里点了名（`:62-64`）。
+剩下两个：ssl_passphrase_callback 要求 OpenSSL 构建（`src/test/modules/Makefile:SUBDIRS`），ldap_password_func 要求构建带 LDAP 且 `PG_TEST_EXTRA` 里点了名（`src/test/modules/Makefile`）。
 
-开关从哪来？meson 侧在 `meson.build:440` 把 `USE_INJECTION_POINTS` 绑到选项 `injection_points` 上，autoconf 侧对应 configure 的 `--enable-injection-points`，落到 `src/Makefile.global.in:212` 的变量。开了它，那 4 个子目录才进测试轮换。
+开关从哪来？meson 侧在 `meson.build` 把 `USE_INJECTION_POINTS` 绑到选项 `injection_points` 上，autoconf 侧对应 configure 的 `--enable-injection-points`，落到 `src/Makefile.global.in` 的变量。开了它，那 4 个子目录才进测试轮换。
 
 ```mermaid
 flowchart TB
@@ -251,15 +251,15 @@ LANGUAGE C STRICT PARALLEL UNSAFE;
 
 | 函数 | 行号 | 干什么 |
 | --- | --- | --- |
-| `injection_points_attach` | `:11` | 登记：给具名位置配动作 |
-| `injection_points_load` | `:22` | 显式把挂载点装进本进程缓存 |
-| `injection_points_run` | `:32` | 立刻触发一次 |
-| `injection_points_cached` | `:43` | 只从本进程缓存触发 |
-| `injection_points_wakeup` | `:54` | 放行一个在 wait 的会话 |
-| `injection_points_set_local` | `:65` | 之后 attach 的点只在本进程生效 |
-| `injection_points_detach` | `:75` | 卸载 |
+| `injection_points_attach` | `injection_points--1.0.sql:injection_points_attach` | 登记：给具名位置配动作 |
+| `injection_points_load` | `injection_points--1.0.sql:injection_points_load` | 显式把挂载点装进本进程缓存 |
+| `injection_points_run` | `injection_points--1.0.sql:injection_points_run` | 立刻触发一次 |
+| `injection_points_cached` | `injection_points--1.0.sql:injection_points_cached` | 只从本进程缓存触发 |
+| `injection_points_wakeup` | `injection_points--1.0.sql:injection_points_wakeup` | 放行一个在 wait 的会话 |
+| `injection_points_set_local` | `injection_points--1.0.sql:injection_points_set_local` | 之后 attach 的点只在本进程生效 |
+| `injection_points_detach` | `injection_points--1.0.sql:injection_points_detach` | 卸载 |
 
-全部是 `LANGUAGE C`，实现在同一个 .c 文件里。统计三个函数在 `:85`、`:95`、`:104`；最后一个 `removable_cutoff`（`:116`）不是注入设施，是给 isolation 剧本取可见性水位用的助手。
+全是 `LANGUAGE C`，实现在同一个 .c 文件。三个函数在 `injection_points--1.0.sql:injection_points_stats_numcalls`、`injection_points_stats_drop`、`…_fixed`；`removable_cutoff`（同文件）不是注入设施，是 isolation 剧本取可见性水位的助手。
 
 这条 SQL 面就是「测试自用的内核设施」的分界线：测试写 SQL，内核在具名位置上按登记好的动作行事。
 
@@ -283,7 +283,7 @@ teardown
 }
 ```
 
-「拿去当模板」——这句注释就是设施与引擎关系的注脚。剧本的正文用两个会话编排 wait 与 wakeup 的交错：s1 attach 一个 wait 点并执行它，s2 负责放行与卸载，三条 permutation 钉住「先等后放」「先卸后等」「放行扑空」三种次序（`specs/basic.spec:33-39`）。wakeup 与 detach 之间的竞态，被隔离测试钉成了确定性用例。
+「拿去当模板」——设施与引擎关系的注脚。剧本正文用两个会话编排 wait 与 wakeup 的交错：s1 attach 并执行一个 wait 点，s2 放行与卸载，三条 permutation 钉住「先等后放」「先卸后等」「放行扑空」（`basic.spec`）。wakeup 与 detach 的竞态被隔离测试钉成确定性用例。
 
 ### 门在内核里：一个宏、三种消费
 
@@ -312,11 +312,11 @@ teardown
 | `IS_INJECTION_POINT_ATTACHED(name)` | 6 | 只问「有没有人挂了」，据此改写自身行为分支 |
 | `INJECTION_POINT_LOAD` / `_CACHED` | 2 / 5 | 临界区专用：进临界区前装缓存，临界区内只读缓存 |
 
-查询型的一个样本在 `src/backend/storage/ipc/standby.c:1292`：内核问一句 skip-log-running-xacts 有没有人挂，有人挂就跳过 running-xacts 日志记录的写入——注释写明这条记录可能把槽的 xmin 推前，测试要求跳过。
+查询型的一个样本在 `src/backend/storage/ipc/standby.c:LogStandbySnapshot`：内核问一句 skip-log-running-xacts 有没有人挂，有人挂就跳过 running-xacts 日志记录的写入——注释写明这条记录可能把槽的 xmin 推前，测试要求跳过。
 
-recovery 套件 035 的两处 attach（`src/test/recovery/t/035_standby_logical_decoding.pl:263` 与 `:810`）按的就是这个开关。挂的动作写什么都行——内核只看有没有人，登记的回调在这里根本不执行。
+recovery 套件 035 的两处 attach（`src/test/recovery/t/035_standby_logical_decoding.pl:wait_until_vacuum_can_remove` 与 `injection_points_attach`）按的就是这个开关。挂的动作写什么都行——内核只看有没有人，登记的回调在这里根本不执行。
 
-另一个样本是槽的空闲超时：`src/backend/replication/slot.c:1804` 处挂了 slot-timeout-inval 就立刻返回「超时失效」，044_invalidate_inactive_slots.pl 的 `:80` 按它。等超时自然触发要以分钟计，注入让它在毫秒级发生。
+另一个样本是槽的空闲超时：`src/backend/replication/slot.c:DetermineSlotInvalidationCause` 处挂了 slot-timeout-inval 就立刻返回「超时失效」，044_invalidate_inactive_slots.pl 的 `ReplicationSlotOnDisk` 按它。等超时自然触发要以分钟计，注入让它在毫秒级发生。
 
 LOAD 与 CACHED 成对出现的场景（multixact 与 commit 路径各一对，nodeAgg 三处 CACHED 前面都有预检）是机制层的展开，L16 那篇拆过，这里不重复。
 
@@ -346,11 +346,11 @@ LOAD 与 CACHED 成对出现的场景（multixact 与 commit 路径各一对，n
 						 sizeof(InjectionPointCondition));
 ```
 
-字典的三个值各对应一个导出的回调：injection_error 在 `src/test/modules/injection_points/injection_points.c:222`，injection_notice 在 `:240`，injection_wait 在 `:272`。写错的动作当场报 incorrect action。
+字典的三个值各对应一个导出的回调：injection_error 在 `injection_points.c:injection_error`，injection_notice 在 `injection_notice`，injection_wait 在 `injection_wait`。写错的动作当场报 incorrect action。
 
 关键在最后那一行：登记的不是函数指针，是「库名 + 函数名」。库名固定为 injection_points，函数名按动作查表得出。把它变成可执行代码的是内核侧的 InjectionPointAttach——把名字、库、函数、私有数据写进共享内存的登记表。
 
-登记表是一段定长数组，上限 128 个条目（`src/backend/utils/misc/injection_point.c:74`），写操作拿排他 LWLock（锁名 InjectionPoint，登记在 `src/include/storage/lwlocklist.h:84`）。
+登记表是一段定长数组，上限 128 个条目（`src/backend/utils/misc/injection_point.c:MAX_INJECTION_POINTS`），写操作拿排他 LWLock（锁名 InjectionPoint，登记在 `src/include/storage/lwlocklist.h`）。
 
 每个条目带一个原子代数计数器，读侧靠它做无锁校验——那套协议归机制篇，见 L16 的展开。这里只记一句：登记进表之后，全实例的每个 backend 都能按名字查到它。
 
@@ -375,7 +375,7 @@ InjectionPointRun(const char *name, void *arg)
 }
 ```
 
-流程两步：先把共享内存里的登记刷进本进程缓存（第一次要按库名把 .so 装进来、按函数名找到回调，`src/backend/utils/misc/injection_point.c:176-202` 的 cache_load），再执行回调。没登记就什么也不做、直接穿过。
+流程两步：先把共享内存里的登记刷进本进程缓存（第一次要按库名把 .so 装进来、按函数名找到回调，`src/backend/utils/misc/injection_point.c:injection_point_cache_load` 的 cache_load），再执行回调。没登记就什么也不做、直接穿过。
 
 没挂载时查表为空、成本趋近零——这正是它敢埋进 xlog 这类热路径的前提。回调拿到三个参数：名字、登记时的私有数据、触发点传来的 arg；error 与 notice 用 arg 拼报错文案，wait 忽略它。
 
@@ -408,7 +408,7 @@ flowchart LR
 
 ### wait 与 wakeup：把窗口钉住
 
-三个动作里只有 wait 会停住内核。它需要一份扩展自己的共享状态：一条条件变量、一组计数器、一组名字，并发等待上限 8 个（`src/test/modules/injection_points/injection_points.c:40` 的 INJ_MAX_WAIT），整个结构定义在 `:55-68`。
+三个动作里只有 wait 会停住内核。它需要一份扩展自己的共享状态：一条条件变量、一组计数器、一组名字，并发等待上限 8 个（`src/test/modules/injection_points/injection_points.c:INJ_MAX_WAIT` 的 INJ_MAX_WAIT），整个结构定义在 `InjectionPointSharedState`。
 
 拿到等待槽之后就睡在条件变量上，等计数器变化：
 
@@ -435,7 +435,7 @@ flowchart LR
 	PG_END_ENSURE_ERROR_CLEANUP(injection_wait_cleanup, Int32GetDatum(index));
 ```
 
-睡前先注册一个以挂载点名字命名的自定义等待事件（`src/test/modules/injection_points/injection_points.c:292`，声明在 `src/include/utils/wait_event.h:43`）。这一步不是装饰：等待事件会出现在 pg_stat_activity 里，测试据此从外面看见「内核停在了哪个挂载点」。
+睡前先注册一个以挂载点名字命名的自定义等待事件（`injection_points.c:injection_wait`，声明在 `src/include/utils/wait_event.h:WaitEventInjectionPointNew`）。这一步不是装饰：等待事件会出现在 pg_stat_activity 里，测试据此从外面看见「内核停在了哪个挂载点」。
 
 放行的另一半在 wakeup 里：按名字找到等待槽，计数器加一，广播条件变量。
 
@@ -467,11 +467,11 @@ flowchart LR
 
 ### 两种初始化：preload 与 DSM
 
-wait 需要那份共享状态，而共享内存钩子只在模块被预加载时才装上。没预加载时怎么办？结构定义处的注释写明了答案（`src/test/modules/injection_points/injection_points.c:50-54`）：这份状态有两种初始化方式——随模块装载，或按需建一段命名 DSM。
+wait 需要那份共享状态，而共享内存钩子只在模块被预加载时才装上。没预加载时怎么办？结构定义处的注释写明了答案（`src/test/modules/injection_points/injection_points.c:InjectionPointSharedState`）：这份状态有两种初始化方式——随模块装载，或按需建一段命名 DSM。
 
-四个 SQL 函数（load、wakeup、set_local、wait）入口都先查状态指针，空了就调 `injection_init_shmem`（`:157-169`）现建一段。所以 attach、run、detach 这条主干不依赖预加载——回调按库名现装载，登记表在内核自己的共享内存里。
+四个 SQL 函数（load、wakeup、set_local、wait）入口都先查状态指针，空了就调 `injection_init_shmem` 现建一段。所以 attach、run、detach 这条主干不依赖预加载——回调按库名现装载，登记表在内核自己的共享内存里。
 
-分水岭在 _PG_init：不是经 shared_preload_libraries 装载就直接返回（`src/test/modules/injection_points/injection_points.c:541-545`），GUC 与统计设施都不装。统计用例因此要显式预加载：
+分水岭在 _PG_init：不是经 shared_preload_libraries 装载就直接返回（`src/test/modules/injection_points/injection_points.c:_PG_init`），GUC 与统计设施都不装。统计用例因此要显式预加载：
 
 ```perl
 # src/test/modules/injection_points/t/001_stats.pl:23-29
@@ -484,7 +484,7 @@ $node->start;
 $node->safe_psql('postgres', 'CREATE EXTENSION injection_points;');
 ```
 
-同一个 TAP 文件还断言了统计的生死：干净重启后计数还在（`:54-57`），崩溃重启后归零（`:63-70`）。注入设施自己也有可测的行为。
+同一个 TAP 文件还断言了统计的生死：干净重启后计数还在，崩溃重启后归零（`src/test/modules/injection_points/injection_points.c:InjectionPointSharedState`）。注入设施自己也有可测的行为。
 
 ### set_local：把清理交给退出
 
@@ -512,9 +512,9 @@ injection_points_set_local(PG_FUNCTION_ARGS)
 }
 ```
 
-set_local 之后 attach 的点带一个 PID 条件——只有本进程触发它，别的会话从同一个位置穿过。运行时检查在 `src/test/modules/injection_points/injection_points.c:177-193` 的 injection_point_allowed。
+set_local 之后 attach 的点带一个 PID 条件——只有本进程触发它，别的会话从同一个位置穿过。运行时检查在 `src/test/modules/injection_points/injection_points.c:injection_point_allowed` 的 injection_point_allowed。
 
-进程退出时的兜底在 `:200-218`：before_shmem_exit 的回调逐个 detach 本进程挂的点，顺手清掉统计条目。gin 的回归用例开头就先调 set_local 再挂注入，注释原话是「for concurrency」（`src/test/modules/gin/sql/gin_incomplete_splits.sql:17-18`）。
+进程退出时的兜底在 `injection_points.c:injection_points_cleanup`：before_shmem_exit 的回调逐个 detach 本进程挂的点，顺手清掉统计条目。gin 的回归用例（`gin_incomplete_splits.sql`）开头先调 set_local 再挂注入，注释原话「for concurrency」。
 
 ### 同类的另一个：delay_execution 走钩子
 
@@ -538,9 +538,9 @@ set_local 之后 attach 的点带一个 PID 条件——只有本进程触发它
 	}
 ```
 
-开关是一个 GUC（`delay_execution.post_planning_lock_id`，零值即禁用），装钩子的位置在 `_PG_init`（`src/test/modules/delay_execution/delay_execution.c:74-95`）。窗口的控制权交给测试：另一个会话先 `pg_advisory_lock` 占住锁，本会话规划就停在那里。
+开关是一个 GUC（`delay_execution.post_planning_lock_id`，零值即禁用），装钩子的位置在 `_PG_init`（`src/test/modules/delay_execution/delay_execution.c:_PG_init`）。窗口的控制权交给测试：另一个会话先 `pg_advisory_lock` 占住锁，本会话规划就停在那里。
 
-它自带的两份 isolation 剧本拿这个窗口测分区裁剪：s1 用它把 SELECT 卡在规划之后执行之前，s2 在窗口里挂上新分区——「规划时不存在、执行时已存在」的裁剪行为就这样被钉住（`src/test/modules/delay_execution/specs/partition-addition.spec:26-38`）。
+它自带的两份 isolation 剧本拿这个窗口测分区裁剪：s1 用它把 SELECT 卡在规划之后执行之前，s2 在窗口里挂上新分区——「规划时不存在、执行时已存在」的裁剪行为就这样被钉住（`src/test/modules/delay_execution/specs/partition-addition.spec:pg_advisory_lock`）。
 
 两种造窗口的手段各有地盘：advisory lock 适合「卡在某条 SQL 的两个阶段之间」，注入点适合「卡在内核某一行的前后」。共通的是同一条纪律——时机必须是测试的输入，不是机器快慢的产物。
 
@@ -548,7 +548,7 @@ set_local 之后 attach 的点带一个 PID 条件——只有本进程触发它
 
 把五段接起来，看一个真实用例怎么按这条链。recovery 套件的 046_checkpoint_logical_slot.pl 测「检查点推进期间逻辑槽被 advance，槽的 restart_lsn 在崩溃重启后仍指向存在的 WAL 段」。
 
-它需要一个窗口：检查点算完、旧 WAL 段还没删。内核恰好在那个位置留了一个触发点（`src/backend/access/transam/xlog.c:7347`），测试侧的全部编排只有这几行：
+它需要一个窗口：检查点算完、旧 WAL 段还没删。内核恰好在那个位置留了一个触发点（`src/backend/access/transam/xlog.c:CreateCheckPoint`），测试侧的全部编排只有这几行：
 
 ```perl
 # src/test/recovery/t/046_checkpoint_logical_slot.pl:75-88
@@ -568,7 +568,7 @@ note('waiting for injection_point');
 $node->wait_for_event('checkpointer', 'checkpoint-before-old-wal-removal');
 ```
 
-attach 用 wait 动作，然后从后台会话发 CHECKPOINT，主会话用 wait_for_event 等内核真的停住。这个方法的实现就是轮询一条 SQL（`src/test/perl/PostgreSQL/Test/Cluster.pm:3245`）：等某个 backend_type 的 wait_event 变成指定名字——正是上文 wait 睡前注册的那个自定义等待事件。
+attach 用 wait 动作，然后从后台会话发 CHECKPOINT，主会话用 wait_for_event 等内核真的停住。这个方法的实现就是轮询一条 SQL（`Cluster.pm:wait_for_event`）：等某个 backend_type 的 wait_event 变成指定名字——正是上文 wait 睡前注册的那个自定义等待事件。
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:3245-3253
@@ -606,19 +606,19 @@ sequenceDiagram
     C->>C: 放行，继续删旧 WAL 段
 ```
 
-同套件的 035 在提升场景用同一手法：先开后台 psql 会话（`src/test/recovery/t/035_standby_logical_decoding.pl:1090`），再挂 promotion-after-wal-segment-cleanup 的 wait（`:1095`），提升后的那一瞬间就成了可控窗口。
+同套件的 035 在提升场景用同一手法：先开后台 psql 会话（`src/test/recovery/t/035_standby_logical_decoding.pl`），再挂 promotion-after-wal-segment-cleanup 的 wait（`injection_points_attach`），提升后的那一瞬间就成了可控窗口。
 
 内核挂载点与测试按点的配对，从树里能收出一张表：
 
 | 挂载点 | 内核位置 | 测试怎么按 |
 | --- | --- | --- |
-| `checkpoint-before-old-wal-removal` | `src/backend/access/transam/xlog.c:7347` | 046 `:77` attach wait、`:126` wakeup |
-| `restartpoint-before-slot-invalidation` | `src/backend/access/transam/xlog.c:7810` | 046 `:191` attach wait、`:215` wakeup |
-| `promotion-after-wal-segment-cleanup` | `src/backend/access/transam/xlog.c:6178` | 035 `:1095` attach wait、`:1139` wakeup |
-| `skip-log-running-xacts` | `src/backend/storage/ipc/standby.c:1292` | 035 `:263`、`:810` attach |
-| `slot-timeout-inval` | `src/backend/replication/slot.c:1804` | 044 `:80` attach |
-| `gin-leave-leaf-split-incomplete` | `src/backend/access/gin/ginbtree.c:688` | gin 回归 `:117` attach error |
-| `typecache-before-rel-type-cache-insert` | `src/backend/utils/cache/typcache.c:3075` | typcache 回归 `:17` attach error |
+| `checkpoint-before-old-wal-removal` | `src/backend/access/transam/xlog.c:CreateCheckPoint` | 046 `src/backend/access/transam/xlog.c` attach wait、`src/backend/access/transam/xlog.c:wal_consistency_checking_string` wakeup |
+| `restartpoint-before-slot-invalidation` | `src/backend/access/transam/xlog.c:CreateRestartPoint` | 046 `src/backend/access/transam/xlog.c` attach wait、`src/backend/access/transam/xlog.c` wakeup |
+| `promotion-after-wal-segment-cleanup` | `src/backend/access/transam/xlog.c:StartupXLOG` | 035 `src/backend/access/transam/xlog.c` attach wait、`src/backend/access/transam/xlog.c:ReserveXLogInsertLocation` wakeup |
+| `skip-log-running-xacts` | `src/backend/storage/ipc/standby.c:LogStandbySnapshot` | 035 `src/backend/storage/ipc/standby.c`、`src/backend/storage/ipc/standby.c:ResolveRecoveryConflictWithBufferPin` attach |
+| `slot-timeout-inval` | `src/backend/replication/slot.c:DetermineSlotInvalidationCause` | 044 `src/backend/replication/slot.c:ReplicationSlotOnDisk` attach |
+| `gin-leave-leaf-split-incomplete` | `src/backend/access/gin/ginbtree.c:ginFinishSplit` | gin 回归 `src/backend/access/gin/ginbtree.c:ginFindLeafPage` attach error |
+| `typecache-before-rel-type-cache-insert` | `src/backend/utils/cache/typcache.c:insert_rel_type_cache_if_needed` | typcache 回归 `src/backend/utils/cache/typcache.c` attach error |
 
 ## 判断清单：什么时候该动 modules
 
@@ -635,7 +635,7 @@ sequenceDiagram
 
 一条纪律同样重要：modules 里的代码也要守规矩。它们随主线编译，编译不过、内存泄漏、平台不兼容，一样拦整个构建。「反正是测试代码」在这里不是免责牌。
 
-injection_wait 连错误退出路径都处理了（PG_ENSURE_ERROR_CLEANUP 保证等待槽被清掉，`src/test/modules/injection_points/injection_points.c:316`），这正是守规矩的样子。
+injection_wait 连错误退出路径都处理了（PG_ENSURE_ERROR_CLEANUP 保证等待槽被清掉，`src/test/modules/injection_points/injection_points.c:injection_wait`），这正是守规矩的样子。
 
 ## 设施速查表
 
@@ -646,7 +646,7 @@ injection_wait 连错误退出路径都处理了（PG_ENSURE_ERROR_CLEANUP 保�
 | 在某个位置让它失败或停住 | `src/test/modules/injection_points/` | `grep -rn 'INJECTION_POINT(' src/backend` 选点，SQL 侧 attach |
 | 造「不完整状态」验证恢复 | gin、hash 的回归用例 | `src/test/modules/gin/sql/gin_incomplete_splits.sql` |
 | 要一个后台进程替身 | `src/test/modules/worker_spi/` | `worker_spi.c` 的 _PG_init 与 worker_spi_main |
-| 往 WAL 里塞自定义记录 | `src/test/modules/test_custom_rmgrs/` | `test_custom_rmgrs.c:55-72` 的注册三件 |
+| 往 WAL 里塞自定义记录 | `src/test/modules/test_custom_rmgrs/` | `test_custom_rmgrs.c:testcustomrmgrs_rmgr` 的注册三件 |
 | 直接戳内部数据结构 | test_rbtree 一族 | 各自的 PG_FUNCTION_INFO_V1 入口 |
 | 验 dump 的组合面 | `src/test/modules/test_pg_dump/` | `sql/` 建对象、`expected/` 对输出 |
 | 钉 libpq 消息时序 | `src/test/modules/libpq_pipeline/` | `t/` 驱动、`traces/` 对照 |

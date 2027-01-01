@@ -91,7 +91,7 @@ flowchart LR
 
 ## 三、Step 1：`StartTransactionCommand` — 启动事务命令
 
-源码在 `src/backend/access/transam/xact.c:3059`：
+源码在 `src/backend/access/transam/xact.c:CleanupTransaction`：
 
 ```c
 void StartTransactionCommand(void)
@@ -161,7 +161,7 @@ void StartTransactionCommand(void)
 
 ## 四、Step 2：`GetTransactionSnapshot` — 获取事务快照
 
-源码在 `src/backend/utils/time/snapmgr.c:271`：
+源码在 `src/backend/utils/time/snapmgr.c:GetTransactionSnapshot`：
 
 ```c
 Snapshot GetTransactionSnapshot(void)
@@ -213,7 +213,7 @@ Snapshot GetTransactionSnapshot(void)
 
 **`GetSnapshotData`** 是真正干活的函数——扫 `ProcArray`，计算 `xmin`（最早未完成事务）、`xmax`（下一个未分配 XID）、`activeCount`（活跃事务数）。它涉及共享内存自旋锁，是高并发下的瓶颈点（详见 `snapmgr.c` 内 `GetSnapshotData` 实现，约 100 行）。
 
-**还有 1 个相关 API**：`GetCatalogSnapshot`（`snapmgr.c:384`）——为 catalog 访问优化，比 `GetTransactionSnapshot` 更激进：
+**还有 1 个相关 API**：`GetCatalogSnapshot`（`snapmgr.c:GetCatalogSnapshot`）——为 catalog 访问优化，比 `GetTransactionSnapshot` 更激进：
 
 ```c
 Snapshot GetCatalogSnapshot(Oid relid)
@@ -237,7 +237,7 @@ Snapshot GetCatalogSnapshot(Oid relid)
 
 ## 五、Step 3：`table_open` — 打开表
 
-源码在 `src/backend/access/table/table.c:40`：
+源码在 `src/backend/access/table/table.c:table_open`：
 
 ```c
 Relation table_open(Oid relationId, LOCKMODE lockmode)
@@ -289,7 +289,7 @@ Relation relation_open(Oid relationId, LOCKMODE lockmode)
 2. **`LockRelationOid` 加表锁**：`lockmode` 通常是 `AccessShareLock`（读），`RowExclusiveLock`（写），`ShareLock` / `ExclusiveLock`（DDL 阻塞）；
 3. **加锁后再次校验**：`rd_createSubid` / `rd_droppedSubid` 记录当前 subtransaction 内的 ALTER/DROP，加锁过程中可能被并发事务改掉，要 invalidate。
 
-**`validate_relation_kind`**（`table.c:140`）：
+**`validate_relation_kind`**（`table.c:validate_relation_kind`）：
 
 ```c
 static inline void validate_relation_kind(Relation r)
@@ -327,7 +327,7 @@ static inline void validate_relation_kind(Relation r)
 
 ## 六、Step 4：`table_beginscan_catalog` — 启动 catalog 顺序扫描
 
-声明在 `src/include/access/tableam.h:888`：
+声明在 `src/include/access/tableam.h:table_beginscan_catalog`：
 
 ```c
 extern TableScanDesc table_beginscan_catalog(Relation relation, int nkeys,
@@ -346,7 +346,7 @@ TableScanDesc table_beginscan_catalog(Relation relation, int nkeys, ScanKey key)
 }
 ```
 
-**`table_beginscan`**（`tableam.h:875`）的完整签名：
+**`table_beginscan`**（`tableam.h:table_beginscan`）的完整签名：
 
 ```c
 extern TableScanDesc table_beginscan(Relation rel, Snapshot snapshot,
@@ -359,7 +359,7 @@ extern TableScanDesc table_beginscan(Relation rel, Snapshot snapshot,
 2. **`nkeys = 0`**：纯 seq scan；要加 scan key 时填正整数；
 3. **scan key 是 `ScanKeyData` 数组**：每个 key 是一个 `(attribute number, strategy number, comparison value)`；
 4. **返回值是 `TableScanDesc`**：实际是 `HeapScanDesc`（heap AM 的私有结构），包含了 `rs_ctup`（当前 tuple 缓冲）、`rs_cbuf`（当前 buffer pin）等；
-5. **heap AM 实现 `heap_beginscan`**（`heapam.c:1103`）：内部用 `pgstat_count_heap_scan` 上报统计 + 用 `ReadBuffer` 拿第一个 page；
+5. **heap AM 实现 `heap_beginscan`**（`heapam.c:heap_beginscan`）：内部用 `pgstat_count_heap_scan` 上报统计 + 用 `ReadBuffer` 拿第一个 page；
 6. **`pgstat_count_heap_scan` 自动跑**：每次 scan 都贡献 `pg_stat_user_tables.seq_scan` / `idx_scan` 计数。
 
 **`ScanKeyData` 的构造**（以 `pg_proc WHERE proname = $1 AND pronamespace = $2` 为例）：
@@ -390,7 +390,7 @@ ScanKeyInit(&key[1],
 
 ## 七、Step 5：`heap_getnext` / `heap_getnextslot` — 拉取下一条 tuple
 
-源码在 `src/backend/access/heap/heapam.c:1338` 和 `:1387`：
+源码在 `src/backend/access/heap/heapam.c:heap_endscan` 和 `src/backend/access/heap/heapam.c:heap_getnext`：
 
 ```c
 /* heap_getnext: 返回 HeapTuple（palloc'd 副本或 NULL） */
@@ -474,7 +474,7 @@ while ((tuple = heap_getnext(scan, ForwardScanDirection)) != NULL)
 
 ## 八、Step 6：`table_endscan` — 结束扫描
 
-声明在 `src/include/access/tableam.h:984`，实现在 `src/backend/access/heap/heapam.c:1299`：
+声明在 `src/include/access/tableam.h:table_endscan`，实现在 `src/backend/access/heap/heapam.c:heap_rescan`：
 
 ```c
 void heap_endscan(TableScanDesc sscan)
@@ -525,7 +525,7 @@ void heap_endscan(TableScanDesc sscan)
 
 ## 九、Step 7：`table_close` — 关闭表
 
-源码在 `src/backend/access/table/table.c:126`：
+源码在 `src/backend/access/table/table.c:table_close`：
 
 ```c
 void table_close(Relation relation, LOCKMODE lockmode)
@@ -568,7 +568,7 @@ void relation_close(Relation relation, LOCKMODE lockmode)
 
 ## 十、Step 8：`CommitTransactionCommand` — 提交事务
 
-源码在 `src/backend/access/transam/xact.c:3157`：
+源码在 `src/backend/access/transam/xact.c:SaveTransactionCharacteristics`：
 
 ```c
 void CommitTransactionCommand(void)
@@ -577,7 +577,7 @@ void CommitTransactionCommand(void)
 }
 ```
 
-`CommitTransactionCommandInternal`（`xact.c:3175`）是一个**迭代函数**，处理嵌套 subtransaction：
+`CommitTransactionCommandInternal`（`xact.c:CommitTransactionCommand`）是一个**迭代函数**，处理嵌套 subtransaction：
 
 ```c
 bool CommitTransactionCommandInternal(void)
@@ -1015,7 +1015,7 @@ void AtEOXact_Inval(bool isCommit);     /* 事务结束时处理剩余 invalidat
 
 ### 14.1 `systable_beginscan` / `systable_getnext` / `systable_endscan`（推荐用于 catalog range scan）
 
-源码在 `src/backend/access/index/genam.c:388 / 514 / 603`：
+源码在 `src/backend/access/index/genam.c:systable_beginscan` / `src/backend/access/index/genam.c:systable_getnext` / `src/backend/access/index/genam.c:systable_endscan`：
 
 ```c
 SysScanDesc systable_beginscan(Relation heapRelation,
@@ -1103,7 +1103,7 @@ IndexOnlyScanDesc = table_beginscan_index(...);
 
 ### 14.5 TID range scan（`heap_getnextslot_tidrange`）
 
-源码在 `src/backend/access/heap/heapam.c:1490`：
+源码在 `src/backend/access/heap/heapam.c:heap_set_tidrange`：
 
 ```c
 HeapTuple heap_getnextslot_tidrange(TableScanDesc sscan, ScanDirection direction, TupleTableSlot *slot);
@@ -1201,7 +1201,7 @@ scan = systable_beginscan(rel, staoid, true, snapshot, 1, key);
 
 ### 15.3 autovacuum 选 worker
 
-源码在 `src/backend/postmaster/autovacuum.c:2241 / 2545`：
+源码在 `src/backend/postmaster/autovacuum.c:do_autovacuum`：
 
 ```c
 PushActiveSnapshot(GetTransactionSnapshot());
@@ -1330,65 +1330,65 @@ CommandCounterIncrement();   /* 一次 */
 ## 源码引用索引
 
 **事务控制：**
-- `src/backend/access/transam/xact.c:3059 (StartTransactionCommand)` — 14 个 blockState 分发
-- `src/backend/access/transam/xact.c:3157 (CommitTransactionCommand)` — 迭代 wrapper
-- `src/backend/access/transam/xact.c:3175 (CommitTransactionCommandInternal)` — 嵌套处理
-- `src/backend/access/transam/xact.c:3451 (AbortCurrentTransaction)` — 失败回滚
+- `src/backend/access/transam/xact.c:StartTransactionCommand` — 14 个 blockState 分发
+- `src/backend/access/transam/xact.c:CommitTransactionCommand` — 迭代 wrapper
+- `src/backend/access/transam/xact.c:CommitTransactionCommandInternal` — 嵌套处理
+- `src/backend/access/transam/xact.c:AbortCurrentTransaction` — 失败回滚
 
 **快照：**
-- `src/backend/utils/time/snapmgr.c:271 (GetTransactionSnapshot)` — 首次 vs 后续
-- `src/backend/utils/time/snapmgr.c:384 (GetCatalogSnapshot)` — catalog 专用
+- `src/backend/utils/time/snapmgr.c:GetTransactionSnapshot` — 首次 vs 后续
+- `src/backend/utils/time/snapmgr.c:GetCatalogSnapshot` — catalog 专用
 - `src/backend/utils/time/snapmgr.c (GetSnapshotData)` — ProcArray 扫
 
 **表 AM 抽象层：**
-- `src/backend/access/table/table.c:40 (table_open)` — 严格入口
-- `src/backend/access/table/table.c:83 (table_openrv)` — RangeVar 入口
-- `src/backend/access/table/table.c:103 (table_openrv_extended)` — 扩展入口
-- `src/backend/access/table/table.c:126 (table_close)` — 关闭入口
+- `src/backend/access/table/table.c:table_open` — 严格入口
+- `src/backend/access/table/table.c:table_openrv` — RangeVar 入口
+- `src/backend/access/table/table.c:table_openrv_extended` — 扩展入口
+- `src/backend/access/table/table.c:table_close` — 关闭入口
 - `src/backend/access/table/table.c (try_table_open)` — 容错版本
-- `src/include/access/tableam.h:875 (table_beginscan)` — 完整签名
-- `src/include/access/tableam.h:888 (table_beginscan_catalog)` — catalog 专用
-- `src/include/access/tableam.h:984 (table_endscan)` — 扫描关闭
+- `src/include/access/tableam.h:table_beginscan` — 完整签名
+- `src/include/access/tableam.h:table_beginscan_catalog` — catalog 专用
+- `src/include/access/tableam.h:table_endscan` — 扫描关闭
 
 **heap AM 实现：**
-- `src/backend/access/heap/heapam.c:1103 (heap_beginscan)` — heap 实现
-- `src/backend/access/heap/heapam.c:1299 (heap_endscan)` — 释放 buffer pin
-- `src/backend/access/heap/heapam.c:1338 (heap_getnext)` — 返回 HeapTuple
-- `src/backend/access/heap/heapam.c:1387 (heap_getnextslot)` — 零拷贝 slot
-- `src/backend/access/heap/heapam.c:1490 (heap_getnextslot_tidrange)` — TID 范围
+- `src/backend/access/heap/heapam.c:heap_beginscan` — heap 实现
+- `src/backend/access/heap/heapam.c:heap_endscan` — 释放 buffer pin
+- `src/backend/access/heap/heapam.c:heap_getnext` — 返回 HeapTuple
+- `src/backend/access/heap/heapam.c:heap_getnextslot` — 零拷贝 slot
+- `src/backend/access/heap/heapam.c:heap_getnextslot_tidrange` — TID 范围
 - `src/backend/access/heap/heapam.c (heapgettup / heapgettup_pagemode)` — 内部实现
 - `src/backend/access/heap/heapam.c (heap_beginscan_bitmap)` — bitmap scan
 
 **SysCache / CatCache：**
-- `src/backend/utils/cache/syscache.c:208 (SearchSysCache)` — 4 key 通用版
-- `src/backend/utils/cache/syscache.c:221 (SearchSysCache1)` — 1 key
-- `src/backend/utils/cache/syscache.c:232 (SearchSysCache2)` — 2 key
-- `src/backend/utils/cache/syscache.c:243 (SearchSysCache3)` — 3 key
-- `src/backend/utils/cache/syscache.c:254 (SearchSysCache4)` — 4 key
-- `src/backend/utils/cache/syscache.c:269 (ReleaseSysCache)` — 释放
-- `src/backend/utils/cache/syscache.c:287 (SearchSysCacheLocked1)` — 不加 ref count
-- `src/backend/utils/cache/syscache.c:379 (SearchSysCacheCopy)` — palloc'd 副本
-- `src/backend/utils/cache/syscache.c:404 (SearchSysCacheLockedCopy1)` — 锁定版副本
-- `src/backend/utils/cache/syscache.c:425 (SearchSysCacheExists)` — 只检查存在
-- `src/backend/utils/cache/syscache.c:519 (SearchSysCacheExistsAttName)` — 跳过 attisdropped
+- `src/backend/utils/cache/syscache.c:SearchSysCache` — 4 key 通用版
+- `src/backend/utils/cache/syscache.c:SearchSysCache1` — 1 key
+- `src/backend/utils/cache/syscache.c:SearchSysCache2` — 2 key
+- `src/backend/utils/cache/syscache.c:SearchSysCache3` — 3 key
+- `src/backend/utils/cache/syscache.c:SearchSysCache4` — 4 key
+- `src/backend/utils/cache/syscache.c:ReleaseSysCache` — 释放
+- `src/backend/utils/cache/syscache.c:SearchSysCacheLocked1` — 不加 ref count
+- `src/backend/utils/cache/syscache.c:SearchSysCacheCopy` — palloc'd 副本
+- `src/backend/utils/cache/syscache.c:SearchSysCacheLockedCopy1` — 锁定版副本
+- `src/backend/utils/cache/syscache.c:SearchSysCacheExists` — 只检查存在
+- `src/backend/utils/cache/syscache.c:SearchSysCacheExistsAttName` — 跳过 attisdropped
 - `src/backend/utils/cache/catcache.c (SearchCatCache / ReleaseCatCache / CatalogCacheFlushCatalog)` — CatCache 底层
 - `src/backend/utils/cache/relcache.c (RelationIdGetRelation / RelationBuildDesc / RelationCacheInvalidateEntry)` — RelationCache
 - `src/backend/utils/cache/plancache.c (CachedPlan / GetCachedPlan / SaveCachedPlan)` — PlanCache
 - `src/backend/utils/cache/inval.c (CacheInvalidateHeapTuple / AcceptInvalidationMessages / AtEOXact_Inval)` — invalidation
 
 **其他读取 API：**
-- `src/backend/access/index/genam.c:388 (systable_beginscan)` — catalog range scan
-- `src/backend/access/index/genam.c:514 (systable_getnext)` — 拉 tuple
-- `src/backend/access/index/genam.c:603 (systable_endscan)` — 关闭
-- `src/backend/access/index/genam.c:650 (systable_beginscan_ordered)` — 有序版本
+- `src/backend/access/index/genam.c:systable_beginscan` — catalog range scan
+- `src/backend/access/index/genam.c:systable_getnext` — 拉 tuple
+- `src/backend/access/index/genam.c:systable_endscan` — 关闭
+- `src/backend/access/index/genam.c:systable_beginscan_ordered` — 有序版本
 - `src/backend/access/index/indexam.c (index_beginscan / index_getnext / index_endscan)` — 普通索引
 
 **真实生产案例：**
 - `src/backend/commands/vacuum.c (vacuum 读 pg_class)` — 9 步完整流程
 - `src/backend/commands/analyze.c (analyze 读 pg_statistic)` — systable scan
-- `src/backend/postmaster/autovacuum.c:2241 / 2545 (autovacuum worker)` — 无 StartTransactionCommand
+- `src/backend/postmaster/autovacuum.c:do_autovacuum` (autovacuum worker) — 无 StartTransactionCommand
 - `src/backend/replication/logical/launcher.c (ApplyLauncherMain 读 pg_subscription)` — launcher 主循环
-- `src/backend/access/transam/parallel.c:229 (parallel worker 读 catalog)` — 并行 worker
+- `src/backend/access/transam/parallel.c:InitializeParallelDSM` (parallel worker 读 catalog) — 并行 worker
 
 ---
 

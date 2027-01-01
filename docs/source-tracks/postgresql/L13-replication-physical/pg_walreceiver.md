@@ -120,7 +120,7 @@ static WalReceiverFunctionsType PQWalReceiverFunctions = {
 };
 ```
 
-业务代码里调 `walrcv_connect(...)`，实际被 `src/include/replication/walreceiver.h:442` 的宏改写成了 `WalReceiverFunctions->walrcv_connect(...)`。这么绕一层，是为了不让 server 直接链 libpq——后端进程不需要它。
+业务代码里调 `walrcv_connect(...)`，实际被 `src/include/replication/walreceiver.h:walrcv_connect` 的宏改写成了 `WalReceiverFunctions->walrcv_connect(...)`。这么绕一层，是为了不让 server 直接链 libpq——后端进程不需要它。
 
 真正建连的地方：
 
@@ -148,13 +148,13 @@ PG 18 里这三层的行号是确定的：
 
 | 层次 | 位置 | 职责 |
 | --- | --- | --- |
-| 第一层 | `src/backend/replication/walreceiver.c:316` | 断线后重连并等待 startup 给新起点 |
-| 第二层 | `src/backend/replication/walreceiver.c:497` | 一次流复制的完整生命周期 |
-| 第三层 | `src/backend/replication/walreceiver.c:538` | 把 socket 里的数据一条条抠出来 |
+| 第一层 | `src/backend/replication/walreceiver.c:WalReceiverMain` | 断线后重连并等待 startup 给新起点 |
+| 第二层 | 同上 | 一次流复制的完整生命周期 |
+| 第三层 | 同上 | 把 socket 里的数据一条条抠出来 |
 
-需要订正原文的一处描述：原文说「第一层循环是控制循环，负责挂起和监听 socket 是否有数据到来」，但在 PG 18 里，**挂起与监听 socket 发生在第三层循环末尾**的 `WaitLatchOrSocket()` 里（`src/backend/replication/walreceiver.c:604`）。
+需要订正原文的一处描述：原文说「第一层循环是控制循环，负责挂起和监听 socket 是否有数据到来」，但在 PG 18 里，**挂起与监听 socket 发生在第三层循环末尾**的 `WaitLatchOrSocket()` 里（`src/backend/replication/walreceiver.c:WalReceiverMain`）。
 
-第一层真正干的是「重连 + 等新指令」，等指令靠的是 `WalRcvWaitForStartPosition()`（`src/backend/replication/walreceiver.c:731`）。
+第一层真正干的是「重连 + 等新指令」，等指令靠的是 `WalRcvWaitForStartPosition()`（`src/backend/replication/walreceiver.c:WalRcvWaitForStartPosition`）。
 
 第三层为什么必须存在？因为一次 `walrcv_receive()` 返回的往往只是一条 COPY 报文，而 socket buffer 里可能还压着好几条。必须把 buffer 抽干，才能进入后面的 flush 和 nap 逻辑。
 
@@ -322,13 +322,13 @@ ProcessWalSndrMessage-->|收到心跳|XLogWalRcvSendReply-->loop
 
 | 位置 | 在备库代表什么 | 谁能推进它 |
 | --- | --- | --- |
-| write | WAL 字节已经 `pg_pwrite` 进 `pg_wal` 段文件（可能还在 page cache） | `XLogWalRcvWrite()`，见 `src/backend/replication/walreceiver.c:976` |
-| flush | 已经 `fsync` 到盘，掉电不丢 | `XLogWalRcvFlush()`，见 `src/backend/replication/walreceiver.c:1071` |
+| write | WAL 字节已经 `pg_pwrite` 进 `pg_wal` 段文件（可能还在 page cache） | `XLogWalRcvWrite()`，见 `src/backend/replication/walreceiver.c:XLogWalRcvWrite` |
+| flush | 已经 `fsync` 到盘，掉电不丢 | `XLogWalRcvFlush()`，见 `src/backend/replication/walreceiver.c:XLogWalRcvFlush` |
 | apply | startup 进程已经 redo 完，数据可见 | `GetXLogReplayRecPtr()`，由 startup 进程推进 |
 
 关键差别在 flush：只有 flush 之后的数据，主库重启才一定还能给备库补上；write 位置的数据在主库 crash 后可能已经从 `pg_wal` 里被清掉了。
 
-还有一个 PG 18 才有的细节：`XLogWalRcvWrite()` 写完之后额外更新了 `WalRcv->writtenUpto`（`src/backend/replication/walreceiver.c:1052`），这是一个 `pg_atomic_uint64`，**不需要拿 spinlock 就能读**。
+还有一个 PG 18 才有的细节：`XLogWalRcvWrite()` 写完之后额外更新了 `WalRcv->writtenUpto`（`src/backend/replication/walreceiver.c:XLogWalRcvWrite`），这是一个 `pg_atomic_uint64`，**不需要拿 spinlock 就能读**。
 
 flush 位置则相反，要走 `walrcv->mutex` 更新 `flushedUpto`。这个区分对「备库还没 fsync，但主库已经看到 write 位置」的场景有直接影响。
 
@@ -463,7 +463,7 @@ psql -c "SELECT application_name, state, sync_state, sync_priority,
 
 5. 开 `log_min_messages = debug2` 后，walreceiver 会打 `sending write %X/%X flush %X/%X apply %X/%X`，能逐条看到回报报文的内容。
 
-6. `ps` 里 walreceiver 的进程标题会显示 `streaming X/X`（`src/backend/replication/walreceiver.c:1103`），一眼看出进度。
+6. `ps` 里 walreceiver 的进程标题会显示 `streaming X/X`（`src/backend/replication/walreceiver.c:XLogWalRcvFlush`），一眼看出进度。
 
 ## 取舍与代价
 
@@ -491,9 +491,9 @@ walreceiver 传的只是 `fallback_application_name`（`cluster_name` 或字面�
 
 **上游还没追上来时的等待**。级联复制里，下游备库的起点可能已经超过上游主库的 flush 位置，这时不能直接 START_REPLICATION。
 
-PG 18 在 `src/backend/replication/walreceiver.c:386` 起处理了这种情况：等上游追上来，并受 `wal_receiver_timeout` 约束，超时就报 `terminating walreceiver due to timeout while waiting for upstream to catch up`。
+PG 18 在 `src/backend/replication/walreceiver.c:WalReceiverMain` 起处理了这种情况：等上游追上来，并受 `wal_receiver_timeout` 约束，超时就报 `terminating walreceiver due to timeout while waiting for upstream to catch up`。
 
-**临时复制槽的名字**。`primary_slot_name` 没配但开了 `wal_receiver_create_temp_slot` 时，walreceiver 会自己建一个叫 `pg_walreceiver_<pid>` 的临时槽（`src/backend/replication/walreceiver.c:441`）。
+**临时复制槽的名字**。`primary_slot_name` 没配但开了 `wal_receiver_create_temp_slot` 时，walreceiver 会自己建一个叫 `pg_walreceiver_<pid>` 的临时槽（`src/backend/replication/walreceiver.c:WalReceiverMain`）。
 
 这个槽随进程一起消失，所以它**不保留 WAL**——主库随时可以清理。用临时槽等于放弃了槽最主要的作用。
 

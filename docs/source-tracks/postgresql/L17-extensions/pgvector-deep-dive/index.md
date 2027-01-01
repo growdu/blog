@@ -94,7 +94,7 @@ timeline
 ### 2.2 关键人物
 
 | 人物 | 角色 | 贡献 |
-|---|---|---|
+| --- | --- | --- |
 | **Andrew Kane** | Creator | 整个 pgvector 维护 |
 | **Heikki Linnakangas** | Reviewer | PG 集成 + HNSW |
 | **Nathan Bossons** | Contributor | sparsevec |
@@ -272,7 +272,7 @@ WITH (lists = 100);  -- cluster 数（推荐 sqrt(rows)）
 ### 5.3 IVFFlat vs HNSW
 
 | 维度 | HNSW | IVFFlat |
-|---|---|---|
+| --- | --- | --- |
 | 索引构建 | 慢（5x） | 快 |
 | 搜索时间 | 快 | 中 |
 | 内存占用 | 大 | 小 |
@@ -298,7 +298,7 @@ flowchart TB
 ### 6.1 4 种距离
 
 | 距离 | 公式 | 适用 |
-|---|---|---|
+| --- | --- | --- |
 | **L2** | `sqrt(Σ(a-b)²)` | 通用 |
 | **cosine** | `1 - dot(a,b)/(‖a‖·‖b‖)` | text embedding |
 | **inner product** | `-dot(a,b)` | 已经归一化的向量 |
@@ -405,7 +405,7 @@ LIMIT 5;
 ### 7.5 三种量化对比
 
 | 维度 | vector | halfvec | bit | sparsevec |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 精度 | float32 | float16 | 1bit | float32 稀疏 |
 | 存储 | 6 KB / 1k | 3 KB | 128 B | 0-100 KB |
 | 距离 | L2/cos/IP/L1 | L2/cos/IP | Hamming | L2/IP |
@@ -513,7 +513,7 @@ flowchart TB
 ### 9.2 性能基准（pgvector 0.7, HNSW）
 
 | 数据集 | 大小 | build | query (recall@10=0.95) |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | ann-bench 1M | 1M x 100d | 5 min | 0.5 ms |
 | ann-bench 10M | 10M x 100d | 50 min | 1 ms |
 | OpenAI 5K x 1536 | 5K | 30 s | 0.5 ms |
@@ -586,7 +586,7 @@ class Job(Base):
 ### 11.1 pgvector vs Qdrant / Milvus
 
 | 维度 | pgvector | Milvus | Qdrant |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 部署 | PG 一份 | 独立集群 | 独立集群 |
 | SQL 兼容 | ✅ | ❌ | ❌ |
 | 事务 | ✅ | ❌ | ❌ |

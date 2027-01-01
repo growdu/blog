@@ -80,7 +80,7 @@ STRICT VOLATILE
 AS 'pg_logical_emit_message_bytea';
 ```
 
-`LANGUAGE INTERNAL` 说明它们直接映射内核 C 函数，落点在 logicalfuncs.c：bytea 版直接调 `LogLogicalMessage`（logicalfuncs.c:376-377），text 版转手调用 bytea 版（logicalfuncs.c:382-386），两个签名共用同一条写入路径。
+`LANGUAGE INTERNAL` 说明它们直接映射内核 C 函数，落点在 logicalfuncs.c：bytea 版直接调 `LogLogicalMessage`（`pg_logical_emit_message_bytea`），text 版转手调用 bytea 版（`logicalfuncs.c:pg_logical_emit_message_text`），两个签名共用同一条写入路径。
 
 ### LogLogicalMessage 走读
 
@@ -130,13 +130,13 @@ LogLogicalMessage(const char *prefix, const char *message, size_t size,
 }
 ```
 
-第一段是事务型消息的入场条件（message.c:52-56）：断言当前处于事务状态，然后调用 `GetCurrentTransactionId()`。这行不看返回值，目的只有一个——把 XID 分配出来，让消息挂到当前事务名下，这是解码端能按事务重组它的前提。
+第一段是事务型消息的入场条件（`message.c:LogLogicalMessage`）：断言当前处于事务状态，然后调用 `GetCurrentTransactionId()`。这行不看返回值，目的只有一个——把 XID 分配出来，让消息挂到当前事务名下，这是解码端能按事务重组它的前提。
 
-第二段组装头部（message.c:58-62）。`prefix_size = strlen(prefix) + 1` 旁边写着「trailing zero is critical」：前缀按 C 字符串存，解码端用 `message + prefix_size` 切出 payload，尾部零字节就是切分依据（decode.c:650-655）。
+第二段组装头部（`message.c:LogLogicalMessage`）。`prefix_size = strlen(prefix) + 1` 旁边写着「trailing zero is critical」：前缀按 C 字符串存，解码端用 `message + prefix_size` 切出 payload，尾部零字节就是切分依据（`decode.c:logicalmsg_decode`）。
 
-第三段是标准 XLog 插入三连（message.c:64-72）：`XLogRegisterData` 注册三次，头部、prefix、payload 按序拼进同一条记录；`XLogSetRecordFlags(XLOG_INCLUDE_ORIGIN)` 让记录带上 replication origin，解码时可以按 origin 过滤。
+第三段是标准 XLog 插入三连（`message.c:LogLogicalMessage`）：`XLogRegisterData` 注册三次，头部、prefix、payload 按序拼进同一条记录；`XLogSetRecordFlags(XLOG_INCLUDE_ORIGIN)` 让记录带上 replication origin，解码时可以按 origin 过滤。
 
-最后一段是 flush 的全部语义（message.c:78-79）：只有非事务型且调用方显式要求时才 `XLogFlush(lsn)`。事务型没有这个选项，它的落盘时机跟着事务提交走。
+最后一段是 flush 的全部语义（`message.c:LogLogicalMessage`）：只有非事务型且调用方显式要求时才 `XLogFlush(lsn)`。事务型没有这个选项，它的落盘时机跟着事务提交走。
 
 ### WAL 记录里装了什么
 
@@ -158,7 +158,7 @@ typedef struct xl_logical_message
 
 WAL 里没有 SQL 文本也没有 tuple：四个字段的头部加一段柔性数组，prefix 连同零字节放在 `message[]` 开头，payload 紧跟其后。
 
-`pg_waldump` 能直接看到这条记录，logicalmsg_desc 把 transactional 标记、prefix 与 payload 的 hex 逐字节打出来（src/backend/access/rmgrdesc/logicalmsgdesc.c:19-41）。
+`pg_waldump` 能直接看到这条记录，logicalmsg_desc 把 transactional 标记、prefix 与 payload 的 hex 逐字节打出来（`src/backend/access/rmgrdesc/logicalmsgdesc.c:logicalmsg_desc`）。
 
 ### 物理恢复为什么是 no-op
 
@@ -206,7 +206,7 @@ LOGICALMSG_ID 这个资源管理器的解码职责注册在一行宏里：
 PG_RMGR(RM_LOGICALMSG_ID, "LogicalMessage", logicalmsg_redo, logicalmsg_desc, logicalmsg_identify, NULL, NULL, NULL, logicalmsg_decode)
 ```
 
-`LogicalDecodingProcessRecord` 按记录的 rmid 取 `RmgrData`，`rm_decode` 非空就直接调（decode.c:88-119）。message 记录进了解码循环，第一站就是 `logicalmsg_decode`。
+`LogicalDecodingProcessRecord` 按记录的 rmid 取 `RmgrData`，`rm_decode` 非空就直接调（`decode.c:LogicalDecodingProcessRecord`）。message 记录进了解码循环，第一站就是 `logicalmsg_decode`。
 
 ### 五道检查走读
 
@@ -287,13 +287,13 @@ logicalmsg_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 
 这段代码有五道检查，按顺序过：
 
-1. op code 校验（decode.c:596-597）：不是 `XLOG_LOGICAL_MESSAGE` 直接 ERROR。
-2. 快照门槛（decode.c:601-603）：`SnapBuildCurrentState` 没到 `SNAPBUILD_FULL_SNAPSHOT` 就返回，消息再急也得等解码上下文就绪。
-3. 数据库与 origin 过滤（decode.c:607-609）：`dbId` 不匹配当前槽的数据库直接丢；插件注册了 `filter_by_origin_cb` 也在这里生效。
-4. 事务性分支（decode.c:611-617）：事务型走 `SnapBuildProcessChange`，返回 false 说明事务不在输出范围，消息跟着丢；非事务型要求快照已到 `SNAPBUILD_CONSISTENT` 且 LSN 不在 skip 区间。
-5. fast_forward（decode.c:624-637）：只推进槽位不解码的模式下提前返回，但非事务型消息要置 `processing_required`，让调用方知道槽上有东西可读。
+1. op code 校验（`decode.c:logicalmsg_decode`）：不是 `XLOG_LOGICAL_MESSAGE` 直接 ERROR。
+2. 快照门槛：`SnapBuildCurrentState` 没到 `SNAPBUILD_FULL_SNAPSHOT` 就返回，消息再急也得等解码上下文就绪。
+3. 数据库与 origin 过滤：`dbId` 不匹配当前槽的数据库直接丢；插件注册了 `filter_by_origin_cb` 也在这里生效。
+4. 事务性分支：事务型走 `SnapBuildProcessChange`，返回 false 说明事务不在输出范围，消息跟着丢；非事务型要求快照已到 `SNAPBUILD_CONSISTENT` 且 LSN 不在 skip 区间。
+5. fast_forward：只推进槽位不解码的模式下提前返回，但非事务型消息要置 `processing_required`，让调用方知道槽上有东西可读。
 
-走到末尾（decode.c:647-655）：非事务型补一份独立快照 `SnapBuildGetOrBuildSnapshot`，事务型保持 NULL——后者用 reorder buffer 维护的事务快照。两条路最后都汇进 `ReorderBufferQueueMessage`。
+走到末尾（`decode.c:logicalmsg_decode`）：非事务型补一份独立快照 `SnapBuildGetOrBuildSnapshot`，事务型保持 NULL——后者用 reorder buffer 维护的事务快照。两条路最后都汇进 `ReorderBufferQueueMessage`。
 
 ### 分叉判定图
 
@@ -359,7 +359,7 @@ ReorderBufferQueueMessage(ReorderBuffer *rb, TransactionId xid,
 	}
 ```
 
-消息被包成 `REORDER_BUFFER_CHANGE_MESSAGE` 类型的 change（reorderbuffer.c:896），内容拷进 reorder buffer 的内存上下文，再按普通 change 排进事务（reorderbuffer.c:902）。它从此跟 INSERT/UPDATE 一样等待提交。
+消息被包成 `REORDER_BUFFER_CHANGE_MESSAGE` 类型的 change，内容拷进 reorder buffer 的内存上下文，再按普通 change 排进事务（`reorderbuffer.c:ReorderBufferQueueMessage`）。它从此跟 INSERT/UPDATE 一样等待提交。
 
 后半段是非事务型，行为完全不同：
 
@@ -393,7 +393,7 @@ ReorderBufferQueueMessage(ReorderBuffer *rb, TransactionId xid,
 	}
 ```
 
-没有排队这一步。`SetupHistoricSnapshot` 拉起快照后直接调 `rb->message`（reorderbuffer.c:921）——解码读到这条记录的瞬间，回调就发生了。xid 有效才去查 txn（reorderbuffer.c:914-915），所以下游拿到的 `txn` 参数可能是 NULL。
+没有排队这一步。`SetupHistoricSnapshot` 拉起快照后直接调 `rb->message`——解码读到这条记录的瞬间，回调就发生了。xid 有效才去查 txn（`reorderbuffer.c:ReorderBufferQueueMessage`），所以下游拿到的 `txn` 参数可能是 NULL。
 
 ### 提交时怎么回放
 
@@ -428,11 +428,11 @@ ReorderBufferApplyMessage(ReorderBuffer *rb, ReorderBufferTXN *txn,
 }
 ```
 
-按是否处于流式回放，走 `rb->stream_message` 或 `rb->message`（reorderbuffer.c:2103-2110）。还有一处容易漏：能被流式输出的资格在这里登记（reorderbuffer.c:838-847），MESSAGE 与 INSERT/UPDATE/DELETE 并列——流式路径从一开始就把消息当成普通变更。
+按是否处于流式回放，走 `rb->stream_message` 或 `rb->message`（`reorderbuffer.c:ReorderBufferApplyMessage`）。还有一处容易漏：能被流式输出的资格在这里登记（`ReorderBufferQueueChange`），MESSAGE 与 INSERT/UPDATE/DELETE 并列——流式路径从一开始就把消息当成普通变更。
 
 ### wrapper 层：错误上下文与输出状态
 
-ReorderBuffer 不直接调插件。logical.c 把插件回调包了一层 wrapper 再注册到 reorder buffer 上（logical.c:320），流式侧对应 `stream_message_cb_wrapper`（logical.c:353）：
+ReorderBuffer 不直接调插件。logical.c 把插件回调包了一层 wrapper 再注册到 reorder buffer 上，流式侧对应 `stream_message_cb_wrapper`（`logical.c:stream_message_cb_wrapper`）：
 
 ```c
 /* src/backend/replication/logical/logical.c:1326-1361（节选） */
@@ -515,9 +515,9 @@ pgoutput_message(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 }
 ```
 
-第一个条件（pgoutput.c:1729-1730）：`data->messages` 没开直接 return。这个开关默认 false（pgoutput.c:303），订阅端在 START_REPLICATION 的选项里显式给 `messages true` 才打开（pgoutput.c:367-375）。**有能力发送，不等于默认发送。**
+第一个条件（`pgoutput.c:pgoutput_message`）：`data->messages` 没开直接 return。这个开关默认 false，订阅端在 START_REPLICATION 的选项里显式给 `messages true` 才打开（`pgoutput.c:parse_output_parameters`）。**有能力发送，不等于默认发送。**
 
-剩下的逻辑处理事务边界：流式模式下记下 xid（pgoutput.c:1736-1737）；事务型消息若 BEGIN 还没发过，先补一条 BEGIN（pgoutput.c:1742-1748）；然后 PrepareWrite、`logicalrep_write_message`、Write 三连，把消息写进输出流。
+剩下的逻辑处理事务边界：流式模式下记下 xid；事务型消息若 BEGIN 还没发过，先补一条 BEGIN（`pgoutput.c:pgoutput_message`）；然后 PrepareWrite、`logicalrep_write_message`、Write 三连，把消息写进输出流。
 
 ### 线路协议里的 M 消息
 
@@ -567,7 +567,7 @@ typedef enum LogicalRepMsgType
 	LOGICAL_REP_MSG_MESSAGE = 'M',
 ```
 
-线上格式与协议文档一一对应：`M` 开头（logicalproto.h:68），流式时才带 xid（proto.c:652-654），一个字节的 flags 用 `MESSAGE_TRANSACTIONAL`（`1<<0`，proto.c:28）标记事务性（proto.c:649-650），随后是 LSN、prefix、长度与 payload。逻辑消息是协议里的正式消息类型，不是私有扩展字段。
+线上格式与协议文档一一对应：`M` 开头（`logicalproto.h:LOGICAL_REP_MSG_MESSAGE`），流式时才带 xid；flags 用 `MESSAGE_TRANSACTIONAL`（`1<<0`）标记事务性，随后是 LSN、prefix、长度与 payload。逻辑消息是协议里的正式消息类型，不是私有扩展字段。
 
 ### 订阅端怎么收到
 
@@ -601,7 +601,7 @@ sequenceDiagram
 			break;
 ```
 
-注释原文说得很清楚：内建逻辑复制还没有使用 generic logical messages，用这个输出插件的其他应用可以用（worker.c:3459-3463）。所以现状是四段通了、最后一段空着：写 WAL、解码、pgoutput 编码、协议传输都已实现，把 `M` 转成任何语义动作这一步不存在。
+注释原文说得很清楚：内建逻辑复制还没有使用 generic logical messages，用这个输出插件的其他应用可以用（`worker.c`）。所以现状是四段通了、最后一段空着：写 WAL、解码、pgoutput 编码、协议传输都已实现，把 `M` 转成任何语义动作这一步不存在。
 
 想做 DDL 复制或应用级事件落库，订阅端的 apply 逻辑要自己扩展：payload 格式、过滤与路由、执行器、幂等策略，都在 `apply_dispatch` 之外自己写。
 
@@ -620,13 +620,13 @@ flowchart LR
   NQ --> NO["回滚拦不住<br/>flush=true 可等落盘"]
 ```
 
-事务型随事务提交一起输出，随回滚一起消失（message.c:17-23）；非事务型不进 reorder buffer，解码读到就回调，回滚拦不住。选哪个，取决于你要的是「跟数据变更绑在一起」，还是「到了就发」。
+事务型随事务提交一起输出，随回滚一起消失（`message.c`）；非事务型不进 reorder buffer，解码读到就回调，回滚拦不住。选哪个，取决于你要的是「跟数据变更绑在一起」，还是「到了就发」。
 
 ## 使用边界与常见误区
 
 ### prefix 要唯一
 
-prefix 是插件的寻址字段，文件头注释建议直接用扩展名（message.c:25-27）。多个模块往同一条解码流里发消息时靠 prefix 区分归属，撞了 prefix 的两个插件会互相收到对方的消息。
+prefix 是插件的寻址字段，文件头注释建议直接用扩展名（`message.c`）。多个模块往同一条解码流里发消息时靠 prefix 区分归属，撞了 prefix 的两个插件会互相收到对方的消息。
 
 ### WAL 成本
 
@@ -636,11 +636,11 @@ prefix 是插件的寻址字段，文件头注释建议直接用扩展名（mess
 
 | 常见说法 | 实际情况 |
 | --- | --- |
-| 它把一条 SQL 写进了 WAL | 写的是 xl_logical_message 结构，payload 是任意字节（message.h:17-28） |
-| 发了消息订阅端就会执行 | 订阅端对 M 消息直接 break（worker.c:3457-3464） |
-| 它会影响崩溃恢复 | redo 是 no-op，只校验 op code（message.c:84-95） |
-| 非事务型消息也挂在事务上 | 非事务型可以没有 XID，回调时 txn 可为 NULL（reorderbuffer.c:914-915） |
-| flush 对所有消息都生效 | 只对非事务型有效，事务型跟着事务提交落盘（message.c:78-79） |
+| 它把一条 SQL 写进了 WAL | 写的是 xl_logical_message 结构，payload 是任意字节（`message.h:xl_logical_message`） |
+| 发了消息订阅端就会执行 | 订阅端对 M 消息直接 break（`worker.c`） |
+| 它会影响崩溃恢复 | redo 是 no-op，只校验 op code（`message.c:logicalmsg_redo`） |
+| 非事务型消息也挂在事务上 | 非事务型可以没有 XID，回调时 txn 可为 NULL（`reorderbuffer.c:ReorderBufferQueueMessage`） |
+| flush 对所有消息都生效 | 只对非事务型有效，事务型跟着事务提交落盘（`message.c:LogLogicalMessage`） |
 
 ## 总结
 
@@ -648,12 +648,12 @@ prefix 是插件的寻址字段，文件头注释建议直接用扩展名（mess
 
 | 维度 | transactional=true | transactional=false |
 | --- | --- | --- |
-| XID | 发送时强制分配（message.c:52-56） | 可以没有，回调时 txn 可为 NULL |
+| XID | 发送时强制分配（`message.c:LogLogicalMessage`） | 可以没有，回调时 txn 可为 NULL |
 | 是否进 reorder buffer | 进，作为 REORDER_BUFFER_CHANGE_MESSAGE 攒着 | 不进 |
 | 输出时机 | 与同事务 DML 一起，按提交序在 COMMIT 时输出 | 解码读到该记录立即输出 |
-| 使用的快照 | reorder buffer 维护的事务快照 | 解码时取一致快照（decode.c:647-648） |
+| 使用的快照 | reorder buffer 维护的事务快照 | 解码时取一致快照（`decode.c:logicalmsg_decode`） |
 | 事务回滚 | 消息随事务一起丢弃 | 照常输出 |
-| flush 参数 | 无效果，落盘跟着事务提交 | flush=true 时立即 XLogFlush（message.c:78-79） |
+| flush 参数 | 无效果，落盘跟着事务提交 | flush=true 时立即 XLogFlush（`LogLogicalMessage`） |
 | 典型用途 | DDL 事件、业务事件、outbox | 心跳、slot 推进、无事务即时报送 |
 
 顺着 L14.1「解码与输出插件」这一组往下读，下一篇看[《pgoutput：变更可见性调用栈》](pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/index.md)：本文把消息送进协议流，下一篇顺着 pgoutput 处理 DML 的调用栈走到 HeapTupleSatisfiesVisibility，看变更发出前还要过哪道可见性判断。

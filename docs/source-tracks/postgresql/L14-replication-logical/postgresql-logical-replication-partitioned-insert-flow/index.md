@@ -12,12 +12,12 @@ description: "主要源码路径： - ~/cwork/postgresql/src/backend/replication
 > 那一篇讲了 apply worker 大致怎么处理分区表 INSERT。本文把每条 message、每个函数调用、每次 attr map 翻译、每个 relkind 检查全部画到源码级。
 
 主要源码路径：
-- `~/cwork/postgresql/src/backend/replication/pgoutput/pgoutput.c`
-- `~/cwork/postgresql/src/backend/replication/logical/proto.c`
-- `~/cwork/postgresql/src/backend/replication/logical/worker.c`
-- `~/cwork/postgresql/src/backend/replication/logical/relation.c`
-- `~/cwork/postgresql/src/backend/executor/execPartition.c`
-- `~/cwork/postgresql/src/backend/executor/execReplication.c`
+- `src/backend/replication/pgoutput/pgoutput.c`
+- `src/backend/replication/logical/proto.c`
+- `src/backend/replication/logical/worker.c`
+- `src/backend/replication/logical/relation.c`
+- `src/backend/executor/execPartition.c`
+- `src/backend/executor/execReplication.c`
 - `~/cwork/babelfish_extensions/contrib/babelfishpg_tsql/src/pltsql_partition.c`
 
 ---
@@ -65,7 +65,7 @@ flowchart LR
 
 ### 2.1 入口：`pgoutput_change`
 
-`src/backend/replication/pgoutput/pgoutput.c:1482`：
+`src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1508-1523
@@ -87,7 +87,7 @@ flowchart LR
 				return;
 ```
 
-发消息本体（`src/backend/replication/pgoutput/pgoutput.c:1604`）：
+发消息本体（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`）：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1604-1615
@@ -105,18 +105,18 @@ flowchart LR
 			break;
 ```
 
-写完收尾（`src/backend/replication/pgoutput/pgoutput.c:1630`）：
+写完收尾（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`）：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1630-1630
 	OutputPluginWrite(ctx, true);
 ```
 
-> PG 18 里发 schema 的函数叫 `maybe_send_schema`（`src/backend/replication/pgoutput/pgoutput.c:725`）→ `send_relation_and_attrs`（`src/backend/replication/pgoutput/pgoutput.c:796`），没有 PG 17 之前的 `pgoutput_send_relation`。`OutputPluginPrepareWrite` / `OutputPluginWrite` 本身还在（`src/backend/replication/logical/logical.c:787` 和 `src/backend/replication/logical/logical.c:800`），但它们背后的回调类型在 PG 18 已经换成 `LogicalOutputPluginWriterPrepareWrite` / `LogicalOutputPluginWriterWrite`（`src/include/replication/logical.h:19-25`）。
+> PG 18 里发 schema 的函数叫 `maybe_send_schema`（`src/backend/replication/pgoutput/pgoutput.c:maybe_send_schema`）→ `send_relation_and_attrs`（`src/backend/replication/pgoutput/pgoutput.c:send_relation_and_attrs`），没有 PG 17 之前的 `pgoutput_send_relation`。`OutputPluginPrepareWrite` / `OutputPluginWrite` 本身还在（`src/backend/replication/logical/logical.c:OutputPluginPrepareWrite` 和 `src/backend/replication/logical/logical.c:OutputPluginWrite`），但它们背后的回调类型在 PG 18 已经换成 `LogicalOutputPluginWriterPrepareWrite` / `LogicalOutputPluginWriterWrite`（`src/include/replication/logical.h:LogicalOutputPluginWriterWrite`）。
 
 ### 2.2 关键：`get_rel_sync_entry` 的祖先选择
 
-`src/backend/replication/pgoutput/pgoutput.c:2055`：
+`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:2295-2306
@@ -134,7 +134,7 @@ flowchart LR
 		entry->publish_as_relid = publish_as_relid;
 ```
 
-`publish_as_relid` 的计算（`src/backend/replication/pgoutput/pgoutput.c:2207` 一带）：
+`publish_as_relid` 的计算（`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry` 一带）：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:2207-2217
@@ -151,7 +151,7 @@ flowchart LR
 			}
 ```
 
-祖先选择靠 `GetTopMostAncestorInPublication`（调用点 `src/backend/replication/pgoutput/pgoutput.c:2235`，实现在 `src/backend/catalog/pg_publication.c:355`）——**不是**沿 `pg_partition_ancestors` 自己循环，而是问 publication "它包含了哪些祖先"。
+祖先选择靠 `GetTopMostAncestorInPublication`（调用点 `src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`，实现在 `src/backend/catalog/pg_publication.c:GetTopMostAncestorInPublication`）——**不是**沿 `pg_partition_ancestors` 自己循环，而是问 publication "它包含了哪些祖先"。
 
 **结论**：
 
@@ -164,7 +164,7 @@ flowchart LR
 
 ### 2.3 决定 leaf 还是 root 后，调 `logicalrep_write_insert`
 
-`src/backend/replication/logical/proto.c:403`：
+`src/backend/replication/logical/proto.c:logicalrep_write_insert`：
 
 ```c
 // src/backend/replication/logical/proto.c:402-420
@@ -207,9 +207,9 @@ BEGIN                                (LOGICAL_REP_MSG_BEGIN 'B')
 COMMIT <commit_lsn>                 (LOGICAL_REP_MSG_COMMIT 'C')
 ```
 
-消息类型枚举在 `src/include/replication/logicalproto.h:57`（`'B'` / `'C'` / `'I'` / `'U'` / `'R'` …）。
+消息类型枚举在 `src/include/replication/logicalproto.h:LogicalRepMsgType`（`'B'` / `'C'` / `'I'` / `'U'` / `'R'` …）。
 
-每个 `INSERT` 消息体结构（`src/backend/replication/logical/proto.c:428` 的 `logicalrep_read_insert` 反序列化）：
+每个 `INSERT` 消息体结构（`src/backend/replication/logical/proto.c:logicalrep_read_insert` 的 `logicalrep_read_insert` 反序列化）：
 
 ```c
 // src/include/replication/logicalproto.h:84-92
@@ -224,7 +224,7 @@ typedef struct LogicalRepTupleData
 } LogicalRepTupleData;
 ```
 
-> **PG 18 已经没有 `inherited_columns` 这个字段了**——它在 PG 15 被删掉了。现在的 `LogicalRepTupleData` 只有 `colvalues` / `colstatus` / `ncols` 三样，`colstatus[i]` 取 `LOGICALREP_COLUMN_NULL` / `UNCHANGED` / `TEXT` / `BINARY`（`src/include/replication/logicalproto.h:96-99`）四个值之一。也就是说"哪些列是继承来的"这个信息在 PG 18 的 wire protocol 里**不再单独编码**——未发送的列由 subscriber 端按默认值补齐。
+> **PG 18 已经没有 `inherited_columns` 这个字段了**——它在 PG 15 被删掉了。现在的 `LogicalRepTupleData` 只有 `colvalues` / `colstatus` / `ncols` 三样，`colstatus[i]` 取 `LOGICALREP_COLUMN_NULL` / `UNCHANGED` / `TEXT` / `BINARY`（`src/include/replication/logicalproto.h:LOGICALREP_COLUMN_NULL`）四个值之一。也就是说"哪些列是继承来的"这个信息在 PG 18 的 wire protocol 里**不再单独编码**——未发送的列由 subscriber 端按默认值补齐。
 
 ---
 
@@ -232,7 +232,7 @@ typedef struct LogicalRepTupleData
 
 ### 3.1 主入口：`apply_handle_insert`
 
-`src/backend/replication/logical/worker.c:2405`：
+`src/backend/replication/logical/worker.c:apply_handle_insert`：
 
 ```c
 // src/backend/replication/logical/worker.c:2421-2438
@@ -256,7 +256,7 @@ typedef struct LogicalRepTupleData
 	}
 ```
 
-取 slot 与填默认值（`src/backend/replication/logical/worker.c:2454`）：
+取 slot 与填默认值（`src/backend/replication/logical/worker.c:apply_handle_insert`）：
 
 ```c
 // src/backend/replication/logical/worker.c:2454-2462
@@ -273,13 +273,13 @@ typedef struct LogicalRepTupleData
 
 注意几个细节：
 
-1. **`should_apply_changes_for_rel`**（`src/backend/replication/logical/worker.c:460`）：检查 `pg_subscription_rel.srsubstate` 是否允许 apply。状态机里 `READY` 或 `SYNCDONE` 且 `lsn <= remote_final_lsn` 才允许。否则**直接丢弃，不报错**——这是 DML 在 tablesync 阶段不重放的保证。
+1. **`should_apply_changes_for_rel`**（`src/backend/replication/logical/worker.c:should_apply_changes_for_rel`）：检查 `pg_subscription_rel.srsubstate` 是否允许 apply。状态机里 `READY` 或 `SYNCDONE` 且 `lsn <= remote_final_lsn` 才允许。否则**直接丢弃，不报错**——这是 DML 在 tablesync 阶段不重放的保证。
 2. **`slot_store_data`**：把从 wire 解出来的 `LogicalRepTupleData` 转成 `TupleTableSlot`。如果 `rel` 是父表，slot 用的是**父表的 TupleDesc**（列顺序是父表的列顺序，包括列继承的列）。
 3. **`slot_fill_defaults`**：补齐订阅端默认值（如果 publisher 用了 DEFAULT column sync）。
 
 ### 3.2 `create_edata_for_relation`：构造 `ModifyTableState`
 
-虽然 `apply_handle_insert` 是顺序处理的，但 `apply_handle_tuple_routing` 要求一个 `ModifyTableState`。实现见 `src/backend/replication/logical/worker.c:644`：
+虽然 `apply_handle_insert` 是顺序处理的，但 `apply_handle_tuple_routing` 要求一个 `ModifyTableState`。实现见 `src/backend/replication/logical/worker.c:create_edata_for_relation`：
 
 ```c
 // src/backend/replication/logical/worker.c:652-674
@@ -312,7 +312,7 @@ typedef struct LogicalRepTupleData
 
 ### 3.3 关键代码点：父表 vs leaf 分支
 
-`src/backend/replication/logical/worker.c:2465`：
+`src/backend/replication/logical/worker.c:apply_handle_insert`：
 
 ```c
 // src/backend/replication/logical/worker.c:2464-2475
@@ -336,7 +336,7 @@ typedef struct LogicalRepTupleData
 
 ## 四、`apply_handle_tuple_routing` 详解
 
-`src/backend/replication/logical/worker.c:3004`：
+`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`：
 
 ```c
 // src/backend/replication/logical/worker.c:3023-3041
@@ -361,7 +361,7 @@ typedef struct LogicalRepTupleData
 	partrel = partrelinfo->ri_RelationDesc;
 ```
 
-二次校验（`src/backend/replication/logical/worker.c:3048`）：
+二次校验（`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`）：
 
 ```c
 // src/backend/replication/logical/worker.c:3043-3050
@@ -375,7 +375,7 @@ typedef struct LogicalRepTupleData
 							   RelationGetRelationName(partrel));
 ```
 
-attr map 翻译（`src/backend/replication/logical/worker.c:3057`）：
+attr map 翻译（`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`）：
 
 ```c
 // src/backend/replication/logical/worker.c:3052-3072
@@ -402,11 +402,11 @@ attr map 翻译（`src/backend/replication/logical/worker.c:3057`）：
 	MemoryContextSwitchTo(oldctx);
 ```
 
-> PG 18 的 leaf 二次校验走的是 `CheckSubscriptionTargetRel(RelationGetRelid(partrel), ...)`（`src/backend/replication/logical/worker.c:3048`），它内部转调 `CheckSubscriptionRelkind`（`src/backend/executor/execReplication.c:953`）——PG 17 及以前是直接调 `CheckSubscriptionRelkind(partrel->rd_rel->relkind, ...)`。
+> PG 18 的 leaf 二次校验走的是 `CheckSubscriptionTargetRel(RelationGetRelid(partrel), ...)`（`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`），它内部转调 `CheckSubscriptionRelkind`（`src/backend/executor/execReplication.c:CheckSubscriptionRelkind`）——PG 17 及以前是直接调 `CheckSubscriptionRelkind(partrel->rd_rel->relkind, ...)`。
 
 ### 4.1 构造 `ModifyTableState` + `PartitionTupleRouting`
 
-`src/backend/replication/logical/worker.c:3023`：
+`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`：
 
 ```c
 edata->mtstate = mtstate = makeNode(ModifyTableState);
@@ -417,7 +417,7 @@ mtstate->resultRelInfo = relinfo;
 edata->proute = proute = ExecSetupPartitionTupleRouting(estate, parentrel);
 ```
 
-`ExecSetupPartitionTupleRouting`（`src/backend/executor/execPartition.c:218`）内部会**递归建好所有层级的 `PartitionDispatch`**：
+`ExecSetupPartitionTupleRouting`（`src/backend/executor/execPartition.c:ExecSetupPartitionTupleRouting`）内部会**递归建好所有层级的 `PartitionDispatch`**：
 
 ```c
 // src/backend/executor/execPartition.c:218-243
@@ -449,19 +449,19 @@ ExecSetupPartitionTupleRouting(EState *estate, Relation rel)
 }
 ```
 
-递归入口是 `ExecInitPartitionDispatchInfo`（`src/backend/executor/execPartition.c:1102`）。
+递归入口是 `ExecInitPartitionDispatchInfo`（`src/backend/executor/execPartition.c:ExecInitPartitionDispatchInfo`）。
 
 > **每次 INSERT 到父表都重新构造一次**。这是有意的——`PartitionTupleRouting` 不重用，`proute->partition_root` 指向的 Relation 是当前 `logicalrep_rel_open` 拿到的，跨 message 不能跨事务跨 Relation 复用。
 
 ### 4.2 `ExecFindPartition`：复用内核 partition routing
 
-`src/backend/executor/execPartition.c:265`：
+`src/backend/executor/execPartition.c:ExecFindPartition`：
 
 ```c
 partrelinfo = ExecFindPartition(mtstate, relinfo, proute, remoteslot, estate);
 ```
 
-这条调用和普通 INSERT（不走逻辑复制）走的是**完全相同**的代码——`FormPartitionKeyDatum`（`src/backend/executor/execPartition.c:1302`）+ `get_partition_for_tuple`（`src/backend/executor/execPartition.c:1399`）+ `partition_*_bsearch`（`src/backend/partitioning/partbounds.c`）：
+这条调用和普通 INSERT（不走逻辑复制）走的是**完全相同**的代码——`FormPartitionKeyDatum`（`src/backend/executor/execPartition.c:FormPartitionKeyDatum`）+ `get_partition_for_tuple`（`src/backend/executor/execPartition.c:get_partition_for_tuple`）+ `partition_*_bsearch`（`src/backend/partitioning/partbounds.c`）：
 
 ```c
 // src/backend/executor/execPartition.c:1552-1565
@@ -483,7 +483,7 @@ partrelinfo = ExecFindPartition(mtstate, relinfo, proute, remoteslot, estate);
 
 ### 4.3 `CheckSubscriptionRelkind`：leaf 二次校验
 
-`src/backend/replication/logical/worker.c:3048`：
+`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`：
 
 ```c
 CheckSubscriptionTargetRel(RelationGetRelid(partrel),
@@ -491,7 +491,7 @@ CheckSubscriptionTargetRel(RelationGetRelid(partrel),
 						   RelationGetRelationName(partrel));
 ```
 
-`src/backend/executor/execReplication.c:953`：
+`src/backend/executor/execReplication.c:CheckSubscriptionRelkind`：
 
 ```c
 // src/backend/executor/execReplication.c:952-962
@@ -516,7 +516,7 @@ CheckSubscriptionRelkind(char relkind, const char *nspname,
 
 ### 4.4 attr map 翻译
 
-`src/backend/replication/logical/worker.c:3057`：
+`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`：
 
 ```c
 remoteslot_part = partrelinfo->ri_PartitionTupleSlot;
@@ -546,7 +546,7 @@ if (map != NULL) {
 
 ### 4.5 `apply_handle_insert_internal` 实际落盘
 
-`src/backend/replication/logical/worker.c:2496`：
+`src/backend/replication/logical/worker.c:apply_handle_insert_internal`：
 
 ```c
 // src/backend/replication/logical/worker.c:2499-2514
@@ -586,7 +586,7 @@ ExecSimpleRelationInsert
 
 ### 5.1 publisher vs subscriber 的 schema 一致性
 
-`relmapentry->attrmap`（在 `logicalrep_rel_open` 里构建，`src/backend/replication/logical/relation.c:437` 一带）：
+`relmapentry->attrmap`（在 `logicalrep_rel_open` 里构建，`src/backend/replication/logical/relation.c:logicalrep_rel_open` 一带）：
 
 ```c
 // src/backend/replication/logical/relation.c:435-456
@@ -634,7 +634,7 @@ PG 14+ 推荐**第二种**——只需要在 subscriber 端建父表，所有 le
 
 DML 在 tablesync 还没完成时**已经被 publisher 发出来了**——subscriber apply worker 收到怎么办？
 
-`src/backend/replication/logical/worker.c:480`：
+`src/backend/replication/logical/worker.c:should_apply_changes_for_rel`：
 
 ```c
 // src/backend/replication/logical/worker.c:479-482
@@ -652,13 +652,13 @@ DML 在 tablesync 还没完成时**已经被 publisher 发出来了**——subsc
 
 ### 5.4 列状态标志位：`colstatus`
 
-PG 18 的 `LogicalRepTupleData` **没有** `inherited_columns` 字段（它在 PG 15 被删掉了）。取而代之的是每列一个 `colstatus` 字节，取值见 `src/include/replication/logicalproto.h:96-99`：
+PG 18 的 `LogicalRepTupleData` **没有** `inherited_columns` 字段（它在 PG 15 被删掉了）。取而代之的是每列一个 `colstatus` 字节，取值见 `src/include/replication/logicalproto.h:LOGICALREP_COLUMN_NULL`：
 
 - `LOGICALREP_COLUMN_NULL`（`'n'`）：该列为 NULL。
 - `LOGICALREP_COLUMN_UNCHANGED`（`'u'`）：UPDATE 时该列未被修改，**wire 上不带值**。
 - `LOGICALREP_COLUMN_TEXT`（`'t'`）/ `LOGICALREP_COLUMN_BINARY`（`'b'`）：文本 / 二进制形式。
 
-解析在 `logicalrep_read_tuple`（`src/backend/replication/logical/proto.c:861`）：
+解析在 `logicalrep_read_tuple`（`src/backend/replication/logical/proto.c:logicalrep_read_tuple`）：
 
 ```c
 // src/backend/replication/logical/proto.c:882-895
@@ -678,9 +678,9 @@ PG 18 的 `LogicalRepTupleData` **没有** `inherited_columns` 字段（它在 P
 				len = pq_getmsgint(in, 4);	/* read length */
 ```
 
-落到 slot 由 `slot_store_data`（`src/backend/replication/logical/worker.c:794`）完成——它按 `rel->attrmap->attnums[i]` 逐列查 `colstatus`，只有 `TEXT` / `BINARY` 才调输入函数填值（`src/backend/replication/logical/worker.c:826`）。
+落到 slot 由 `slot_store_data` 完成——它按 `rel->attrmap->attnums[i]` 逐列查 `colstatus`，只有 `TEXT` / `BINARY` 才调输入函数填值（`src/backend/replication/logical/worker.c:slot_store_data`）。
 
-> 这在多级嵌套分区里很重要——只有真正被 INSERT 显式赋值的列才在 wire 上出现，其他列由 subscriber 端默认值补齐（`slot_fill_defaults`，`src/backend/replication/logical/worker.c:737`）。
+> 这在多级嵌套分区里很重要——只有真正被 INSERT 显式赋值的列才在 wire 上出现，其他列由 subscriber 端默认值补齐（`slot_fill_defaults`，`src/backend/replication/logical/worker.c:slot_fill_defaults`）。
 
 > 这在多级嵌套分区里很重要——只有真正被 INSERT 显式赋值的列才在 wire 上出现，其他列由 subscriber 端默认值补齐。
 
@@ -722,7 +722,7 @@ apply_handle_tuple_routing
 
 ## 七、`LogicalRepRelMap` 缓存层
 
-`src/include/replication/logicalrelation.h:19`：
+`src/include/replication/logicalrelation.h:LogicalRepRelMapEntry`：
 
 ```c
 // src/include/replication/logicalrelation.h:19-44
@@ -754,7 +754,7 @@ typedef struct LogicalRepRelMapEntry
 } LogicalRepRelMapEntry;
 ```
 
-缓存键是 `remoterel.remoteid`，全局 `HTAB *LogicalRepRelMap`（`src/backend/replication/logical/relation.c:36`，创建于 `src/backend/replication/logical/relation.c:120`）。
+缓存键是 `remoterel.remoteid`，全局 `HTAB *LogicalRepRelMap`（`src/backend/replication/logical/relation.c:LogicalRepRelMap`，创建于 `src/backend/replication/logical/relation.c:logicalrep_relmap_init`）。
 
 ### 7.1 失效场景
 
@@ -762,9 +762,9 @@ typedef struct LogicalRepRelMapEntry
 - subscriber 端 relcache flush（任何 DDL）→ 同上。
 - `localrel` 被 close 后指针失效 → apply worker 用 `localrelvalid` 标志。
 
-失效回调是 `logicalrep_relmap_invalidate_cb`（`src/backend/replication/logical/relation.c:64`），它把对应 entry 的 `localrelvalid` 置 false（`src/backend/replication/logical/relation.c:83`）。
+失效回调是 `logicalrep_relmap_invalidate_cb`，它把对应 entry 的 `localrelvalid` 置 false（`src/backend/replication/logical/relation.c:logicalrep_relmap_invalidate_cb`）。
 
-`logicalrep_relmap_update`（`src/backend/replication/logical/relation.c:164`）：
+`logicalrep_relmap_update`（`src/backend/replication/logical/relation.c:logicalrep_relmap_update`）：
 
 ```c
 // src/backend/replication/logical/relation.c:177-183
@@ -779,7 +779,7 @@ typedef struct LogicalRepRelMapEntry
 
 ### 7.2 分区表的 partition map cache
 
-`src/backend/replication/logical/relation.c:614`：
+`src/backend/replication/logical/relation.c:logicalrep_partmap_init`：
 
 ```c
 // src/backend/replication/logical/relation.c:614-615
@@ -798,7 +798,7 @@ typedef struct LogicalRepPartMapEntry
 } LogicalRepPartMapEntry;
 ```
 
-`logicalrep_partition_open`（`src/backend/replication/logical/relation.c:634`）：
+`logicalrep_partition_open`（`src/backend/replication/logical/relation.c:logicalrep_partition_open`）：
 
 ```c
 // src/backend/replication/logical/relation.c:645-653
@@ -961,7 +961,7 @@ PG 16 引入了实验性的"自动建 leaf"功能：
 
 | 文件 | 改动 |
 | --- | --- |
-| `src/backend/executor/execPartition.c` | `ExecFindPartition` 拿到 partidx 后，先检查 leaf 是否存在；不存在则直接报 `no partition of relation ... found for row`（`src/backend/executor/execPartition.c:330`）——PG 18 **不会**自动建叶子分区 |
+| `src/backend/executor/execPartition.c` | `ExecFindPartition` 拿到 partidx 后，先检查 leaf 是否存在；不存在则直接报 `no partition of relation ... found for row`（`src/backend/executor/execPartition.c:ExecFindPartition`）——PG 18 **不会**自动建叶子分区 |
 | `src/backend/catalog/partition.c` | 提供"按 PG partitioned_table 的子树建 leaf"的 helper |
 | `src/backend/replication/logical/worker.c` | `apply_handle_tuple_routing` 在路由前 / 路由后通知 apply worker "建 leaf 的策略" |
 
@@ -987,7 +987,7 @@ PG 16 引入了实验性的"自动建 leaf"功能：
 涉及文件：
 
 - `~/cwork/babelfish_extensions/contrib/babelfishpg_tsql/src/pltsql_partition.c`
-- `~/cwork/postgresql/src/backend/replication/logical/worker.c`
+- `src/backend/replication/logical/worker.c`
 
 ---
 

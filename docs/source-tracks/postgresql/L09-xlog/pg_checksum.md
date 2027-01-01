@@ -16,7 +16,7 @@ PostgreSQL 的校验和分两层，别混在一起：数据页校验和（16 位
 
 ## 一、两套校验和
 
-| | 数据页校验和 | WAL 记录 CRC |
+|  | 数据页校验和 | WAL 记录 CRC |
 | --- | --- | --- |
 | 存放位置 | 页头 `pd_checksum`（`uint16`） | `XLogRecord.xl_crc`（`pg_crc32c`） |
 | 算法 | 32 路并行 FNV-1a 变体 | CRC32C（`pg_crc32c`，走硬件指令） |
@@ -26,11 +26,11 @@ PostgreSQL 的校验和分两层，别混在一起：数据页校验和（16 位
 
 > 常见的误解是 PG 有 `wal_checksums` 这个 GUC，可以单独开关 WAL 校验。PG 18 里**没有**这个参数 —— 全树 grep 命中数为 0。WAL 记录头里的 `xl_crc` 是无条件计算、无条件校验的。
 
-WAL 记录写入时算 CRC（`src/backend/access/transam/xloginsert.c:936`），读回时校验（`src/backend/access/transam/xlogreader.c:1220`）。CRC 不对就报「incorrect resource manager data checksum in record at ...」并中止恢复。
+WAL 记录写入时算 CRC（`xloginsert.c:XLogRecordAssemble`），读回时校验（`src/backend/access/transam/xlogreader.c:ValidXLogRecord`）。CRC 不对就报「incorrect resource manager data checksum in record at ...」并中止恢复。
 
 ## 二、数据页校验和的开关：data_checksums
 
-开关状态不在配置文件里，而是记在 `pg_control` 的 `data_checksum_version` 字段（`src/include/catalog/pg_control.h:222`）。运行时由 `DataChecksumsEnabled()` 读出来：
+开关状态不在配置文件里，而是记在 `pg_control` 的 `data_checksum_version` 字段（`src/include/catalog/pg_control.h:data_checksum_version`）。运行时由 `DataChecksumsEnabled()` 读出来：
 
 ```c
 // src/backend/access/transam/xlog.c:4607-4611
@@ -41,7 +41,7 @@ DataChecksumsEnabled(void)
 }
 ```
 
-> 0 表示关，大于 0 表示开着。PG 18 只有一个版本号：`PG_DATA_CHECKSUM_VERSION` 定义为 1（`src/include/storage/bufpage.h:208`）。
+> 0 表示关，大于 0 表示开着。PG 18 只有一个版本号：`PG_DATA_CHECKSUM_VERSION` 定义为 1（`src/include/storage/bufpage.h:PG_DATA_CHECKSUM_VERSION`）。
 
 集群内部通过一个只读的 GUC 暴露这个状态：
 
@@ -64,7 +64,7 @@ SHOW data_checksums;
 
 ### PG 18 的重要变化：initdb 默认开启
 
-这是 PG 18 最值得注意的一处行为变化。`src/bin/initdb/initdb.c:167` 里默认值是 `true`：
+这是 PG 18 最值得注意的一处行为变化。`src/bin/initdb/initdb.c:data_checksums` 里默认值是 `true`：
 
 ```c
 // src/bin/initdb/initdb.c:167-167
@@ -73,7 +73,7 @@ static bool data_checksums = true;
 
 对比一下：REL_16_0 和 REL_17_0 的同一行都是 `static bool data_checksums = false;`，REL_18_0 才改成 `true`。
 
-对应的提交是 `04bec894a`（2024-10-16，*initdb: Change default to using data checksums*），同时新增了 `--no-data-checksums` 用来显式关掉（`src/bin/initdb/initdb.c:3393`）。
+对应的提交是 `04bec894a`（2024-10-16，*initdb: Change default to using data checksums*），同时新增了 `--no-data-checksums` 用来显式关掉（`src/bin/initdb/initdb.c:main`）。
 
 > 原文写的是「pg 在将数据写入磁盘时才会进行 checksum 的计算写入」，PG 18 里其实还有一层变化：**新建集群默认就带校验和**，不再是「要不要开」的问题，而是「要不要关」。
 
@@ -81,17 +81,17 @@ static bool data_checksums = true;
 
 ## 三、算法：32 路并行 FNV-1a 变体
 
-实现不在 `.c` 文件里，而在头文件 `src/include/storage/checksum_impl.h`。理由写在 `src/backend/storage/page/checksum.c:22`：外部程序可以直接 `#include` 这个头文件来复用校验和代码。
+实现不在 `.c` 文件里，而在头文件 `src/include/storage/checksum_impl.h`。理由写在 `src/backend/storage/page/checksum.c`：外部程序可以直接 `#include` 这个头文件来复用校验和代码。
 
 算法的骨架是：
 
-- `N_SUMS = 32`：把 8 KB 页拆成 32 条并行累加的 FNV 哈希流（`src/include/storage/checksum_impl.h:106`）。
+- `N_SUMS = 32`：把 8 KB 页拆成 32 条并行累加的 FNV 哈希流（`src/include/storage/checksum_impl.h:N_SUMS`）。
 - 每条流用一个不同的初始偏移（`checksumBaseOffsets`），避免 32 条流完全同步。
 - 每轮把 32 个 `uint32` 混进各自的流，最后异或折叠成一个 32 位结果。
 - 混入块号 `blkno`，用来发现「页被搬到别的位置」这类错误。
 - 折叠成 16 位时加 1，避免出现全 0 的校验和值。
 
-对外只有一个入口，声明在 `src/include/storage/checksum.h:22`：
+对外只有一个入口，声明在 `src/include/storage/checksum.h:pg_checksum_page`：
 
 ```c
 // src/include/storage/checksum_impl.h:186-215
@@ -171,19 +171,19 @@ PageSetChecksumCopy(Page page, BlockNumber blkno)
 
 > 原文写的是 `pageCopy = MemoryContextAlloc(TopMemoryContext, BLCKSZ);`，PG 18 里其实换成了 `MemoryContextAllocAligned(TopMemoryContext, BLCKSZ, PG_IO_ALIGN_SIZE, 0)` —— 校验和代码要求页按 `PG_IO_ALIGN_SIZE` 对齐，普通 `palloc` 的对齐粒度不够。
 
-调用点在写缓冲的后端里，`src/backend/storage/buffer/bufmgr.c:4386`。注释解释了为什么要拷贝：
+调用点在写缓冲的后端里，`src/backend/storage/buffer/bufmgr.c:FlushBuffer`。注释解释了为什么要拷贝：
 
 > Update page checksum if desired. Since we have only shared lock on the buffer, other processes might be updating hint bits in it, so we must copy the page to private storage if we do checksumming.
 
-还有一条路径是 `PageSetChecksumInplace()`（`src/backend/storage/page/bufpage.c:1541`），用在**没有其他进程能改这块内存**的场合。
+还有一条路径是 `PageSetChecksumInplace()`（`src/backend/storage/page/bufpage.c:PageSetChecksumInplace`），用在**没有其他进程能改这块内存**的场合。
 
-具体有三个调用点：本地临时缓冲（`src/backend/storage/buffer/localbuf.c:201`）、批量写（`src/backend/storage/smgr/bulk_write.c:282`）、哈希索引的最后一页（`src/backend/access/hash/hashpage.c:1033`）。
+具体有三个调用点：本地临时缓冲（`localbuf.c:FlushLocalBuffer`）、批量写（`src/backend/storage/smgr/bulk_write.c:smgr_bulk_flush`）、哈希索引的最后一页（`src/backend/access/hash/hashpage.c:_hash_alloc_buckets`）。
 
 它不拷贝，直接就地写 `pd_checksum`。
 
 ## 五、读取路径：PageIsVerified
 
-页从磁盘读进共享缓冲区后，缓冲区管理器会调 `PageIsVerified()`（`src/backend/storage/page/bufpage.c:94`）做体检：
+页从磁盘读进共享缓冲区后，缓冲区管理器会调 `PageIsVerified()`（`src/backend/storage/page/bufpage.c:PageIsVerified`）做体检：
 
 ```mermaid
 graph TB
@@ -251,7 +251,7 @@ PageIsVerified(PageData *page, BlockNumber blkno, int flags, bool *checksum_fail
 
 这里有两个开关：
 
-- `PIV_LOG_WARNING` / `PIV_LOG_LOG`：决定是发 WARNING 还是只写 LOG。缓冲区管理器用的是 `PIV_LOG_LOG`（`src/backend/storage/buffer/bufmgr.c:7092`），因为读页的完成动作可能跑在任意后端或 IO worker 上，真正的报错要留给上层统一发。
+- `PIV_LOG_WARNING` / `PIV_LOG_LOG`：决定是发 WARNING 还是只写 LOG。缓冲区管理器用的是 `PIV_LOG_LOG`（`src/backend/storage/buffer/bufmgr.c:buffer_readv_complete_one`），因为读页的完成动作可能跑在任意后端或 IO worker 上，真正的报错要留给上层统一发。
 - `PIV_IGNORE_CHECKSUM_FAILURE`：校验和失败但页头看着正常时，仍然返回「可用」。这是给「统计性读」用的逃生舱。
 
 ## 六、校验和失败之后：恢复路径
@@ -275,7 +275,7 @@ PageIsVerified(PageData *page, BlockNumber blkno, int flags, bool *checksum_fail
 
 > 原文提到的是 `md.c` 里的 `verify_file` → `errstart(ERRCODE_DATA_CORRUPTED)`，PG 18 的 `src/backend/storage/smgr/md.c` 里其实**没有** `verify_file` 这个函数；对应的逻辑现在是 `mdreadv()` 里的短读处理，错误码一样是 `ERRCODE_DATA_CORRUPTED`。
 
-`mdreadv()` 里还有一段针对 PG 18 的特殊处理：如果 `zero_damaged_pages` 打开或者处于恢复状态，就把读不满的部分**清零**再继续（`src/backend/storage/smgr/md.c:948`）。PG 18 在这个分支上加了 `Assert(false)`，提示这段兼容代码后续要删掉。
+`mdreadv()` 里还有一段针对 PG 18 的特殊处理：如果 `zero_damaged_pages` 打开或者处于恢复状态，就把读不满的部分**清零**再继续（`src/backend/storage/smgr/md.c:mdreadv`）。PG 18 在这个分支上加了 `Assert(false)`，提示这段兼容代码后续要删掉。
 
 ### 6.2 页校验和不匹配
 
@@ -290,13 +290,13 @@ PageIsVerified(PageData *page, BlockNumber blkno, int flags, bool *checksum_fail
 		det_mult = _("Block %u held the first invalid page.");
 ```
 
-错误码同样是 `ERRCODE_DATA_CORRUPTED`（`src/backend/storage/buffer/bufmgr.c:7386`）。如果 `zero_damaged_pages` 打开，消息会变成「invalid page in block %u of relation \"%s\"; zeroing out page」，即把坏页清零后继续。
+错误码同样是 `ERRCODE_DATA_CORRUPTED`（`src/backend/storage/buffer/bufmgr.c:buffer_readv_report`）。如果 `zero_damaged_pages` 打开，消息会变成「invalid page in block %u of relation \"%s\"; zeroing out page」，即把坏页清零后继续。
 
-`zero_damaged_pages` 是 `PGC_SUSET` 的开发者选项（`src/backend/utils/misc/guc_tables.c:1171`），默认关。
+`zero_damaged_pages` 是 `PGC_SUSET` 的开发者选项（`src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`），默认关。
 
 ### 6.3 崩溃恢复时读到的坏页
 
-恢复过程要重放 WAL，重放时读数据页走 `XLogReadBufferForRedo()` → `XLogReadBufferExtended()`（`src/backend/access/transam/xlogutils.c:400`）。如果页有完整页镜像（full-page image），WAL 里带了整页内容，直接覆盖，不用管磁盘上的坏页。
+恢复过程要重放 WAL，重放时读数据页走 `XLogReadBufferForRedo()` → `XLogReadBufferExtended()`（`xlogutils.c:XLogReadBufferForRedoExtended`）。如果页有完整页镜像（full-page image），WAL 里带了整页内容，直接覆盖，不用管磁盘上的坏页。
 
 没有全页镜像时就要真读磁盘。这时遇到校验和不匹配，恢复会中止 —— **损坏页在 WAL 重放路径上没法自动绕过**，这是校验和存在的意义：让你明确知道数据坏了，而不是悄悄读出垃圾。
 
@@ -312,7 +312,7 @@ FROM pg_stat_database
 WHERE checksum_failures > 0;
 ```
 
-两个列分别由 `pg_stat_get_db_checksum_failures()`（`src/backend/utils/adt/pgstatfuncs.c:1155`）和 `pg_stat_get_db_checksum_last_failure()`（`src/backend/utils/adt/pgstatfuncs.c:1173`）提供。没开校验和时这两个函数直接返回 NULL。
+两个列分别由 `pg_stat_get_db_checksum_failures()`（`src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_db_checksum_failures`）和 `pg_stat_get_db_checksum_last_failure()` 提供。没开校验和时这两个函数直接返回 NULL。
 
 ### 7.2 离线校验
 
@@ -329,9 +329,9 @@ $ pg_checksums --check --pgdata=/path/to/data -v
 
 用完记得停库 —— 工具是直接读写数据文件的，运行中用会损坏集群。
 
-（上面的报错行格式取自 `src/bin/pg_checksums/pg_checksums.c:231` 的 `pg_log_error` 格式串，文件名与校验和数值是示例。）
+（上面的报错行格式取自 `src/bin/pg_checksums/pg_checksums.c:scan_file` 的 `pg_log_error` 格式串，文件名与校验和数值是示例。）
 
-核心的检查循环在 `src/bin/pg_checksums/pg_checksums.c:221`：
+核心的检查循环在 `src/bin/pg_checksums/pg_checksums.c:scan_file`：
 
 ```c
 // src/bin/pg_checksums/pg_checksums.c:221-234

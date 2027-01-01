@@ -17,13 +17,13 @@ description: "主要源码路径： - ~/cwork/postgresql/src/backend/replication
 > 3. **DDL 同步之后**：partition function/scheme 这类 DDL 同步过来后，subscriber 应该如何触发分区表的 table sync？两种模式下（PG 原生 / Babelfish T-SQL）答案不同。
 
 主要源码路径：
-- `~/cwork/postgresql/src/backend/replication/logical/worker.c`
-- `~/cwork/postgresql/src/backend/replication/logical/tablesync.c`
-- `~/cwork/postgresql/src/backend/replication/logical/relation.c`
-- `~/cwork/postgresql/src/backend/replication/logical/launcher.c`
-- `~/cwork/postgresql/src/backend/replication/pgoutput/pgoutput.c`
-- `~/cwork/postgresql/src/backend/commands/subscriptioncmds.c`
-- `~/cwork/postgresql/src/backend/executor/execReplication.c`
+- `src/backend/replication/logical/worker.c`
+- `src/backend/replication/logical/tablesync.c`
+- `src/backend/replication/logical/relation.c`
+- `src/backend/replication/logical/launcher.c`
+- `src/backend/replication/pgoutput/pgoutput.c`
+- `src/backend/commands/subscriptioncmds.c`
+- `src/backend/executor/execReplication.c`
 - `~/cwork/babelfish_extensions/contrib/babelfishpg_tsql/src/pltsql_partition.c`
 - `~/cwork/babelfish_extensions/test/JDBC/replication/partition-replication.mix`
 
@@ -66,7 +66,7 @@ flowchart LR
 
 ### 2.1 入口：`apply_handle_insert`
 
-`src/backend/replication/logical/worker.c:2405`（分支本体在 `src/backend/replication/logical/worker.c:2465`）：
+`apply_handle_insert()`（分支本体在 `src/backend/replication/logical/worker.c:apply_handle_insert`）：
 
 ```c
 // src/backend/replication/logical/worker.c:2464-2475
@@ -89,11 +89,11 @@ flowchart LR
 - 目标表是普通表 → 直接 `apply_handle_insert_internal`。
 - 目标表是分区表 → 调 `apply_handle_tuple_routing`，把"找分区"的工作委派给 6.3 节那条 `ExecFindPartition` 链路。
 
-`UPDATE` / `DELETE` / `TRUNCATE` 都是同一思路（`src/backend/replication/logical/worker.c:2559`、`src/backend/replication/logical/worker.c:2774`、`src/backend/replication/logical/worker.c:3278`）。
+`UPDATE` / `DELETE` / `TRUNCATE` 都是同一思路（`src/backend/replication/logical/worker.c:apply_handle_update`、`src/backend/replication/logical/worker.c:apply_handle_delete`、`src/backend/replication/logical/worker.c:apply_handle_truncate`）。
 
 ### 2.2 `apply_handle_tuple_routing`：复用内核路由逻辑
 
-`src/backend/replication/logical/worker.c:3004`：
+`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`：
 
 ```c
 // src/backend/replication/logical/worker.c:3023-3041
@@ -118,7 +118,7 @@ flowchart LR
 	partrel = partrelinfo->ri_RelationDesc;
 ```
 
-二次校验（`src/backend/replication/logical/worker.c:3048`）：
+二次校验（`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`）：
 
 ```c
 // src/backend/replication/logical/worker.c:3043-3050
@@ -132,12 +132,12 @@ flowchart LR
 							   RelationGetRelationName(partrel));
 ```
 
-> PG 18 的 leaf 二次校验走的是 `CheckSubscriptionTargetRel(RelationGetRelid(partrel), ...)`（`src/backend/replication/logical/worker.c:3048`），它内部转调 `CheckSubscriptionRelkind`（`src/backend/executor/execReplication.c:953`）——PG 17 及以前是直接调 `CheckSubscriptionRelkind(partrel->rd_rel->relkind, ...)`。
+> PG 18 的 leaf 二次校验走的是 `CheckSubscriptionTargetRel(RelationGetRelid(partrel), ...)`（`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`），它内部转调 `CheckSubscriptionRelkind`（`src/backend/executor/execReplication.c:CheckSubscriptionRelkind`）——PG 17 及以前是直接调 `CheckSubscriptionRelkind(partrel->rd_rel->relkind, ...)`。
 
 注意它做了什么：
 
 1. 临时构造一个 `ModifyTableState` + `PartitionTupleRouting`。
-2. 调**上一篇**讲的 `ExecFindPartition`（`src/backend/executor/execPartition.c:265`）拿到叶子分区的 `ResultRelInfo`。
+2. 调**上一篇**讲的 `ExecFindPartition`（`src/backend/executor/execPartition.c:ExecFindPartition`）拿到叶子分区的 `ResultRelInfo`。
 3. **再校验一次** `CheckSubscriptionRelkind`——这是因为分区可能是 `RELKIND_FOREIGN_TABLE`（PG 14 起允许 FDW 父表）或者其他不支持的类型，不能在 `CREATE SUBSCRIPTION` 阶段就一锤定音。
 
 ### 2.3 叶子分区的 `attrmap`：跨分区列重排
@@ -162,14 +162,14 @@ flowchart LR
 
 ### 2.4 UPDATE / DELETE 的额外校验：`check_relation_updatable`
 
-UPDATE/DELETE 在拿到叶子分区后，会调（`src/backend/replication/logical/worker.c:3077`）：
+UPDATE/DELETE 在拿到叶子分区后，会调（`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`）：
 
 ```c
 part_entry = logicalrep_partition_open(relmapentry, partrel, attrmap);
 check_relation_updatable(part_entry);
 ```
 
-`check_relation_updatable`（`src/backend/replication/logical/worker.c:2521`）：
+`check_relation_updatable`（`src/backend/replication/logical/worker.c:check_relation_updatable`）：
 
 ```c
 // src/backend/replication/logical/worker.c:2520-2532
@@ -221,12 +221,12 @@ sequenceDiagram
 
 ### 2.6 publisher 端的 `pubviaroot`：`pubactions` 的额外逻辑
 
-publisher 端走 `pgoutput_change` 时，会先在 `get_rel_sync_entry`（`src/backend/replication/pgoutput/pgoutput.c:2055`）里查 `entry->publish_as_relid`——这就是 `publish_via_partition_root` 控制的行为：
+publisher 端走 `pgoutput_change` 时，会先在 `get_rel_sync_entry`（`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`）里查 `entry->publish_as_relid`——这就是 `publish_via_partition_root` 控制的行为：
 
 - `pubviaroot = false`（默认）：分区 row 直接以**叶子 OID** 上报，subscriber 收到一个 INSERT 到 leaf 的事件。**前提**：subscriber 的 leaf 必须存在（PG 16+ 会自动建 leaf 镜像，否则要求手工建）。
 - `pubviaroot = true`：分区 row 以**父表 OID** 上报（带 attrmap 翻译），subscriber 收到一个 INSERT 到父表的事件——这正是 `apply_handle_tuple_routing` 的入口。
 
-源码在 `src/backend/replication/pgoutput/pgoutput.c:2256`（注释）/ `src/backend/replication/pgoutput/pgoutput.c:2264`（判断）：
+源码在 `get_rel_sync_entry()`（注释）/ `src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`（判断）：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:2256-2270
@@ -247,7 +247,7 @@ publisher 端走 `pgoutput_change` 时，会先在 `get_rel_sync_entry`（`src/b
 				entry->pubactions.pubtruncate |= pub->pubactions.pubtruncate;
 ```
 
-真正决定上报 relid 的是紧随其后的祖先去重逻辑（`src/backend/replication/pgoutput/pgoutput.c:2287`），最后落到 `src/backend/replication/pgoutput/pgoutput.c:2306` 的 `entry->publish_as_relid = publish_as_relid;`。
+真正决定上报 relid 的是紧随其后的祖先去重逻辑，最后落到 `src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry` 的 `entry->publish_as_relid = publish_as_relid;`。
 
 > **简而言之**：如果你 `CREATE SUBSCRIPTION` 时只指定了"父表"，就把 `publish_via_partition_root = true` 设到 publisher 端的 publication 上——这样所有 leaf 事件都被改写成"父表 + attrmap"，subscriber 不用维护 leaf 镜像。这是 PG 13 引入的简化路径。
 
@@ -257,7 +257,7 @@ publisher 端走 `pgoutput_change` 时，会先在 `get_rel_sync_entry`（`src/b
 
 ### 3.1 入口：`LogicalRepSyncTableStart` → `copy_table`
 
-`src/backend/replication/logical/tablesync.c:1319`：
+`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`：
 
 ```c
 // src/backend/replication/logical/tablesync.c:1318-1325
@@ -271,7 +271,7 @@ LogicalRepSyncTableStart(XLogRecPtr *origin_startpos)
 	Relation	rel;
 ```
 
-`copy_table`（`src/backend/replication/logical/tablesync.c:1143`）会按 `relkind` 区分：
+`copy_table`（`src/backend/replication/logical/tablesync.c:copy_table`）会按 `relkind` 区分：
 
 ```c
 // src/backend/replication/logical/tablesync.c:1171-1175
@@ -282,7 +282,7 @@ LogicalRepSyncTableStart(XLogRecPtr *origin_startpos)
 						 quote_qualified_identifier(lrel.nspname, lrel.relname));
 ```
 
-非普通表 / 有 row filter / 有生成列走 `COPY (SELECT ...)` 分支（`src/backend/replication/logical/tablesync.c:1212`）：
+非普通表 / 有 row filter / 有生成列走 `COPY (SELECT ...)` 分支（`src/backend/replication/logical/tablesync.c:copy_table`）：
 
 ```c
 // src/backend/replication/logical/tablesync.c:1212-1229
@@ -312,7 +312,7 @@ LogicalRepSyncTableStart(XLogRecPtr *origin_startpos)
 
 也就是说，如果你订阅里只挂父表（PG 14+ 默认推荐做法），tablesync 就 COPY 父表本身——`COPY (SELECT ... FROM ONLY parent)` 会自动排除所有继承子表。这意味着 tablesync 把"父表的所有直接行"搬过来（带分区约束过滤后）。
 
-> 注意 `ONLY` 只在 `lrel.relkind == RELKIND_RELATION` 时才加（`src/backend/replication/logical/tablesync.c:1226`）。分区表的 relkind 是 `RELKIND_PARTITIONED_TABLE`，**不加 `ONLY`**——但父表本身也没有直接存储的行，COPY 走的是分区约束过滤。
+> 注意 `ONLY` 只在 `lrel.relkind == RELKIND_RELATION` 时才加（`src/backend/replication/logical/tablesync.c:copy_table`）。分区表的 relkind 是 `RELKIND_PARTITIONED_TABLE`，**不加 `ONLY`**——但父表本身也没有直接存储的行，COPY 走的是分区约束过滤。
 
 ### 3.2 哪些关系会被同步？`pg_subscription_rel` 的生成
 
@@ -320,7 +320,7 @@ LogicalRepSyncTableStart(XLogRecPtr *origin_startpos)
 
 #### 路径 A：`CREATE SUBSCRIPTION` 同步指定表
 
-`src/backend/commands/subscriptioncmds.c:763`（`fetch_table_list` 实现在 `src/backend/commands/subscriptioncmds.c:2262`）：
+`src/backend/commands/subscriptioncmds.c:CreateSubscription`（`fetch_table_list` 实现在 `src/backend/commands/subscriptioncmds.c:fetch_table_list`）：
 
 ```c
 // src/backend/commands/subscriptioncmds.c:763-777
@@ -345,7 +345,7 @@ LogicalRepSyncTableStart(XLogRecPtr *origin_startpos)
 
 #### 路径 B：`ALTER SUBSCRIPTION ... REFRESH PUBLICATION`
 
-`src/backend/commands/subscriptioncmds.c:846`（`AlterSubscription_refresh`），实际循环在 `src/backend/commands/subscriptioncmds.c:929`：
+`AlterSubscription_refresh()`（`AlterSubscription_refresh`），实际循环在 `src/backend/commands/subscriptioncmds.c:AlterSubscription_refresh`：
 
 ```c
 // src/backend/commands/subscriptioncmds.c:929-951
@@ -392,7 +392,7 @@ REFRESH 把 publisher 端的新成员表加进 subscriber 的 `pg_subscription_r
 | `SYNCDONE` | 同步完成，准备切到 READY |
 | `READY` | 已同步，后续变更由 apply worker 直接应用 |
 
-转换由 `process_syncing_tables_for_sync`（`src/backend/replication/logical/tablesync.c:294`，在 tablesync worker 里）和 `process_syncing_tables_for_apply`（`src/backend/replication/logical/tablesync.c:418`，在 apply worker 里）共同驱动——两者的共同入口是 `process_syncing_tables`（`src/backend/replication/logical/tablesync.c:695`）。
+转换由 `process_syncing_tables_for_sync`（`src/backend/replication/logical/tablesync.c:process_syncing_tables_for_sync`，在 tablesync worker 里）和 `process_syncing_tables_for_apply`（`src/backend/replication/logical/tablesync.c:process_syncing_tables_for_apply`，在 apply worker 里）共同驱动——两者的共同入口是 `process_syncing_tables`（`src/backend/replication/logical/tablesync.c:process_syncing_tables`）。
 
 ### 3.4 launcher 怎么起 tablesync worker
 
@@ -408,7 +408,7 @@ process_syncing_tables(current_lsn);
             → 调用 ApplyLauncherMain → wait_for_worker_slot → 启动一个 tablesync worker
 ```
 
-启动入口 `run_tablesync_worker()`（`src/backend/replication/logical/tablesync.c:1722`）：
+启动入口 `run_tablesync_worker()`（`src/backend/replication/logical/tablesync.c:run_tablesync_worker`）：
 
 ```c
 // src/backend/replication/logical/tablesync.c:1721-1729
@@ -423,7 +423,7 @@ run_tablesync_worker()
 	start_table_sync(&origin_startpos, &slotname);
 ```
 
-`start_table_sync`（`src/backend/replication/logical/tablesync.c:1680`）→ `LogicalRepSyncTableStart`（`src/backend/replication/logical/tablesync.c:1319`）→ `copy_table`（`src/backend/replication/logical/tablesync.c:1143`）。
+`start_table_sync`（`src/backend/replication/logical/tablesync.c:start_table_sync`）→ `LogicalRepSyncTableStart`（`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`）→ `copy_table`（`src/backend/replication/logical/tablesync.c:copy_table`）。
 
 ### 3.5 完整时序图
 
@@ -519,7 +519,7 @@ ALTER PUBLICATION pub1 ADD TABLE orders_new;
 ALTER SUBSCRIPTION sub1 REFRESH PUBLICATION;
 ```
 
-执行流程（`src/backend/commands/subscriptioncmds.c:1442` 调用 `AlterSubscription_refresh`，实现在 `src/backend/commands/subscriptioncmds.c:846`）：
+执行流程（`src/backend/commands/subscriptioncmds.c:AlterSubscription` 调用 `AlterSubscription_refresh`，实现在 `src/backend/commands/subscriptioncmds.c:AlterSubscription_refresh`）：
 
 ```text
 ALTER SUBSCRIPTION ... REFRESH PUBLICATION
@@ -714,7 +714,7 @@ ALTER SUBSCRIPTION sub1 REFRESH PUBLICATION;
 
 ### 5.2 `get_rel_sync_entry` 里的祖先选择
 
-`src/backend/replication/pgoutput/pgoutput.c:2055` 的关键逻辑：
+`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry` 的关键逻辑：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:2229-2247
@@ -743,7 +743,7 @@ ALTER SUBSCRIPTION sub1 REFRESH PUBLICATION;
 
 ### 5.3 schema change 后 `RelationSyncCache` 失效
 
-`src/backend/replication/pgoutput/pgoutput.c:220` 维护一个 `RelationSyncCache` HTAB，schema rename 会触发（`src/backend/replication/pgoutput/pgoutput.c:438`）：
+`src/backend/replication/pgoutput/pgoutput.c:RelationSyncCache` 维护一个 `RelationSyncCache` HTAB，schema rename 会触发（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_memory_context_reset`）：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:438-442
@@ -1007,10 +1007,10 @@ subscriber: SELECT count(*) FROM pg_inherits WHERE inhparent = 'orders'::regclas
 
 ### 10.1 加 `publish_via_partition_root` 的新策略（比如"先祖先后自己"）
 
-- `src/include/catalog/pg_publication.h:56`：`pg_publication` 加新 boolean 列。
-- `src/backend/catalog/pg_publication.c:1074`：`GetPublication` 加字段读取。
-- `src/backend/replication/pgoutput/pgoutput.c:2055`：`get_rel_sync_entry` 加新分支（决定用祖先 vs 自己的 OID）。
-- `src/include/catalog/pg_publication.h:132`：`Publication` 结构体里已经有 `pubviaroot`，照搬即可。
+- `src/include/catalog/pg_publication.h:CATALOG`：`pg_publication` 加新 boolean 列。
+- `src/backend/catalog/pg_publication.c:GetPublication`：`GetPublication` 加字段读取。
+- `src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`：`get_rel_sync_entry` 加新分支（决定用祖先 vs 自己的 OID）。
+- `src/include/catalog/pg_publication.h:pubviaroot`：`Publication` 结构体里已经有 `pubviaroot`，照搬即可。
 
 ### 10.2 让 partition 表能"自动建 leaf"
 
@@ -1018,7 +1018,7 @@ PG 16/17 实验性支持 `REPLICA IDENTITY` + `CREATE TABLE ... ATTACH PARTITION
 
 ### 10.3 让 PG 支持 DDL replication
 
-需要在 `src/backend/replication/pgoutput/pgoutput.c` 里加一个 `pgoutput_ddl` callback，把 publisher 端 `ProcessUtility` 拦截到的 DDL 用 `LogicalRepMsgType`（`src/include/replication/logicalproto.h:57`）发出去。subscriber 端 `apply worker`（`src/backend/replication/logical/worker.c:3406`）加一个新处理路径。**巨大工作量**，建议用 pglogical。
+需要在 `src/backend/replication/pgoutput/pgoutput.c` 里加一个 `pgoutput_ddl` callback，把 publisher 端 `ProcessUtility` 拦截到的 DDL 用 `LogicalRepMsgType`（`src/include/replication/logicalproto.h:LogicalRepMsgType`）发出去。subscriber 端 `apply worker`（`src/backend/replication/logical/worker.c:apply_dispatch`）加一个新处理路径。**巨大工作量**，建议用 pglogical。
 
 ### 10.4 在 Babelfish 里给 partition function DDL 加"自动 replication"
 

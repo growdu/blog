@@ -133,7 +133,7 @@ COMMIT;                                                      -- 步骤 10: XACT_
 | 步骤 | 业务 SQL | rmgr_id | info | 备注 |
 | --- | --- | --- | --- | --- |
 | 1 | `INSERT users(1,alice)` | `RM_HEAP` | `XLOG_HEAP_INSERT` | 含完整 new tuple |
-| 2 | `INSERT users(2,bob)` | `RM_HEAP` | `XLOG_HEAP_INSERT` | |
+| 2 | `INSERT users(2,bob)` | `RM_HEAP` | `XLOG_HEAP_INSERT` |  |
 | 3 | `SAVEPOINT s1` | `RM_XACT` | `XLOG_XACT_ASSIGNMENT` | 分配 subxid |
 | 4 | `INSERT users(3,carol)` | `RM_HEAP` | `XLOG_HEAP_INSERT` | subxid 下 |
 | 5 | `UPDATE users SET name` | `RM_HEAP` | `XLOG_HEAP_UPDATE` | NEW+OLD (REPLICA_IDENTITY) |
@@ -537,16 +537,16 @@ typedef struct xl_xact_assignment {
 | 序 | 步骤 | 触发动作 | rmgr_id | info | 关键字段 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | T1 | `INSERT users(1)` | `RM_HEAP_ID` | `XLOG_HEAP_INSERT` | xl_xid=500, flags=NORMAL, block 0 = new tuple | LSN-A |
-| 2 | T2 | `INSERT users(2)` | `RM_HEAP_ID` | `XLOG_HEAP_INSERT` | xl_xid=500, flags=NORMAL, block 0 = new tuple | |
+| 2 | T2 | `INSERT users(2)` | `RM_HEAP_ID` | `XLOG_HEAP_INSERT` | xl_xid=500, flags=NORMAL, block 0 = new tuple |  |
 | 3 | T3 | `SAVEPOINT s1` | `RM_XACT_ID` | `XLOG_XACT_ASSIGNMENT` | xl_xid=501 (subxid), xl_topxid=500 | LSN-B |
-| 4 | T4 | `INSERT users(3)` (subxact) | `RM_HEAP_ID` | `XLOG_HEAP_INSERT` | xl_xid=501 (subxid!), block 0 = new tuple | |
-| 5 | T5 | `UPDATE users(1)` (subxact) | `RM_HEAP_ID` | `XLOG_HEAP_UPDATE` | xl_xid=501, block 0=NEW, block 1=OLD (REPLICA_IDENTITY) | |
-| 6 | T6 | `DELETE users(2)` (subxact) | `RM_HEAP_ID` | `XLOG_HEAP_DELETE` | xl_xid=501, block 0=OLD tuple (key) | |
+| 4 | T4 | `INSERT users(3)` (subxact) | `RM_HEAP_ID` | `XLOG_HEAP_INSERT` | xl_xid=501 (subxid!), block 0 = new tuple |  |
+| 5 | T5 | `UPDATE users(1)` (subxact) | `RM_HEAP_ID` | `XLOG_HEAP_UPDATE` | xl_xid=501, block 0=NEW, block 1=OLD (REPLICA_IDENTITY) |  |
+| 6 | T6 | `DELETE users(2)` (subxact) | `RM_HEAP_ID` | `XLOG_HEAP_DELETE` | xl_xid=501, block 0=OLD tuple (key) |  |
 | 7 | T7 | `RELEASE SAVEPOINT s1` | `RM_XACT_ID` | `XLOG_XACT_COMMIT` | xl_xid=501, parsed.xact_time, parsed.nsubxacts=0 | LSN-C |
-| 8 | T8 | `ALTER TABLE ADD COLUMN` (catalog) | `RM_HEAP_ID` | `XLOG_HEAP_INSERT` | xl_xid=500, on `pg_attribute` 表 | |
+| 8 | T8 | `ALTER TABLE ADD COLUMN` (catalog) | `RM_HEAP_ID` | `XLOG_HEAP_INSERT` | xl_xid=500, on `pg_attribute` 表 |  |
 | 8' | T8 | 同上 | `RM_HEAP2_ID` | `XLOG_HEAP2_NEW_CID` | xlrec.top_xid=500, cmin, cmax, combocid | LSN-D |
-| 8'' | T8 | 同上 | `RM_XACT_ID` | `XLOG_XACT_INVALIDATIONS` | xlrec.nmsgs=N, 每个含 cache_id + hash | |
-| 9 | T9 | `UPDATE users(1) email` (toplevel) | `RM_HEAP_ID` | `XLOG_HEAP_UPDATE` | xl_xid=500, NEW 含 email, OLD 不含 | |
+| 8'' | T8 | 同上 | `RM_XACT_ID` | `XLOG_XACT_INVALIDATIONS` | xlrec.nmsgs=N, 每个含 cache_id + hash |  |
+| 9 | T9 | `UPDATE users(1) email` (toplevel) | `RM_HEAP_ID` | `XLOG_HEAP_UPDATE` | xl_xid=500, NEW 含 email, OLD 不含 |  |
 | 10 | T10 | `COMMIT` | `RM_XACT_ID` | `XLOG_XACT_COMMIT` | xl_xid=500, parsed.nsubxacts=1, subxacts[0]=501 | LSN-E |
 | 旁路 | bgwriter | — | `RM_XLOG_ID` | `XLOG_RUNNING_XACTS` | oldestRunningXid=500, nextXid=502, xids=[500, 501] | LSN-R |
 
@@ -680,9 +680,9 @@ publisher 的 **walsender 进程**（一个 logical replication slot 启动时 s
 
 **前提**：当 subscriber 端执行 `CREATE SUBSCRIPTION sub_users CONNECTION '...' PUBLICATION pub_users;` 时，**subscriber 的 apply worker** 会通过 libpq 连到 publisher。
 
-**连接建立后**，publisher 端 spawn 一个 walsender 进程（`postmaster.c:StartWalSender` → `walsender.c:exec_replication_command` → `StartLogicalReplication`）。
+**连接建立后**，publisher 端 spawn 一个 walsender 进程（`src/backend/replication/walsender.c:InitWalSender` → `walsender.c:exec_replication_command` → `StartLogicalReplication`）。
 
-源码 `src/backend/replication/walsender.c:1280`：
+源码 `src/backend/replication/walsender.c:CreateReplicationSlot`：
 
 ```c
 static void
@@ -708,7 +708,7 @@ StartLogicalReplication(RepOriginId originid, XLogRecPtr startpoint,
 
 ### 6.2 `WalSndLoop` 与 `XLogSendLogical`
 
-源码 `src/backend/replication/walsender.c:2806`：
+源码 `src/backend/replication/walsender.c:WalSndCheckTimeOut`：
 
 ```c
 static void
@@ -737,7 +737,7 @@ WalSndLoop(WalSndSendDataCallback send_data)
 }
 ```
 
-**`XLogSendLogical` 的核心**（src/backend/replication/walsender.c:3460）：
+**`XLogSendLogical` 的核心**（`src/backend/replication/walsender.c:XLogSendLogical`）：
 
 ```c
 static void
@@ -768,7 +768,7 @@ XLogSendLogical(void)
 
 ### 6.3 `LogicalDecodingProcessRecord` 的分发逻辑
 
-源码 `src/backend/replication/logical/decode.c:88`：
+源码 `src/backend/replication/logical/decode.c:LogicalDecodingProcessRecord`：
 
 ```c
 void
@@ -837,7 +837,7 @@ flowchart LR
 
 ### 6.4 三类 WAL 的实际派发源码
 
-**`RM_HEAP_ID` 的派发**（`heap_decode`，`src/backend/replication/logical/decode.c:469`）：
+**`RM_HEAP_ID` 的派发**（`heap_decode`，`src/backend/replication/logical/decode.c:heap_decode`）：
 
 ```c
 void
@@ -876,7 +876,7 @@ heap_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 }
 ```
 
-**`RM_XACT_ID` 的派发**（`xact_decode`，`src/backend/replication/logical/decode.c:201`）：
+**`RM_XACT_ID` 的派发**（`xact_decode`，`src/backend/replication/logical/decode.c:xact_decode`）：
 
 ```c
 void
@@ -935,7 +935,7 @@ if (TransactionIdIsValid(txid))
 
 ### 7.1 关键点 1：`XLOG_RUNNING_XACTS` 推进 SnapBuild 状态机
 
-源码 `src/backend/replication/logical/decode.c:129` (xlog_decode 内的 RUNNING_XACTS case)：
+源码 `src/backend/replication/logical/decode.c:xlog_decode` (xlog_decode 内的 RUNNING_XACTS case)：
 
 ```c
 case XLOG_RUNNING_XACTS:
@@ -944,7 +944,7 @@ case XLOG_RUNNING_XACTS:
     break;
 ```
 
-`SnapBuildProcessRunningXacts` 在 src/backend/replication/logical/snapbuild.c:1176，本文[另一篇文档](../../L05-access-transam/postgresql-running-xacts-snapshot/index.html)已经详细分析过。这里只看 **本场景里它做了什么**：
+`SnapBuildProcessRunningXacts` 在 `src/backend/replication/logical/snapbuild.c:SnapBuildProcessRunningXacts`，本文[另一篇文档](../../L05-access-transam/postgresql-running-xacts-snapshot/index.html)已经详细分析过。这里只看 **本场景里它做了什么**：
 
 ```mermaid
 sequenceDiagram
@@ -973,7 +973,7 @@ sequenceDiagram
 
 ### 7.2 关键点 2：`XLOG_HEAP_INSERT` 触发 `SnapBuildProcessChange` → `ReorderBufferSetBaseSnapshot`
 
-源码 `src/backend/replication/logical/snapbuild.c:639`：
+源码 `src/backend/replication/logical/snapbuild.c:SnapBuildClearExportedSnapshot`：
 
 ```c
 bool
@@ -1015,7 +1015,7 @@ SnapBuildProcessChange(SnapBuild *builder, TransactionId xid, XLogRecPtr lsn)
 
 ### 7.3 关键点 3：`XLOG_HEAP2_NEW_CID` 标记 catalog-modifying
 
-源码 `src/backend/replication/logical/snapbuild.c:689`：
+源码 `src/backend/replication/logical/snapbuild.c:SnapBuildProcessChange`：
 
 ```c
 void
@@ -1052,7 +1052,7 @@ SnapBuildProcessNewCid(SnapBuild *builder, TransactionId xid,
 
 ### 7.4 关键点 4：`XLOG_XACT_COMMIT` 推进 snapshot 字段
 
-源码 `src/backend/replication/logical/snapbuild.c:940`：
+源码 `src/backend/replication/logical/snapbuild.c:SnapBuildPurgeOlderTxn`：
 
 ```c
 void
@@ -1158,7 +1158,7 @@ sequenceDiagram
 
 ### 8.1 `ReorderBufferProcessXid` 的"轻量记账"
 
-源码 `src/backend/replication/logical/reorderbuffer.c:3279`：
+源码 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCleanupAbortedTupleCids`：
 
 ```c
 void
@@ -1189,7 +1189,7 @@ flowchart LR
 
 ### 8.2 `ReorderBufferSetBaseSnapshot` 挂 base_snapshot
 
-源码 `src/backend/replication/logical/reorderbuffer.c:3310`：
+源码 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCleanupAbortedTupleCids`：
 
 ```c
 void
@@ -1221,7 +1221,7 @@ ReorderBufferSetBaseSnapshot(ReorderBuffer *rb, TransactionId xid,
 
 ### 8.3 `ReorderBufferQueueChange` 把每条变更加到 txn.changes
 
-源码 `src/backend/replication/logical/reorderbuffer.c:809`：
+源码 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueChange`：
 
 ```c
 void
@@ -1290,7 +1290,7 @@ flowchart LR
 
 ### 8.4 `ReorderBufferCommit` 触发最终发送
 
-源码 `src/backend/replication/logical/reorderbuffer.c:2871`（DecodeCommit 调）：
+源码 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferReplay`（DecodeCommit 调）：
 
 ```c
 void
@@ -1309,7 +1309,7 @@ ReorderBufferCommit(ReorderBuffer *rb, TransactionId xid,
 }
 ```
 
-`ReorderBufferReplay`（src/backend/replication/logical/reorderbuffer.c:2826）：
+`ReorderBufferReplay`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferReplay`）：
 
 ```c
 static void
@@ -1468,7 +1468,7 @@ typedef enum LogicalRepMsgType
 
 ### 9.2 pgoutput 流程：从 change 到协议消息
 
-`ReorderBufferProcessTXN`（src/backend/replication/logical/reorderbuffer.c:2214）：
+`ReorderBufferProcessTXN`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN`）：
 
 ```c
 void
@@ -1523,7 +1523,7 @@ ReorderBufferProcessTXN(ReorderBuffer *rb, ReorderBufferTXN *txn,
 
 #### 9.3.1 `BEGIN` 消息
 
-源码 `src/backend/replication/logical/proto.c:49`：
+源码 `src/backend/replication/logical/proto.c:logicalrep_write_begin`：
 
 ```c
 void
@@ -1540,7 +1540,7 @@ logicalrep_write_begin(StringInfo out, ReorderBufferTXN *txn)
 
 #### 9.3.2 `RELATION` 消息
 
-`pgoutput_change` 在第一次遇到某张表时调 `maybe_send_schema` → `send_relation_and_attrs`（src/backend/replication/pgoutput/pgoutput.c:796）→ `logicalrep_write_rel`：
+`pgoutput_change` 在第一次遇到某张表时调 `maybe_send_schema` → `send_relation_and_attrs`（`src/backend/replication/pgoutput/pgoutput.c:send_relation_and_attrs`）→ `logicalrep_write_rel`：
 
 ```c
 void
@@ -1570,7 +1570,7 @@ logicalrep_write_rel(StringInfo out, TransactionId xid, Relation rel,
 
 #### 9.3.3 `INSERT` 消息
 
-源码 `src/backend/replication/logical/proto.c:403`：
+源码 `src/backend/replication/logical/proto.c:logicalrep_write_insert`：
 
 ```c
 void
@@ -1605,7 +1605,7 @@ column: 1 byte type ('n' for NULL, 'u' for unchanged toast, 't' for text, 'i' fo
 
 #### 9.3.4 `UPDATE` 消息
 
-源码 `src/backend/replication/logical/proto.c:450`：
+源码 `src/backend/replication/logical/proto.c:logicalrep_write_update`：
 
 ```c
 void
@@ -1636,7 +1636,7 @@ logicalrep_write_update(StringInfo out, TransactionId xid, Relation rel,
 
 #### 9.3.5 `DELETE` 消息
 
-源码 `src/backend/replication/logical/proto.c:528`：
+源码 `src/backend/replication/logical/proto.c:logicalrep_write_delete`：
 
 ```c
 void
@@ -1657,7 +1657,7 @@ DELETE 不发 new tuple（没有）。本场景的 DELETE users(2) → 'K' + id=
 
 #### 9.3.6 `COMMIT` 消息
 
-源码 `src/backend/replication/logical/proto.c:78`：
+源码 `src/backend/replication/logical/proto.c:logicalrep_write_commit`：
 
 ```c
 void
@@ -1759,7 +1759,7 @@ publisher psql> \watch 1
 
 ### 10.1 `WalSndWriteData` 把逻辑消息发出去
 
-源码 `src/backend/replication/walsender.c:1567`：
+源码 `src/backend/replication/walsender.c:WalSndPrepareWrite`：
 
 ```c
 static void
@@ -1881,7 +1881,7 @@ WalReceiverMain(void)
 }
 ```
 
-**`apply_dispatch` 是核心入口**，源码 `src/backend/replication/logical/worker.c:3406`：
+**`apply_dispatch` 是核心入口**，源码 `src/backend/replication/logical/worker.c:apply_dispatch`：
 
 ```c
 void
@@ -1958,7 +1958,7 @@ sequenceDiagram
 
 ### 11.1 `apply_handle_begin`：建事务上下文
 
-源码 `src/backend/replication/logical/worker.c:985`：
+源码 `src/backend/replication/logical/worker.c:slot_modify_data`：
 
 ```c
 static void
@@ -1984,7 +1984,7 @@ apply_handle_begin(StringInfo s)
 
 ### 11.2 `apply_handle_insert`：INSERT (1, 'alice') 落盘
 
-源码 `src/backend/replication/logical/worker.c:2388`：
+源码 `src/backend/replication/logical/worker.c:TargetPrivilegesCheck`：
 
 ```c
 static void
@@ -2053,7 +2053,7 @@ apply_handle_insert(StringInfo s)
 }
 ```
 
-**`apply_handle_insert_internal`（src/backend/replication/logical/worker.c:2496）**：
+**`apply_handle_insert_internal`（`src/backend/replication/logical/worker.c:apply_handle_insert_internal`）**：
 
 ```c
 static void
@@ -2078,7 +2078,7 @@ apply_handle_insert_internal(ApplyExecutionData *edata,
 
 ### 11.3 `apply_handle_update` 和 `apply_handle_delete`
 
-**UPDATE**（src/backend/replication/logical/worker.c:2545）：
+**UPDATE**（`src/backend/replication/logical/worker.c:check_relation_updatable`）：
 
 ```c
 static void
@@ -2111,11 +2111,11 @@ apply_handle_update(StringInfo s)
 
 **`ExecSimpleRelationUpdate` 内部**：用 oldslot (key) 找到目标 tuple (heap_update)，然后用 newslot 的列覆盖。**这一步会触发 unique constraint 检查**，所以 subscriber 的 users 表必须有 PK 约束才能定位旧 tuple。
 
-**DELETE**（src/backend/replication/logical/worker.c:2545 后的某个函数）：与 UPDATE 类似但用 `ExecSimpleRelationDelete`。
+**DELETE**（`src/backend/replication/logical/worker.c:check_relation_updatable` 后的某个函数）：与 UPDATE 类似但用 `ExecSimpleRelationDelete`。
 
 ### 11.4 `apply_handle_commit`：提交事务 + 更新 restart_lsn
 
-源码 `src/backend/replication/logical/worker.c:1010`：
+源码 `src/backend/replication/logical/worker.c:apply_handle_begin`：
 
 ```c
 static void
@@ -2139,7 +2139,7 @@ apply_handle_commit(StringInfo s)
 }
 ```
 
-**`apply_handle_commit_internal`（src/backend/replication/logical/worker.c:2275）**：
+**`apply_handle_commit_internal`（`src/backend/replication/logical/worker.c:apply_handle_commit_internal`）**：
 
 ```c
 static void
@@ -2169,7 +2169,7 @@ apply_handle_commit_internal(LogicalRepCommitData *commit_data)
 }
 ```
 
-**`store_flush_position`（src/backend/replication/logical/worker.c:3570）**：
+**`store_flush_position`（`src/backend/replication/logical/worker.c:store_flush_position`）**：
 
 ```c
 static void
@@ -2259,7 +2259,7 @@ subscriber psql> SELECT * FROM pg_stat_subscription WHERE subname='sub_users';
 
 ### 12.1 `send_feedback` 异步发反馈
 
-源码 `src/backend/replication/logical/worker.c:3838`：
+源码 `src/backend/replication/logical/worker.c:LogicalRepApplyLoop`：
 
 ```c
 static void
@@ -2306,7 +2306,7 @@ send_feedback(XLogRecPtr recvpos, bool force, bool requestReply)
 = 34 字节
 ```
 
-**`get_flush_position`（src/backend/replication/logical/worker.c:3526 附近）**：
+**`get_flush_position`（`src/backend/replication/logical/worker.c:get_flush_position` 附近）**：
 
 ```c
 static void
@@ -2345,7 +2345,7 @@ get_flush_position(XLogRecPtr *writepos, XLogRecPtr *flushpos,
 
 ### 12.2 触发 send_feedback 的 3 个时机
 
-`LogicalRepApplyLoop`（src/backend/replication/logical/worker.c:3612）里有 3 处调 `send_feedback`：
+`LogicalRepApplyLoop`（`src/backend/replication/logical/worker.c:LogicalRepApplyLoop`）里有 3 处调 `send_feedback`：
 
 ```c
 /* 时机 1: 收到 keepalive ('k') 时 */
@@ -2378,7 +2378,7 @@ if (wal_receiver_status_interval > 0 &&
 
 ### 12.3 publisher 端 `ProcessStandbyReplyMessage` 收反馈
 
-源码 `src/backend/replication/walsender.c:2423`：
+源码 `src/backend/replication/walsender.c:PhysicalConfirmReceivedLocation`：
 
 ```c
 static void
@@ -2556,59 +2556,59 @@ sequenceDiagram
 
 | 函数 | 文件:行号 | 作用 |
 | --- | --- | --- |
-| `StartLogicalReplication` | `src/backend/replication/walsender.c:1475` | 启动 logical replication |
-| `WalSndLoop` | `src/backend/replication/walsender.c:2838` | walsender 主循环 |
-| `XLogSendLogical` | `src/backend/replication/walsender.c:3460` | 读 + 解码 + 发 |
+| `StartLogicalReplication` | `src/backend/replication/walsender.c:StartLogicalReplication` | 启动 logical replication |
+| `WalSndLoop` | `src/backend/replication/walsender.c:WalSndLoop` | walsender 主循环 |
+| `XLogSendLogical` | `src/backend/replication/walsender.c:XLogSendLogical` | 读 + 解码 + 发 |
 | `XLogReadRecord` | `src/backend/access/transam/xlogreader.c` | 读单条 WAL 记录 |
-| `LogicalDecodingProcessRecord` | `src/backend/replication/logical/decode.c:88` | 按 rmgr_id 分发 |
-| `WalSndWriteData` | `src/backend/replication/walsender.c:1597` | 把 ctx->out 发到 socket |
+| `LogicalDecodingProcessRecord` | `src/backend/replication/logical/decode.c:LogicalDecodingProcessRecord` | 按 rmgr_id 分发 |
+| `WalSndWriteData` | `src/backend/replication/walsender.c:WalSndWriteData` | 把 ctx->out 发到 socket |
 | `pq_putmessage_noblock` | `src/backend/libpq/pqcomm.c` | libpq 发送 |
 
 ### 13.3 publisher 端：SnapBuild
 
 | 函数 | 文件:行号 | 作用 |
 | --- | --- | --- |
-| `xlog_decode` | `src/backend/replication/logical/decode.c:129` | RM_XLOG_ID 入口（含 `XLOG_RUNNING_XACTS`） |
-| `xact_decode` | `src/backend/replication/logical/decode.c:201` | RM_XACT_ID 入口（COMMIT, ABORT, ASSIGNMENT, INVALIDATIONS） |
-| `heap_decode` | `src/backend/replication/logical/decode.c:469` | RM_HEAP_ID 入口（INSERT/UPDATE/DELETE/HOT_UPDATE） |
+| `xlog_decode` | `src/backend/replication/logical/decode.c:xlog_decode` | RM_XLOG_ID 入口（含 `XLOG_RUNNING_XACTS`） |
+| `xact_decode` | `src/backend/replication/logical/decode.c:xact_decode` | RM_XACT_ID 入口（COMMIT, ABORT, ASSIGNMENT, INVALIDATIONS） |
+| `heap_decode` | `src/backend/replication/logical/decode.c:heap_decode` | RM_HEAP_ID 入口（INSERT/UPDATE/DELETE/HOT_UPDATE） |
 | `heap2_decode` | `decode.c` | RM_HEAP2_ID 入口（含 `XLOG_HEAP2_NEW_CID`） |
-| `SnapBuildProcessRunningXacts` | `src/backend/replication/logical/snapbuild.c:1176` | 消费 `XLOG_RUNNING_XACTS` |
-| `SnapBuildProcessChange` | `src/backend/replication/logical/snapbuild.c:679` | 每次 HEAP_INSERT/UPDATE/DELETE 都调 |
-| `SnapBuildProcessNewCid` | `src/backend/replication/logical/snapbuild.c:729` | 消费 `XLOG_HEAP2_NEW_CID` |
-| `SnapBuildCommitTxn` | `src/backend/replication/logical/snapbuild.c:980` | 消费 `XLOG_XACT_COMMIT` |
-| `ReorderBufferSetBaseSnapshot` | `src/backend/replication/logical/snapbuild.c:716`（由 `SnapBuildProcessChange` 调） | 挂 base_snapshot |
+| `SnapBuildProcessRunningXacts` | `src/backend/replication/logical/snapbuild.c:SnapBuildProcessRunningXacts` | 消费 `XLOG_RUNNING_XACTS` |
+| `SnapBuildProcessChange` | `src/backend/replication/logical/snapbuild.c:SnapBuildProcessChange` | 每次 HEAP_INSERT/UPDATE/DELETE 都调 |
+| `SnapBuildProcessNewCid` | `src/backend/replication/logical/snapbuild.c:SnapBuildProcessNewCid` | 消费 `XLOG_HEAP2_NEW_CID` |
+| `SnapBuildCommitTxn` | `src/backend/replication/logical/snapbuild.c:SnapBuildCommitTxn` | 消费 `XLOG_XACT_COMMIT` |
+| `ReorderBufferSetBaseSnapshot` | `SnapBuildProcessChange`（由 `SnapBuildProcessChange` 调） | 挂 base_snapshot |
 
 ### 13.4 publisher 端：ReorderBuffer
 
 | 函数 | 文件:行号 | 作用 |
 | --- | --- | --- |
 | `ReorderBufferAssignChild` | `reorderbuffer.c` | subxact → toplevel 挂载 |
-| `ReorderBufferProcessXid` | `src/backend/replication/logical/reorderbuffer.c:3414` | 任何记录都触发（建/查 txn） |
-| `ReorderBufferSetBaseSnapshot` | `src/backend/replication/logical/reorderbuffer.c:3445` | 挂 base_snapshot |
-| `ReorderBufferXidSetCatalogChanges` | `src/backend/replication/logical/reorderbuffer.c:3781` | 标记 catalog 改 |
-| `ReorderBufferAddNewTupleCids` | `src/backend/replication/logical/reorderbuffer.c:3579` | catalog tuple cmin/cmax 入队 |
-| `ReorderBufferAddNewCommandId` | `src/backend/replication/logical/reorderbuffer.c:3476` | 推 command_id |
-| `ReorderBufferQueueChange` | `src/backend/replication/logical/reorderbuffer.c:811` | 把 change 加到 txn.changes |
-| `ReorderBufferCommit` | `src/backend/replication/logical/reorderbuffer.c:2887` | 触发最终发送 |
-| `ReorderBufferReplay` | `src/backend/replication/logical/reorderbuffer.c:2826` | 调 `ReorderBufferProcessTXN` |
-| `ReorderBufferProcessTXN` | `src/backend/replication/logical/reorderbuffer.c:2214` | 遍历 changes, 调 output plugin |
-| `ReorderBufferCleanupTXN` | `src/backend/replication/logical/reorderbuffer.c:1536` | 清理 txn (commit/abort 路径) |
-| `ReorderBufferGetOldestXmin` | `src/backend/replication/logical/reorderbuffer.c:1073` | dlist 头取 xmin |
+| `ReorderBufferProcessXid` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessXid` | 任何记录都触发（建/查 txn） |
+| `ReorderBufferSetBaseSnapshot` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetBaseSnapshot` | 挂 base_snapshot |
+| `ReorderBufferXidSetCatalogChanges` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferXidSetCatalogChanges` | 标记 catalog 改 |
+| `ReorderBufferAddNewTupleCids` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAddNewTupleCids` | catalog tuple cmin/cmax 入队 |
+| `ReorderBufferAddNewCommandId` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAddNewCommandId` | 推 command_id |
+| `ReorderBufferQueueChange` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueChange` | 把 change 加到 txn.changes |
+| `ReorderBufferCommit` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommit` | 触发最终发送 |
+| `ReorderBufferReplay` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferReplay` | 调 `ReorderBufferProcessTXN` |
+| `ReorderBufferProcessTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN` | 遍历 changes, 调 output plugin |
+| `ReorderBufferCleanupTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCleanupTXN` | 清理 txn (commit/abort 路径) |
+| `ReorderBufferGetOldestXmin` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferGetOldestXmin` | dlist 头取 xmin |
 
 ### 13.5 publisher 端：pgoutput 编码
 
 | 函数 | 文件:行号 | 作用 |
 | --- | --- | --- |
-| `pgoutput_begin_txn` | `src/backend/replication/pgoutput/pgoutput.c:594` | begin 回调 |
-| `pgoutput_send_begin` | `src/backend/replication/pgoutput/pgoutput.c:608` | 编码 BEGIN 消息 |
-| `pgoutput_change` | `src/backend/replication/pgoutput/pgoutput.c:1482` | 编码 INSERT/UPDATE/DELETE |
-| `pgoutput_commit_txn` | `src/backend/replication/pgoutput/pgoutput.c:630` | commit 回调 |
-| `logicalrep_write_begin` | `src/backend/replication/logical/proto.c:49` | 写 BEGIN 字节流 |
-| `logicalrep_write_commit` | `src/backend/replication/logical/proto.c:78` | 写 COMMIT 字节流 |
-| `logicalrep_write_insert` | `src/backend/replication/logical/proto.c:403` | 写 INSERT 字节流 |
-| `logicalrep_write_update` | `src/backend/replication/logical/proto.c:450` | 写 UPDATE 字节流 |
-| `logicalrep_write_delete` | `src/backend/replication/logical/proto.c:528` | 写 DELETE 字节流 |
-| `logicalrep_write_rel` | `src/backend/replication/logical/proto.c:667` | 写 RELATION 字节流 |
+| `pgoutput_begin_txn` | `src/backend/replication/pgoutput/pgoutput.c:pgoutput_begin_txn` | begin 回调 |
+| `pgoutput_send_begin` | `src/backend/replication/pgoutput/pgoutput.c:pgoutput_send_begin` | 编码 BEGIN 消息 |
+| `pgoutput_change` | `src/backend/replication/pgoutput/pgoutput.c:pgoutput_change` | 编码 INSERT/UPDATE/DELETE |
+| `pgoutput_commit_txn` | `src/backend/replication/pgoutput/pgoutput.c:pgoutput_commit_txn` | commit 回调 |
+| `logicalrep_write_begin` | `src/backend/replication/logical/proto.c:logicalrep_write_begin` | 写 BEGIN 字节流 |
+| `logicalrep_write_commit` | `src/backend/replication/logical/proto.c:logicalrep_write_commit` | 写 COMMIT 字节流 |
+| `logicalrep_write_insert` | `src/backend/replication/logical/proto.c:logicalrep_write_insert` | 写 INSERT 字节流 |
+| `logicalrep_write_update` | `src/backend/replication/logical/proto.c:logicalrep_write_update` | 写 UPDATE 字节流 |
+| `logicalrep_write_delete` | `src/backend/replication/logical/proto.c:logicalrep_write_delete` | 写 DELETE 字节流 |
+| `logicalrep_write_rel` | `src/backend/replication/logical/proto.c:logicalrep_write_rel` | 写 RELATION 字节流 |
 | `logicalrep_write_tuple` | `proto.c` | 写 tuple TLV 字节流 |
 | `OutputPluginPrepareWrite` | `src/backend/replication/logical/logical.c` | 准备 ctx->out buffer |
 
@@ -2618,23 +2618,23 @@ sequenceDiagram
 | --- | --- | --- |
 | `WalReceiverMain` | `src/backend/replication/walreceiver.c` | walreceiver 主循环 |
 | `walrcv_receive` | `src/backend/replication/libpqwalreceiver.c` | 调 libpq PQconsumeInput |
-| `apply_dispatch` | `src/backend/replication/logical/worker.c:3406` | 按 msg type 分发 |
-| `apply_handle_begin` | `src/backend/replication/logical/worker.c:1002` | 处理 BEGIN |
-| `apply_handle_commit` | `src/backend/replication/logical/worker.c:1027` | 处理 COMMIT |
-| `apply_handle_insert` | `src/backend/replication/logical/worker.c:2405` | 处理 INSERT |
-| `apply_handle_update` | `src/backend/replication/logical/worker.c:2559` | 处理 UPDATE |
+| `apply_dispatch` | `src/backend/replication/logical/worker.c:apply_dispatch` | 按 msg type 分发 |
+| `apply_handle_begin` | `src/backend/replication/logical/worker.c:apply_handle_begin` | 处理 BEGIN |
+| `apply_handle_commit` | `src/backend/replication/logical/worker.c:apply_handle_commit` | 处理 COMMIT |
+| `apply_handle_insert` | `src/backend/replication/logical/worker.c:apply_handle_insert` | 处理 INSERT |
+| `apply_handle_update` | `src/backend/replication/logical/worker.c:apply_handle_update` | 处理 UPDATE |
 | `apply_handle_delete` | `worker.c` | 处理 DELETE |
-| `apply_handle_relation` | `src/backend/replication/logical/worker.c:2335` | 处理 RELATION（schema 缓存） |
+| `apply_handle_relation` | `src/backend/replication/logical/worker.c:apply_handle_relation` | 处理 RELATION（schema 缓存） |
 | `logicalrep_read_begin/commit/...` | `proto.c` | 反序列化 byte → LogicalRepBeginData 等 |
-| `store_flush_position` | `src/backend/replication/logical/worker.c:3570` | 记录已 apply 的 LSN |
-| `send_feedback` | `src/backend/replication/logical/worker.c:3876` | 发 feedback 'r' 消息 |
+| `store_flush_position` | `src/backend/replication/logical/worker.c:store_flush_position` | 记录已 apply 的 LSN |
+| `send_feedback` | `src/backend/replication/logical/worker.c:send_feedback` | 发 feedback 'r' 消息 |
 
 ### 13.7 publisher 端：反馈接收
 
 | 函数 | 文件:行号 | 作用 |
 | --- | --- | --- |
-| `ProcessStandbyMessage` | `src/backend/replication/walsender.c:2391` | 处理所有 standby 消息 |
-| `ProcessStandbyReplyMessage` | `src/backend/replication/walsender.c:2455` | 处理 'r' reply 消息 |
+| `ProcessStandbyMessage` | `src/backend/replication/walsender.c:ProcessStandbyMessage` | 处理所有 standby 消息 |
+| `ProcessStandbyReplyMessage` | `src/backend/replication/walsender.c:ProcessStandbyReplyMessage` | 处理 'r' reply 消息 |
 | `PhysicalConfirmReceivedLocation` | `src/backend/replication/slot.c` | 推进 `slot.data.confirmed_flush_lsn` |
 | `ReplicationSlotsComputeRequiredXmin` | `src/backend/replication/slot.c` | 推进 catalog_xmin |
 | `LogicalConfirmReceivedLocation` | `walsender.c` | 推进 `slot.data.restart_lsn` (logical 路径) |
@@ -2678,11 +2678,11 @@ sequenceDiagram
 
 | 监控值异常 | 看的内核状态 | 源码点 |
 | --- | --- | --- |
-| `restart_lsn` 不动 | walsender 卡在 `WalSndWaitForWal` 或 `ProcessPendingWrites` | `src/backend/replication/walsender.c:1843` |
+| `restart_lsn` 不动 | walsender 卡在 `WalSndWaitForWal` 或 `ProcessPendingWrites` | `src/backend/replication/walsender.c:WalSndWaitForWal` |
 | `restart_lsn` 不动 | `SnapBuild` 状态没到 CONSISTENT | `snapbuild.c` state 字段 |
-| `catalog_xmin` 不动 | `ReorderBufferGetOldestXmin` 返回值 = `running->oldestRunningXid` | `src/backend/replication/logical/reorderbuffer.c:1073` |
+| `catalog_xmin` 不动 | `ReorderBufferGetOldestXmin` 返回值 = `running->oldestRunningXid` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferGetOldestXmin` |
 | `replay_lsn` 不动 | apply worker 卡在 `ExecSimpleRelationUpdate/Delete` 的锁等待 | `pg_locks` |
-| subscriber 端 `cache lookup failed` | `pgoutput` 没收到 `RELATION` 消息 / `logicalrep_relmap` 缓存空 | `worker.c:apply_handle_relation` |
+| subscriber 端 `cache lookup failed` | `pgoutput` 没收到 `RELATION` 消息 / `logicalrep_relmap` 缓存空 | `src/backend/replication/logical/worker.c:apply_handle_relation` |
 
 ### 14.3 实战排查剧本
 

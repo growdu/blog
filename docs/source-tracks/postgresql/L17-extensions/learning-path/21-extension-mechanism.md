@@ -28,9 +28,9 @@ difficulty: 3
 
 | 层 | 载体 | 谁在管 | 典型扩展点 | 源码落点 |
 | --- | --- | --- | --- | --- |
-| 装载层 | `.so` 共享库 | `dfmgr.c` | `dlopen` + `PG_MODULE_MAGIC` + `_PG_init` | `src/backend/utils/fmgr/dfmgr.c:189` |
-| 能力层 | hook 函数指针 / 目录表 | 编译进内核的全局变量 + 系统目录 | `planner_hook`、`ExecutorStart_hook`；`pg_type` / `pg_opclass` / `pg_am` | `src/backend/optimizer/plan/planner.c:74`、`src/include/catalog/pg_type.h:133` |
-| 生命周期层 | `.control` + 版本化 `.sql` | `extension.c` | `CREATE EXTENSION` / `ALTER EXTENSION UPDATE` / `DROP EXTENSION` | `src/backend/commands/extension.c:2224` |
+| 装载层 | `.so` 共享库 | `dfmgr.c` | `dlopen` + `PG_MODULE_MAGIC` + `_PG_init` | `src/backend/utils/fmgr/dfmgr.c:internal_load_library` |
+| 能力层 | hook 函数指针 / 目录表 | 编译进内核的全局变量 + 系统目录 | `planner_hook`、`ExecutorStart_hook`；`pg_type` / `pg_opclass` / `pg_am` | `src/backend/optimizer/plan/planner.c:planner_hook`、`src/include/catalog/pg_type.h:CATALOG` |
+| 生命周期层 | `.control` + 版本化 `.sql` | `extension.c` | `CREATE EXTENSION` / `ALTER EXTENSION UPDATE` / `DROP EXTENSION` | `src/backend/commands/extension.c:CreateExtension` |
 
 三层之间不是并列关系，而是**递进关系**：装载层回答「代码怎么进来」，能力层
 回答「进来之后能改什么」，生命周期层回答「改出来的东西怎么记账和回收」。
@@ -75,7 +75,7 @@ flowchart TD
 
 后端**不会**在启动时把所有 `.so` 都加载进来。装载发生在**第一次真的要用
 这个库里的函数**的时候。入口是 `load_external_function()`，
-`src/backend/utils/fmgr/dfmgr.c:94`：
+`src/backend/utils/fmgr/dfmgr.c:load_external_function`：
 
 ```c
 // src/backend/utils/fmgr/dfmgr.c:94-138
@@ -128,26 +128,26 @@ load_external_function(const char *filename, const char *funcname,
 
 三个细节值得盯：
 
-1. **`$libdir/` 前缀会被剥掉**（`dfmgr.c:111-115`）。剥掉之后，库名走
+1. **`$libdir/` 前缀会被剥掉**（`dfmgr.c:load_external_function`）。剥掉之后，库名走
    `dynamic_library_path` 的搜索规则；不剥的话，`$libdir/foo` 会被当成
    嵌套路径直接展开，只能落在 `pkglibdir` 里。`btree_gin.control` 里写的
    `module_pathname = '$libdir/btree_gin'` 之所以能工作，靠的就是这一步。
-2. **库名展开**在 `expand_dynamic_library_name()`，`src/backend/utils/fmgr/dfmgr.c:466`。
+2. **库名展开**在 `expand_dynamic_library_name()`，`src/backend/utils/fmgr/dfmgr.c:expand_dynamic_library_name`。
    带斜杠的路径走 `substitute_path_macro(name, "$libdir", pkglib_path)`
-   （`dfmgr.c:484`）；不带斜杠的走 `find_in_path()`，按 `dynamic_library_path`
-   逐个目录找，最后再补一次 `DLSUFFIX`（`dfmgr.c:490`）。
+   （`dfmgr.c:expand_dynamic_library_name`）；不带斜杠的走 `find_in_path()`，按 `dynamic_library_path`
+   逐个目录找，最后再补一次 `DLSUFFIX`。
 3. **函数符号找不到时报错**，而不是返回 NULL 让你后面崩——`signalNotFound`
-   为真时直接 `ereport(ERROR)`（`dfmgr.c:130-134`）。
+   为真时直接 `ereport(ERROR)`。
 
-还有一条更严格的通道：`load_file()`（`src/backend/utils/fmgr/dfmgr.c:149`）。
+还有一条更严格的通道：`load_file()`（`src/backend/utils/fmgr/dfmgr.c:load_file`）。
 它不查函数，只把库加载进来，用于 `shared_preload_libraries` 这类
 「只加载不调用」的场景。传 `restricted = true` 时，库名必须以
 `$libdir/plugins/` 开头且后面不能有目录分隔符——
-`check_restricted_library_name()`，`src/backend/utils/fmgr/dfmgr.c:521`。
+`check_restricted_library_name()`，`src/backend/utils/fmgr/dfmgr.c:check_restricted_library_name`。
 
 ### 2 `internal_load_library()`：去重、dlopen、magic 校验
 
-真正的装载在 `internal_load_library()`，`src/backend/utils/fmgr/dfmgr.c:189`。
+真正的装载在 `internal_load_library()`，`src/backend/utils/fmgr/dfmgr.c:internal_load_library`。
 它做四件事：查重、dlopen、校验 magic 块、调 `_PG_init`。
 
 ```c
@@ -212,17 +212,17 @@ load_external_function(const char *filename, const char *funcname,
 
 几个要点：
 
-- **`RTLD_NOW | RTLD_GLOBAL`**（`dfmgr.c:244`）。`RTLD_NOW` 表示符号缺失
+- **`RTLD_NOW | RTLD_GLOBAL`**（`dfmgr.c:internal_load_library`）。`RTLD_NOW` 表示符号缺失
   立刻报错，不要留到运行期；`RTLD_GLOBAL` 让库里的符号进入全局符号表，
   这样扩展 A 可以调用扩展 B 导出的函数。
-- **查重有两层**（`dfmgr.c:196-221`）。先按**路径字符串**比；比不上再
+- **查重有两层**。先按**路径字符串**比；比不上再
   `stat()` 拿 `st_dev` / `st_ino`，用 `SAME_INODE` 比。为什么要比第二层？
   因为同一个 `.so` 可以通过不同路径（符号链接）被引用，两次 dlopen 同一个
   inode 会导致 `_PG_init` 跑两遍、hook 装两遍。**同一进程内一个库只装一次**，
   这条规则是后面讲 hook 覆盖时的前提。
-- **magic 块缺失就报错**（`dfmgr.c:288-291`）。错误提示很直白：
+- **magic 块缺失就报错**。错误提示很直白：
   「Extension libraries are required to use the PG_MODULE_MAGIC macro.」
-- **`_PG_init()` 是可选的**（`dfmgr.c:297-299`）。有就调，没有就跳过。
+- **`_PG_init()` 是可选的**。有就调，没有就跳过。
   它是扩展**唯一**的「装载回调」——hook 装在这里，GUC 定义在这里，
   共享内存申请也在这里。
 
@@ -230,7 +230,7 @@ load_external_function(const char *filename, const char *funcname,
 
 `PG_MODULE_MAGIC` 展开成一个导出的函数 `Pg_magic_func`，返回一块描述
 「这个库是为哪个 ABI 编的」的结构体。定义在
-`src/include/fmgr.h:474-492`：
+`src/include/fmgr.h:version`：
 
 ```c
 //  src/include/fmgr.h:473-492
@@ -286,27 +286,27 @@ extern int no_such_variable
 | `float8byval` | `FLOAT8PASSBYVAL` | `double` 是按值传还是按引用传 |
 | `abi_extra` | 手工配置的 ABI 附加标记 | 由使用者自己定义语义 |
 
-前五项由 `PG_MODULE_ABI_DATA` 宏自动填（`src/include/fmgr.h:495-503`），
+前五项由 `PG_MODULE_ABI_DATA` 宏自动填（`src/include/fmgr.h:PG_MODULE_ABI_DATA`），
 最后一项由 `pg_config_manual.h` 里的 `FMGR_ABI_EXTRA` 决定。
 
-**校验逻辑**在 `dfmgr.c:264-266`：`len` 必须等于 `sizeof(Pg_magic_struct)`，
+**校验逻辑**在 `dfmgr.c:internal_load_library`：`len` 必须等于 `sizeof(Pg_magic_struct)`，
 且 `abi_fields` 必须与服务器自己的 `magic_data` **逐字节相同**
 （`memcmp`）。不满足就走 `incompatible_module_error()`，
-`src/backend/utils/fmgr/dfmgr.c:315`，它按差异类型给出四种不同的错误：
+`src/backend/utils/fmgr/dfmgr.c:incompatible_module_error`，它按差异类型给出四种不同的错误：
 
-| 情形 | 报错位置 | 消息 |
-| --- | --- | --- |
-| 主版本不同 | `dfmgr.c:336-340` | `incompatible library "...": version mismatch` |
-| `abi_extra` 不同 | `dfmgr.c:350-356` | `incompatible library "...": ABI mismatch` |
-| 其它字段不同 | `dfmgr.c:366-405` | 逐项列出 `FUNC_MAX_ARGS` / `INDEX_MAX_KEYS` / `NAMEDATALEN` / `FLOAT8PASSBYVAL` 的差异 |
-| 结构体长度或填充不同 | `dfmgr.c:407-414` | `magic block mismatch` + `Magic block has unexpected length or padding difference.` |
+| 情形 | 消息 |
+| --- | --- |
+| 主版本不同 | `incompatible library "...": version mismatch` |
+| `abi_extra` 不同 | `incompatible library "...": ABI mismatch` |
+| 其它字段不同 | 逐项列出 `FUNC_MAX_ARGS` / `INDEX_MAX_KEYS` / `NAMEDATALEN` / `FLOAT8PASSBYVAL` 的差异 |
+| 结构体长度或填充不同 | `magic block mismatch` + `Magic block has unexpected length or padding difference.` |
 
 **这里有个常见的误解**：`.so` 的文件名带版本号（`foo-1.2.so`）并不能替代
 magic 块。文件名是发行版打包时的事，magic 块是**编译时**写进二进制的
 事实。两者对不上时，以 magic 块为准。
 
-要带上模块名和版本，用 `PG_MODULE_MAGIC_EXT`（`src/include/fmgr.h:546`）。
-`contrib/pg_stat_statements/pg_stat_statements.c:74-77` 就是这么写的：
+要带上模块名和版本，用 `PG_MODULE_MAGIC_EXT`（`src/include/fmgr.h:PG_MODULE_MAGIC_EXT`）。
+`contrib/pg_stat_statements/pg_stat_statements.c:PG_MODULE_MAGIC_EXT` 就是这么写的：
 
 ```c
 // contrib/pg_stat_statements/pg_stat_statements.c:74-77
@@ -317,16 +317,16 @@ PG_MODULE_MAGIC_EXT(
 ```
 
 注意 `PG_MODULE_MAGIC_EXT` **一个模块只能有一处**。因为它定义的是一个
-同名导出函数 `Pg_magic_func`，写两遍就是重复符号。`src/include/fmgr.h:454-455`
+同名导出函数 `Pg_magic_func`，写两遍就是重复符号。`src/include/fmgr.h`
 的注释专门提了这件事。
 
 ### 4 `_PG_init()`：装载之后的第一件事
 
-`_PG_init` 的声明在 `src/include/fmgr.h:442`（`extern PGDLLEXPORT void
+`_PG_init` 的声明在 `src/include/fmgr.h:_PG_init`（`extern PGDLLEXPORT void
 _PG_init(void);`）。它做三件事：装 hook、定义 GUC、申请共享内存。
 
 `pg_stat_statements` 的 `_PG_init` 开头有个很有代表性的判断，
-`contrib/pg_stat_statements/pg_stat_statements.c:385-396`：
+`contrib/pg_stat_statements/pg_stat_statements.c:_PG_init`：
 
 ```c
 //  contrib/pg_stat_statements/pg_stat_statements.c:384-396
@@ -347,7 +347,7 @@ _PG_init(void)
 
 `process_shared_preload_libraries_in_progress` 这个标志由后端在
 `process_shared_preload_libraries()` 里置位，
-`src/backend/utils/init/miscinit.c:1903-1911`：
+`src/backend/utils/init/miscinit.c:process_shared_preload_libraries`：
 
 ```c
 // src/backend/utils/init/miscinit.c:1899-1911
@@ -384,7 +384,7 @@ AS 'MODULE_PATHNAME'
 LANGUAGE C STRICT IMMUTABLE;
 ```
 
-这句 SQL 落在 `contrib/btree_gin/btree_gin--1.0.sql:6-9`：
+这句 SQL 落在 `contrib/btree_gin/btree_gin--1.0.sql:gin_btree_consistent`：
 
 ```sql
 # contrib/btree_gin/btree_gin--1.0.sql:6-9
@@ -401,13 +401,13 @@ LANGUAGE C STRICT IMMUTABLE;
 
 这三个字段在 `src/include/catalog/pg_proc.h` 里：
 
-- `prolang`：`pg_proc.h:44`，`Oid prolang BKI_DEFAULT(internal) BKI_LOOKUP(pg_language);`
-- `prosrc`：`pg_proc.h:115`，`text prosrc BKI_FORCE_NOT_NULL;`
-- `probin`：`pg_proc.h:118`，`text probin BKI_DEFAULT(_null_);`
+- `prolang`：`pg_proc.h:CATALOG`，`Oid prolang BKI_DEFAULT(internal) BKI_LOOKUP(pg_language);`
+- `prosrc`：`CATALOG()`，`text prosrc BKI_FORCE_NOT_NULL;`
+- `probin`：`CATALOG()`，`text probin BKI_DEFAULT(_null_);`
 
-`CREATE FUNCTION` 走的是 `fmgr_c_validator()`，`src/backend/catalog/pg_proc.c:808`。
+`CREATE FUNCTION` 走的是 `fmgr_c_validator()`，`src/backend/catalog/pg_proc.c:fmgr_c_validator`。
 它在**函数还没进 `pg_proc`** 的时候就先去加载库、验证信息记录，
-`pg_proc.c:836-837`：
+`pg_proc.c:fmgr_c_validator`：
 
 ```c
 	(void) load_external_function(probin, prosrc, true, &libraryhandle);
@@ -419,7 +419,7 @@ LANGUAGE C STRICT IMMUTABLE;
 
 ### 6 `PG_FUNCTION_INFO_V1`：它到底生成了什么
 
-`src/include/fmgr.h:423-432`：
+`src/include/fmgr.h:PG_FUNCTION_INFO_V1`：
 
 ```c
 // src/include/fmgr.h:423-432
@@ -471,13 +471,13 @@ fetch_finfo_record(void *filehandle, const char *funcname)
 	}
 ```
 
-注意 `psprintf("pg_finfo_%s", funcname)`（`fmgr.c:461`）——信息函数的名字是
+注意 `psprintf("pg_finfo_%s", funcname)`（`fmgr.c:fetch_finfo_record`）——信息函数的名字是
 **按约定拼出来的**。这解释了为什么 `PG_FUNCTION_INFO_V1` 必须紧挨着函数
 定义写：它生成的符号名由函数名决定。
 
 `fetch_finfo_record()` 被调用两次：`CREATE FUNCTION` 时的
-`fmgr_c_validator()`（`pg_proc.c:837`），以及第一次真正调用时的
-`fmgr_info_C_lang()`，`src/backend/utils/fmgr/fmgr.c:385-390`：
+`fmgr_c_validator()`（`pg_proc.c:fmgr_c_validator`），以及第一次真正调用时的
+`fmgr_info_C_lang()`，`src/backend/utils/fmgr/fmgr.c:fmgr_info_C_lang`：
 
 ```c
 // src/backend/utils/fmgr/fmgr.c:385-390
@@ -490,12 +490,12 @@ fetch_finfo_record(void *filehandle, const char *funcname)
 ```
 
 第二次调用之后，`user_fn` 和 `inforec` 会被缓存进 C 函数的哈希表
-（`lookup_C_func()`，`fmgr.c:358`），后续调用不再走 `dlsym`。
+（`lookup_C_func()`，`fmgr.c:fmgr_info_C_lang`），后续调用不再走 `dlsym`。
 
 ### 7 调用约定本身：`PG_FUNCTION_ARGS`
 
 `PG_FUNCTION_ARGS` 展开成 `FunctionCallInfo fcinfo`，
-`src/include/fmgr.h:193`。扩展里写的函数体长这样：
+`src/include/fmgr.h:PG_FUNCTION_ARGS`。扩展里写的函数体长这样：
 
 ```c
 PG_FUNCTION_INFO_V1(my_func);
@@ -510,7 +510,7 @@ my_func(PG_FUNCTION_ARGS)
 
 要点：
 
-- 参数从 `fcinfo` 里取，个数用 `PG_NARGS()`（`src/include/fmgr.h:203`）
+- 参数从 `fcinfo` 里取，个数用 `PG_NARGS()`（`src/include/fmgr.h:PG_NARGS`）
   判断——可变参数函数（`VARIADIC`）的 `nargs` 是负数。
 - 返回值用 `PG_RETURN_*` 系列宏。返回 `Datum`，而 `Datum` 只是一个
   机器字：定长类型按值传，变长类型传的是指向 `varlena` 的指针。
@@ -520,7 +520,7 @@ my_func(PG_FUNCTION_ARGS)
 
 ### 8 PG 18 新增的函数级 hook：`fmgr_hook`
 
-PG 18 给 fmgr 加了一对 hook，`src/include/fmgr.h:841-857`：
+PG 18 给 fmgr 加了一对 hook，`src/include/fmgr.h:FmgrHookEventType`：
 
 ```c
 // src/include/fmgr.h:841-857
@@ -547,9 +547,9 @@ extern PGDLLIMPORT fmgr_hook_type fmgr_hook;
 
 | 事件 | 触发点 | 语义 |
 | --- | --- | --- |
-| `FHET_START` | `fmgr.c:730-731` | 函数即将执行 |
-| `FHET_ABORT` | `fmgr.c:761-762` | 函数因错误中止（`PG_CATCH` 里） |
-| `FHET_END` | `fmgr.c:773-774` | 函数正常返回后 |
+| `FHET_START` | `fmgr.c:fmgr_security_definer` | 函数即将执行 |
+| `FHET_ABORT` | 同上 | 函数因错误中止（`PG_CATCH` 里） |
+| `FHET_END` | 同上 | 函数正常返回后 |
 
 ```c
 // src/backend/utils/fmgr/fmgr.c:769-774
@@ -598,35 +598,35 @@ hook 是编译进内核的**全局函数指针**。内核在关键位置写成�
 
 | 层 | hook 变量 | 全局定义 | 调用点 | 能插手什么 |
 | --- | --- | --- | --- | --- |
-| 解析 | `post_parse_analyze_hook` | `src/backend/parser/analyze.c:59` | `src/backend/parser/analyze.c:127-128` | 改写 `Query` 树、加 `RangeTblEntry` |
-| 规划 | `planner_hook` | `src/backend/optimizer/plan/planner.c:74` | `src/backend/optimizer/plan/planner.c:316-317` | 接管整个规划过程 |
-| 规划 | `create_upper_paths_hook` | `src/backend/optimizer/plan/planner.c:77` | `src/backend/optimizer/plan/planner.c:2391-2392` | 给 GROUP BY / ORDER BY / DISTINCT / 窗口这类上层关系加路径 |
-| 规划 | `set_rel_pathlist_hook` | `src/backend/optimizer/path/allpaths.c:85` | `src/backend/optimizer/path/allpaths.c:542-543` | 替换某个关系的基础路径集 |
-| 规划 | `set_join_pathlist_hook` | `src/backend/optimizer/path/joinpath.c:33` | `src/backend/optimizer/path/joinpath.c:345` | 替换某个连接的路径集 |
-| 规划 | `join_search_hook` | `src/backend/optimizer/path/allpaths.c:88` | `src/backend/optimizer/path/allpaths.c:3437-3438` | 接管 join 搜索算法 |
-| 规划 | `get_relation_info_hook` | `src/backend/optimizer/util/plancat.c:61` | `src/backend/optimizer/util/plancat.c:574-575` | 改写 `RelOptInfo`（表/索引的统计口径） |
-| 规划 | `get_relation_stats_hook` | `src/backend/utils/adt/selfuncs.c:149` | `src/backend/utils/adt/selfuncs.c:5734` | 伪造关系统计信息 |
-| 规划 | `get_index_stats_hook` | `src/backend/utils/adt/selfuncs.c:150` | `src/backend/utils/adt/selfuncs.c:5489` | 伪造索引统计信息 |
-| 规划 | `get_attavgwidth_hook` | `src/backend/utils/cache/lsyscache.c:54` | `src/backend/utils/cache/lsyscache.c:3465-3467` | 伪造列宽 |
-| 执行 | `ExecutorStart_hook` | `src/backend/executor/execMain.c:68` | `src/backend/executor/execMain.c:134-135` | 执行器启动时插自定义节点 |
-| 执行 | `ExecutorRun_hook` | `src/backend/executor/execMain.c:69` | `src/backend/executor/execMain.c:300-301` | 接管执行循环 |
-| 执行 | `ExecutorFinish_hook` | `src/backend/executor/execMain.c:70` | `src/backend/executor/execMain.c:408-409` | 执行收尾 |
-| 执行 | `ExecutorEnd_hook` | `src/backend/executor/execMain.c:71` | `src/backend/executor/execMain.c:468-469` | 执行器销毁 |
-| 执行 | `ExecutorCheckPerms_hook` | `src/backend/executor/execMain.c:74` | `src/backend/executor/execMain.c:635-636` | 改写权限检查结果 |
-| 执行 | `fmgr_hook` / `needs_fmgr_hook` | `src/include/fmgr.h:853-854` | `src/backend/utils/fmgr/fmgr.c:730-731` | 函数进入 / 退出 / 中止 |
-| 工具命令 | `ProcessUtility_hook` | `src/backend/tcop/utility.c:70` | `src/backend/tcop/utility.c:518-521` | 拦截 `CREATE` / `ALTER` / `DROP` 等 utility 命令 |
-| 目录 | `object_access_hook` | `src/backend/catalog/objectaccess.c:22` | `src/backend/catalog/objectaccess.c:43` | 感知对象的创建 / 删除 / 截断 / 改属主 |
-| 共享内存 | `shmem_request_hook` | `src/backend/utils/init/miscinit.c:1841` | `src/backend/utils/init/miscinit.c:1934-1935` | postmaster 启动时追加共享内存请求 |
-| 共享内存 | `shmem_startup_hook` | `src/backend/storage/ipc/ipci.c:58` | `src/backend/storage/ipc/ipci.c:190` | 附加并初始化自己的共享内存 |
-| 日志 | `emit_log_hook` | `src/backend/utils/error/elog.c:106` | `src/backend/utils/error/elog.c:1735-1736` | 重定向日志输出 |
-| EXPLAIN | `ExplainOneQuery_hook` | `src/backend/commands/explain.c:50` | `src/backend/commands/explain.c:305-306` | 改写 `EXPLAIN` 的整体输出 |
-| EXPLAIN | `explain_per_plan_hook` | `src/backend/commands/explain.c:56` | `src/backend/commands/explain.c:649-650` | 每条计划节点追加说明 |
-| EXPLAIN | `explain_per_node_hook` | `src/backend/commands/explain.c:57` | `src/backend/commands/explain.c:2318-2319` | 每个节点追加说明 |
-| EXPLAIN | `explain_get_index_name_hook` | `src/backend/commands/explain.c:53` | `src/backend/commands/explain.c:4026-4027` | 改写索引名的显示 |
-| EXPLAIN | `explain_validate_options_hook` | `src/backend/commands/explain_state.c:41` | `src/backend/commands/explain_state.c:205-206` | 自定义 `EXPLAIN` 选项的校验 |
-| 认证 | `check_password_hook` | `src/backend/commands/user.c:91` | `src/backend/commands/user.c:399` | 接管口令校验 |
-| 认证 | `ClientAuthentication_hook` | `src/backend/libpq/auth.c:223` | `src/backend/libpq/auth.c:663-664` | 接管客户端认证状态机 |
-| 行级安全 | `row_security_policy_hook_permissive` | `src/backend/rewrite/rowsecurity.c:86` | `src/backend/rewrite/rowsecurity.c:641-644` | 放宽或收紧 RLS 策略 |
+| 解析 | `post_parse_analyze_hook` | `src/backend/parser/analyze.c:post_parse_analyze_hook` | `src/backend/parser/analyze.c:parse_analyze_fixedparams` | 改写 `Query` 树、加 `RangeTblEntry` |
+| 规划 | `planner_hook` | `src/backend/optimizer/plan/planner.c:planner_hook` | `src/backend/optimizer/plan/planner.c:planner` | 接管整个规划过程 |
+| 规划 | `create_upper_paths_hook` | `src/backend/optimizer/plan/planner.c:create_upper_paths_hook` | `src/backend/optimizer/plan/planner.c:grouping_planner` | 给 GROUP BY / ORDER BY / DISTINCT / 窗口这类上层关系加路径 |
+| 规划 | `set_rel_pathlist_hook` | `src/backend/optimizer/path/allpaths.c:set_rel_pathlist_hook` | `src/backend/optimizer/path/allpaths.c:set_rel_pathlist` | 替换某个关系的基础路径集 |
+| 规划 | `set_join_pathlist_hook` | `src/backend/optimizer/path/joinpath.c:set_join_pathlist_hook` | `src/backend/optimizer/path/joinpath.c:add_paths_to_joinrel` | 替换某个连接的路径集 |
+| 规划 | `join_search_hook` | `src/backend/optimizer/path/allpaths.c:join_search_hook` | `src/backend/optimizer/path/allpaths.c:make_rel_from_joinlist` | 接管 join 搜索算法 |
+| 规划 | `get_relation_info_hook` | `src/backend/optimizer/util/plancat.c:get_relation_info_hook` | `src/backend/optimizer/util/plancat.c:get_relation_info` | 改写 `RelOptInfo`（表/索引的统计口径） |
+| 规划 | `get_relation_stats_hook` | `src/backend/utils/adt/selfuncs.c:get_relation_stats_hook` | `src/backend/utils/adt/selfuncs.c:examine_simple_variable` | 伪造关系统计信息 |
+| 规划 | `get_index_stats_hook` | `src/backend/utils/adt/selfuncs.c:get_index_stats_hook` | `src/backend/utils/adt/selfuncs.c:examine_variable` | 伪造索引统计信息 |
+| 规划 | `get_attavgwidth_hook` | `src/backend/utils/cache/lsyscache.c:get_attavgwidth_hook` | `src/backend/utils/cache/lsyscache.c:get_attavgwidth` | 伪造列宽 |
+| 执行 | `ExecutorStart_hook` | `src/backend/executor/execMain.c:ExecutorStart_hook` | `src/backend/executor/execMain.c:ExecutorStart` | 执行器启动时插自定义节点 |
+| 执行 | `ExecutorRun_hook` | `src/backend/executor/execMain.c:ExecutorRun_hook` | `src/backend/executor/execMain.c:ExecutorRun` | 接管执行循环 |
+| 执行 | `ExecutorFinish_hook` | `src/backend/executor/execMain.c:ExecutorFinish_hook` | `src/backend/executor/execMain.c:ExecutorFinish` | 执行收尾 |
+| 执行 | `ExecutorEnd_hook` | `src/backend/executor/execMain.c:ExecutorEnd_hook` | `src/backend/executor/execMain.c:ExecutorEnd` | 执行器销毁 |
+| 执行 | `ExecutorCheckPerms_hook` | `src/backend/executor/execMain.c:ExecutorCheckPerms_hook` | `src/backend/executor/execMain.c:ExecCheckPermissions` | 改写权限检查结果 |
+| 执行 | `fmgr_hook` / `needs_fmgr_hook` | `src/include/fmgr.h:needs_fmgr_hook` | `src/backend/utils/fmgr/fmgr.c:fmgr_security_definer` | 函数进入 / 退出 / 中止 |
+| 工具命令 | `ProcessUtility_hook` | `src/backend/tcop/utility.c:ProcessUtility_hook` | `src/backend/tcop/utility.c:ProcessUtility` | 拦截 `CREATE` / `ALTER` / `DROP` 等 utility 命令 |
+| 目录 | `object_access_hook` | `src/backend/catalog/objectaccess.c:object_access_hook` | `src/backend/catalog/objectaccess.c:RunObjectPostCreateHook` | 感知对象的创建 / 删除 / 截断 / 改属主 |
+| 共享内存 | `shmem_request_hook` | `src/backend/utils/init/miscinit.c:shmem_request_hook` | `src/backend/utils/init/miscinit.c:process_shmem_requests` | postmaster 启动时追加共享内存请求 |
+| 共享内存 | `shmem_startup_hook` | `src/backend/storage/ipc/ipci.c:shmem_startup_hook` | `src/backend/storage/ipc/ipci.c:AttachSharedMemoryStructs` | 附加并初始化自己的共享内存 |
+| 日志 | `emit_log_hook` | `src/backend/utils/error/elog.c:emit_log_hook` | `src/backend/utils/error/elog.c:EmitErrorReport` | 重定向日志输出 |
+| EXPLAIN | `ExplainOneQuery_hook` | `src/backend/commands/explain.c:ExplainOneQuery_hook` | `src/backend/commands/explain.c:ExplainOneQuery` | 改写 `EXPLAIN` 的整体输出 |
+| EXPLAIN | `explain_per_plan_hook` | `src/backend/commands/explain.c:explain_per_plan_hook` | `src/backend/commands/explain.c:ExplainOnePlan` | 每条计划节点追加说明 |
+| EXPLAIN | `explain_per_node_hook` | `src/backend/commands/explain.c:explain_per_node_hook` | `src/backend/commands/explain.c:ExplainNode` | 每个节点追加说明 |
+| EXPLAIN | `explain_get_index_name_hook` | `src/backend/commands/explain.c:explain_get_index_name_hook` | `src/backend/commands/explain.c:explain_get_index_name` | 改写索引名的显示 |
+| EXPLAIN | `explain_validate_options_hook` | `src/backend/commands/explain_state.c:explain_validate_options_hook` | `src/backend/commands/explain_state.c:ParseExplainOptionList` | 自定义 `EXPLAIN` 选项的校验 |
+| 认证 | `check_password_hook` | `src/backend/commands/user.c:check_password_hook` | `src/backend/commands/user.c:CreateRole` | 接管口令校验 |
+| 认证 | `ClientAuthentication_hook` | `src/backend/libpq/auth.c:ClientAuthentication_hook` | `src/backend/libpq/auth.c:ClientAuthentication` | 接管客户端认证状态机 |
+| 行级安全 | `row_security_policy_hook_permissive` | `src/backend/rewrite/rowsecurity.c:row_security_policy_hook_permissive` | `src/backend/rewrite/rowsecurity.c:get_policies_for_relation` | 放宽或收紧 RLS 策略 |
 
 > **注意**：这 30 个 hook 全部是**单个全局指针**。没有链表，没有优先级，
 > 没有「按名字注册」的机制。想挂 hook，只能覆盖那个指针。
@@ -718,7 +718,7 @@ flowchart TD
    初始化，而且 hook 装在当前会话里也没用）。
 
 **装载顺序**由谁决定？由 `shared_preload_libraries` 里字符串的顺序决定。
-`process_shared_preload_libraries()`（`miscinit.c:1903-1911`）按顺序
+`process_shared_preload_libraries()`（`miscinit.c:process_shared_preload_libraries`）按顺序
 `load_libraries()`，每个库的 `_PG_init` 依次执行。所以：
 
 - `shared_preload_libraries = 'a, b'` ⇒ `a._PG_init` 先跑，`a` 的 hook
@@ -740,7 +740,7 @@ flowchart TD
 怎么算选择性。这些答案必须对**所有后端**一致，所以只能放进系统目录，
 而不是藏在某个 `.so` 里。
 
-`pg_type` 里和扩展关系最紧的是 I/O 函数，`src/include/catalog/pg_type.h:128-149`：
+`pg_type` 里和扩展关系最紧的是 I/O 函数，`src/include/catalog/pg_type.h:CATALOG`：
 
 ```c
 // src/include/catalog/pg_type.h:128-149
@@ -780,8 +780,8 @@ flowchart TD
 类型显示全靠它。一个类型只有二进制 I/O 而没有文本 I/O，连
 `pg_dump` 都跑不起来。
 
-`CREATE TYPE` 的入口是 `DefineType()`，`src/backend/commands/typecmds.c:153`。
-创建**基础类型**要求超级用户权限，`typecmds.c:222`：
+`CREATE TYPE` 的入口是 `DefineType()`，`src/backend/commands/typecmds.c:DefineType`。
+创建**基础类型**要求超级用户权限，`typecmds.c:DefineType`：
 
 ```
 				 errmsg("must be superuser to create a base type")));
@@ -795,7 +795,7 @@ flowchart TD
 类型本身没有用——得能排序、能比较、能建索引。连接类型和索引方法的是
 **操作符类**（opclass）。
 
-`DefineOpClass()` 在 `src/backend/commands/opclasscmds.c:333`。它做的第一件
+`DefineOpClass()` 在 `src/backend/commands/opclasscmds.c:DefineOpClass`。它做的第一件
 事是去查索引方法的「接口说明书」：
 
 ```c
@@ -822,7 +822,7 @@ flowchart TD
 	amstorage = amroutine->amstorage;
 ```
 
-`amroutine` 的类型是 `IndexAmRoutine`，`src/include/access/amapi.h:230-242`：
+`amroutine` 的类型是 `IndexAmRoutine`，`src/include/access/amapi.h:IndexAmRoutine`：
 
 ```c
 //  src/include/access/amapi.h:226-244
@@ -851,7 +851,7 @@ typedef struct IndexAmRoutine
 `btree_gin` 给 GIN 加 `int2` 的操作符类时，就得按 GIN 的这两个数字来编号。
 
 一个完整的操作符类声明长这样，
-`contrib/btree_gin/btree_gin--1.0.sql:26-35`：
+`contrib/btree_gin/btree_gin--1.0.sql:int2_ops`：
 
 ```sql
 # contrib/btree_gin/btree_gin--1.0.sql:26-35
@@ -869,12 +869,12 @@ AS
 
 注意 `OPERATOR 1 <` 这种写法：**策略编号（1~5）对应 GIN 的策略语义**，
 `FUNCTION 1 btint2cmp` 是支持函数。`pg_opclass` 里存的是
-`opcintype`（操作符类针对的类型，`src/include/catalog/pg_opclass.h:69`）
-和 `opcdefault`（是不是该类型的默认操作符类，`pg_opclass.h:72`）；
+`opcintype`（操作符类针对的类型，`src/include/catalog/pg_opclass.h:CATALOG`）
+和 `opcdefault`（是不是该类型的默认操作符类，`pg_opclass.h:CATALOG`）；
 真正的操作符和函数分别落在 `pg_amop` 和 `pg_amproc` 里。
 
-**创建操作符类同样要求超级用户**，`opclasscmds.c:413-416`。理由写在上面的
-注释里（`opclasscmds.c:394-409`）：内核没有办法校验你给的这一组操作符和
+**创建操作符类同样要求超级用户**，`opclasscmds.c:DefineOpClass`。理由写在上面的
+注释里：内核没有办法校验你给的这一组操作符和
 函数是否自洽，而索引机制调用这些函数时**不做权限检查**。
 
 ### 15 三种「非 hook」的扩展点对比
@@ -889,7 +889,7 @@ AS
 前两行是**多租户**的：目录里可以有很多个操作符类，谁也不覆盖谁。
 后两行是**单槽位**的：一个索引访问方法、一个 FDW，只能有一个实现者。
 
-`FdwRoutine` 的结构在 `src/include/foreign/fdwapi.h:204-215`：
+`FdwRoutine` 的结构在 `src/include/foreign/fdwapi.h:FdwRoutine`：
 
 ```c
 // src/include/foreign/fdwapi.h:204-215
@@ -921,10 +921,10 @@ typedef struct FdwRoutine
 
 `CREATE EXTENSION btree_gin` 的第一步是找 `btree_gin.control`。这个文件
 用**和 `postgresql.conf` 同一个解析器**来读（`ParseConfigFp()`，
-`src/backend/commands/extension.c:705`）。
+`src/backend/commands/extension.c:parse_extension_control_file`）。
 
 `pg_stat_statements` 的 control 文件只有四行，
-`contrib/pg_stat_statements/pg_stat_statements.control:1-5`：
+`contrib/pg_stat_statements/pg_stat_statements.control`：
 
 ```
 # contrib/pg_stat_statements/pg_stat_statements.control:1-5
@@ -936,7 +936,7 @@ relocatable = true
 ```
 
 解析结果填进 `ExtensionControlFile` 结构，
-`src/backend/commands/extension.c:87-106`：
+`src/backend/commands/extension.c:ExtensionControlFile`：
 
 ```c
 // src/backend/commands/extension.c:87-106
@@ -973,14 +973,14 @@ typedef struct ExtensionControlFile
 | `requires` | 依赖的其它扩展 | `['vector']` |
 | `comment` | 写进 `pg_description`，`pg_available_extensions` 里能看到 | 任意文本 |
 
-**`relocatable` 和 `schema` 互斥**：`extension.c:819-822` 会报
+**`relocatable` 和 `schema` 互斥**：`extension.c:parse_extension_control_file` 会报
 「parameter \"schema\" cannot be specified when \"relocatable\" is true」。
 道理很直白——一个可以随时搬家的扩展，不能钉死在某个 schema 里。
 
 ### 17 脚本命名与执行
 
 脚本文件名有固定的两种形态，`get_extension_script_filename()`，
-`src/backend/commands/extension.c:605-625`：
+`src/backend/commands/extension.c:get_extension_script_filename`：
 
 ```c
 // src/backend/commands/extension.c:605-625
@@ -1011,9 +1011,9 @@ get_extension_script_filename(ExtensionControlFile *control,
 - `btree_gin--1.0--1.1.sql`：从 1.0 升到 1.1 的增量脚本。
 
 `CREATE EXTENSION` 的主流程在 `CreateExtensionInternal()`，
-`src/backend/commands/extension.c:1896`。它读 control 文件、解析版本、
+`src/backend/commands/extension.c:CreateExtensionInternal`。它读 control 文件、解析版本、
 决定 schema、装前置扩展，最后写 `pg_extension` 元组并执行脚本，
-`extension.c:2106-2129`：
+`extension.c:CreateExtensionInternal`：
 
 ```c
 // src/backend/commands/extension.c:2106-2129
@@ -1043,12 +1043,12 @@ get_extension_script_filename(ExtensionControlFile *control,
 							 schemaOid, schemaName);
 ```
 
-脚本执行的核心是 `execute_sql_string()`（`extension.c:1048`）——它把整个
-脚本当成一个 SQL 字符串交给 `pg_parse_query()`（`extension.c:1072`），
+脚本执行的核心是 `execute_sql_string()`（`extension.c:execute_sql_string`）——它把整个
+脚本当成一个 SQL 字符串交给 `pg_parse_query()`，
 然后一条一条执行。
 
 这里有一个硬限制：**扩展脚本里不能有事务控制语句**。
-`src/backend/commands/extension.c:1138-1153`：
+`src/backend/commands/extension.c:execute_sql_string`：
 
 ```c
 // src/backend/commands/extension.c:1138-1153
@@ -1074,7 +1074,7 @@ get_extension_script_filename(ExtensionControlFile *control,
 一个事务里，脚本再控制事务，内核就没法保证「要么全装上，要么全没装」。
 
 **脚本执行时的环境**由 `execute_extension_script()` 布置，
-`extension.c:1297-1338` 开头这段管权限：
+`extension.c:execute_extension_script` 开头这段管权限：
 
 ```c
 // src/backend/commands/extension.c:1297-1338
@@ -1127,12 +1127,12 @@ execute_extension_script(Oid extensionOid, ExtensionControlFile *control,
 - `superuser = true` 且 `trusted = false`：**只有超级用户**能装。
 - `superuser = true` 且 `trusted = true`：**普通用户**也能装，但脚本执行
   时会临时切到超级用户身份（`SetUserIdAndSecContext(BOOTSTRAP_SUPERUSERID, ...)`，
-  `extension.c:1352-1357`）。
+  `extension.c:execute_extension_script`）。
 - `superuser = false`：任何有建扩展权限的用户都能装，脚本以**调用者身份**执行。
 
 `trusted` 的代价是脚本里能做的事变多了，所以内核额外做了两件事：
 一是脚本执行期间把 `search_path` 收紧到「目标 schema + 前置扩展的 schema
-+ `pg_temp`」（`extension.c:1414-1444`），二是对每个 schema 加锁。
++ `pg_temp`」（`extension.c:execute_extension_script`），二是对每个 schema 加锁。
 
 ```c
 //  src/backend/commands/extension.c:1440-1454
@@ -1159,7 +1159,7 @@ execute_extension_script(Oid extensionOid, ExtensionControlFile *control,
 ### 18 记账：`pg_extension` 与 `pg_depend`
 
 装完之后，`pg_extension` 里有一行记录，结构在
-`src/include/catalog/pg_extension.h:29-45`：
+`src/include/catalog/pg_extension.h:CATALOG`：
 
 ```c
 // src/include/catalog/pg_extension.h:29-45
@@ -1185,7 +1185,7 @@ CATALOG(pg_extension,3079,ExtensionRelationId)
 但光有这一行不够。**扩展创建的每一个对象**（表、函数、类型、索引……）
 都得记一笔账，记在 `pg_depend` 里，依赖类型是 `DEPENDENCY_EXTENSION`。
 
-依赖类型的枚举在 `src/include/catalog/dependency.h:31-40`：
+依赖类型的枚举在 `src/include/catalog/dependency.h:DependencyType`：
 
 ```c
 // src/include/catalog/dependency.h:31-40
@@ -1202,7 +1202,7 @@ typedef enum DependencyType
 ```
 
 记账的入口是 `recordDependencyOnCurrentExtension()`，
-`src/backend/catalog/pg_depend.c:205-256`：
+`src/backend/catalog/pg_depend.c:recordDependencyOnCurrentExtension`：
 
 ```c
 // src/backend/catalog/pg_depend.c:205-256
@@ -1262,10 +1262,10 @@ recordDependencyOnCurrentExtension(const ObjectAddress *object,
 
 三个要点：
 
-1. **`if (creating_extension)`**（`pg_depend.c:212`）——不在扩展安装过程中
+1. **`if (creating_extension)`**（`pg_depend.c:recordDependencyOnCurrentExtension`）——不在扩展安装过程中
    创建的对象，不记扩展成员关系。这条判断让 `CREATE TABLE` 这类普通
    DDL 完全不受扩展机制影响。
-2. **不能抢别人的对象**（`pg_depend.c:227-246`）。如果目标对象已经属于
+2. **不能抢别人的对象**。如果目标对象已经属于
    别的扩展，报错；如果它是个「自由对象」（不属于任何扩展），
    `CREATE OR REPLACE` 也不许把它收编——报错信息写得很直白：
    「An extension is not allowed to replace an object that it does not own.」
@@ -1274,7 +1274,7 @@ recordDependencyOnCurrentExtension(const ObjectAddress *object,
 
 ### 19 `DROP EXTENSION`：靠依赖基础设施回收
 
-删除的实现短得出奇，`src/backend/commands/extension.c:2403-2410`：
+删除的实现短得出奇，`src/backend/commands/extension.c:RemoveExtensionById`：
 
 ```c
 //  src/backend/commands/extension.c:2403-2411
@@ -1291,10 +1291,10 @@ RemoveExtensionById(Oid extId)
 
 **「All we need do here is remove the pg_extension tuple itself.」**
 ——真正干活的是依赖基础设施：`performDeletion()`
-（`src/backend/catalog/dependency.c:273`）沿着 `pg_depend` 找到所有
+（`src/backend/catalog/dependency.c:performDeletion`）沿着 `pg_depend` 找到所有
 `DEPENDENCY_EXTENSION` 记录，一层层递归删除成员对象。
 
-依赖类型分派在 `src/backend/catalog/dependency.c:568` 附近：
+依赖类型分派在 `src/backend/catalog/dependency.c:findDependentObjects` 附近：
 
 ```c
 		case DEPENDENCY_EXTENSION:
@@ -1303,7 +1303,7 @@ RemoveExtensionById(Oid extId)
 ```
 
 而删到 `pg_extension` 自己时，会转回
-`src/backend/catalog/dependency.c:1427-1429`：
+`src/backend/catalog/dependency.c:doDeletion`：
 
 ```c
 		case ExtensionRelationId:
@@ -1312,7 +1312,7 @@ RemoveExtensionById(Oid extId)
 ```
 
 这里有个保护：`RemoveExtensionById()` 会拒绝删除**正在被修改**的扩展，
-`extension.c:2428-2432`：
+`extension.c:RemoveExtensionById`：
 
 ```
 	if (extId == CurrentExtensionObject)
@@ -1326,20 +1326,20 @@ RemoveExtensionById(Oid extId)
 ——比如扩展脚本里写了 `DROP EXTENSION 自己`。
 
 `ALTER EXTENSION ... ADD/DROP OBJECT` 则走
-`ExecAlterExtensionContentsStmt()`（`extension.c:3857`），加成员时写
-`DEPENDENCY_EXTENSION`（`extension.c:3978`），去成员时调
-`deleteDependencyRecordsForClass()`（`extension.c:4005-4008`）。
+`ExecAlterExtensionContentsStmt()`（`extension.c:ExecAlterExtensionContentsStmt`），加成员时写
+`DEPENDENCY_EXTENSION`（`extension.c:ExecAlterExtensionContentsRecurse`），去成员时调
+`deleteDependencyRecordsForClass()`。
 
 ### 20 `ALTER EXTENSION UPDATE`：版本路径
 
 从旧版本升到新版本，要跑一串增量脚本。选哪一串由
-`identify_update_path()`（`extension.c:1705`）和
-`find_update_path()`（`extension.c:1748`）决定——后者是个**最短路径
+`identify_update_path()`（`extension.c:identify_update_path`）和
+`find_update_path()`（`extension.c:find_update_path`）决定——后者是个**最短路径
 （Dijkstra）**算法：在「版本 - 脚本」构成的图上找一条从旧版本到新版本
 的最短路径。
 
-`ExecAlterExtensionStmt()`（`extension.c:3541`）里的流程，
-`extension.c:3666-3679`：
+`ExecAlterExtensionStmt()`（`extension.c:ExecAlterExtensionStmt`）里的流程，
+`ExecAlterExtensionStmt()`：
 
 ```c
 // src/backend/commands/extension.c:3666-3679
@@ -1359,14 +1359,14 @@ RemoveExtensionById(Oid extId)
 						  NULL, false, false);
 ```
 
-`ApplyExtensionUpdates()`（`extension.c:3693`）**一个脚本一个脚本地跑**，
+`ApplyExtensionUpdates()`（`extension.c:ApplyExtensionUpdates`）**一个脚本一个脚本地跑**，
 每跑一个就更新一次 `pg_extension.extversion` 和依赖关系。这样做是有意的
 ——源码里的注释说得很清楚：
 
 > This might be more work than necessary, but it ensures that old update
 > scripts don't break if newer versions have different control parameters.
 
-（`extension.c:3689-3690`）
+（`extension.c:ApplyExtensionUpdates`）
 
 **版本漂移的坑就出在这里**：如果 `1.0--1.1.sql` 这个增量脚本依赖某个只
 在 1.1 版 control 文件里才有的配置，跳版本升级（1.0 直接装 1.2）就会出问题。
@@ -1425,9 +1425,9 @@ PostgreSQL 里「能往内核里加东西」的路不止一条，容易混。做
 ### 22 过程语言：也是一种扩展
 
 `CREATE LANGUAGE` 走 `CreateProceduralLanguage()`，
-`src/backend/commands/proclang.c:37`。它做两件事校验：调用者必须是超级用户
-（`proclang.c:63-66`），handler 函数必须返回 `language_handler` 类型
-（`proclang.c:73-79`）：
+`src/backend/commands/proclang.c:CreateProceduralLanguage`。它做两件事校验：调用者必须是超级用户
+（`proclang.c:CreateProceduralLanguage`），handler 函数必须返回 `language_handler` 类型
+：
 
 ```c
 //  src/backend/commands/proclang.c:60-79
@@ -1454,7 +1454,7 @@ PostgreSQL 里「能往内核里加东西」的路不止一条，容易混。做
 ```
 
 语言本身记在 `pg_language` 里，
-`src/include/catalog/pg_language.h:29-45`：
+`src/include/catalog/pg_language.h:CATALOG`：
 
 ```c
 // src/include/catalog/pg_language.h:29-45
@@ -1490,19 +1490,19 @@ CATALOG(pg_language,2612,LanguageRelationId)
 
 control 文件里的 `requires` 字段声明前置扩展。安装时内核会：
 
-1. 对每个前置扩展调 `get_required_extension()`（`extension.c:2148`），
-   它会**检测循环依赖**（`extension.c:2176-2185`）——A 依赖 B、B 依赖 A
+1. 对每个前置扩展调 `get_required_extension()`（`extension.c:get_required_extension`），
+   它会**检测循环依赖**——A 依赖 B、B 依赖 A
    会被当场拒绝。
 2. 前置扩展的 schema 也被加进脚本执行的 `search_path`。
 3. 前置扩展与当前扩展之间建立 `DEPENDENCY_AUTO_EXTENSION` 关系
-   （`getAutoExtensionsOfObject()`，`pg_depend.c:911`）。
+   （`getAutoExtensionsOfObject()`，`pg_depend.c:getAutoExtensionsOfObject`）。
 
 ### 24 `pg_available_extensions`：从磁盘到视图
 
 「有哪些扩展可以装」这个信息**不在目录里**，它是每次现查磁盘得到的。
-`pg_available_extensions()` 函数在 `src/backend/commands/extension.c:2464`，
+`pg_available_extensions()` 函数在 `src/backend/commands/extension.c:pg_available_extensions`，
 它扫描 `Extension_control_path` 下的所有 `.control` 文件。视图定义在
-`src/backend/catalog/system_views.sql:403-415`：
+`src/backend/catalog/system_views.sql:pg_available_extensions`：
 
 ```sql
 # src/backend/catalog/system_views.sql:403-415
@@ -1539,7 +1539,7 @@ log_min_messages = debug1
 
 然后 `CREATE EXTENSION btree_gin;`，日志里会出现
 `executing extension script for "btree_gin" version '1.0'`
-（`extension.c:1343`）。配合 `strace -e trace=openat` 能直接看到
+（`extension.c:execute_extension_script`）。配合 `strace -e trace=openat` 能直接看到
 `dlopen` 打开了哪个 `.so`。
 
 **实验二：验证 magic 块的作用。**
@@ -1554,7 +1554,7 @@ EOF
 # 注释掉 PG_MODULE_MAGIC 后重新编译并装载
 ```
 
-装载时的错误就是 `dfmgr.c:288-291` 那句
+装载时的错误就是 `dfmgr.c:internal_load_library` 那句
 「incompatible library \"...\": missing magic block」。
 
 **实验三：观察依赖记账。**
@@ -1577,18 +1577,18 @@ SELECT c.relname, d.deptype
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
-| `incompatible library "...": missing magic block` | 扩展没写 `PG_MODULE_MAGIC` | `dfmgr.c:288-291` | 在 `.c` 文件里加宏；一个模块只能有一处 |
-| `incompatible library "...": version mismatch` | `.so` 是给另一个大版本编的 | `dfmgr.c:336-340` | 用当前大版本重新编译 |
-| `incompatible library "...": magic block mismatch` | `FUNC_MAX_ARGS` / `NAMEDATALEN` 等编译配置不同 | `dfmgr.c:366-405` | 统一编译配置（同一套 `pg_config`） |
-| `could not find function information for function "..."` | 忘了写 `PG_FUNCTION_INFO_V1` | `fmgr.c:466-472` | 在函数定义前加宏 |
-| `could not find function "..." in file "..."` | `prosrc` 写的符号名和 C 函数名不一致 | `dfmgr.c:130-134` | 检查 `AS 'MODULE_PATHNAME', '符号名'` 的符号名 |
-| 扩展装了但功能没生效 | `_PG_init` 提前 return 了 | `pg_stat_statements.c:395-396` | 需要 `shared_preload_libraries` 的扩展必须预加载 |
-| 两个扩展互相覆盖 | hook 是全局单指针 | `pg_stat_statements.c:467-488` | 链式保存 `prev_xxx`，并约定 `shared_preload_libraries` 顺序 |
+| `incompatible library "...": missing magic block` | 扩展没写 `PG_MODULE_MAGIC` | `dfmgr.c:internal_load_library` | 在 `.c` 文件里加宏；一个模块只能有一处 |
+| `incompatible library "...": version mismatch` | `.so` 是给另一个大版本编的 | `dfmgr.c:incompatible_module_error` | 用当前大版本重新编译 |
+| `incompatible library "...": magic block mismatch` | `FUNC_MAX_ARGS` / `NAMEDATALEN` 等编译配置不同 | 同上 | 统一编译配置（同一套 `pg_config`） |
+| `could not find function information for function "..."` | 忘了写 `PG_FUNCTION_INFO_V1` | `fmgr.c:fetch_finfo_record` | 在函数定义前加宏 |
+| `could not find function "..." in file "..."` | `prosrc` 写的符号名和 C 函数名不一致 | `dfmgr.c:load_external_function` | 检查 `AS 'MODULE_PATHNAME', '符号名'` 的符号名 |
+| 扩展装了但功能没生效 | `_PG_init` 提前 return 了 | `pg_stat_statements.c:_PG_init` | 需要 `shared_preload_libraries` 的扩展必须预加载 |
+| 两个扩展互相覆盖 | hook 是全局单指针 | 同上 | 链式保存 `prev_xxx`，并约定 `shared_preload_libraries` 顺序 |
 | hook 里调 `prev_xxx` 栈溢出 | 存 `prev_xxx` 的顺序反了 | 同上 | 先存旧值，再挂自己 |
-| `transaction control statements are not allowed within an extension script` | 脚本里写了 `BEGIN` / `COMMIT` | `extension.c:1140-1143` | 删掉事务控制语句 |
-| 升级扩展时报「对象不属于这个扩展」 | 之前手工改过扩展里的对象 | `pg_depend.c:227-246` | 用 `ALTER EXTENSION ... ADD OBJECT` 重新纳管 |
-| `DROP EXTENSION` 报错说有依赖 | 有对象依赖扩展里的东西 | `dependency.c:568-590` | 先删依赖对象，或用 `CASCADE` |
-| 装了扩展但 `pg_type` 里找不到类型 | 类型建在了别的 schema | `extension.c:1414-1444` 的 search_path | 检查扩展的 schema 设置 |
+| `transaction control statements are not allowed within an extension script` | 脚本里写了 `BEGIN` / `COMMIT` | `extension.c:execute_sql_string` | 删掉事务控制语句 |
+| 升级扩展时报「对象不属于这个扩展」 | 之前手工改过扩展里的对象 | `pg_depend.c:recordDependencyOnCurrentExtension` | 用 `ALTER EXTENSION ... ADD OBJECT` 重新纳管 |
+| `DROP EXTENSION` 报错说有依赖 | 有对象依赖扩展里的东西 | `dependency.c:findDependentObjects` | 先删依赖对象，或用 `CASCADE` |
+| 装了扩展但 `pg_type` 里找不到类型 | 类型建在了别的 schema | `extension.c:execute_extension_script` 的 search_path | 检查扩展的 schema 设置 |
 
 ## 10 常见误区
 
@@ -1599,7 +1599,7 @@ schema、装前置扩展、写 `pg_extension` 元组、布置 `search_path`、�
 
 **误区二：「`.so` 的文件名带版本号就够了」。**
 文件名是打包的事，magic 块是编译进二进制的事实。校验以 magic 块为准，
-`dfmgr.c:264-266`。
+`dfmgr.c:internal_load_library`。
 
 **误区三：「hook 是可以叠加的」。**
 每个 hook 只有一个全局指针。两个扩展装同一个 hook，后装的覆盖先装的，
@@ -1621,7 +1621,7 @@ schema、装前置扩展、写 `pg_extension` 元组、布置 `search_path`、�
 
 **误区七：「`ALTER EXTENSION UPDATE` 就是跑最新的增量脚本」。**
 不是。它跑的是从当前版本到目标版本的**最短路径**（`find_update_path()`
-用 Dijkstra，`extension.c:1748`）。跳版本升级时中间版本的一些对象变更
+用 Dijkstra，`extension.c:find_update_path`）。跳版本升级时中间版本的一些对象变更
 不会发生。
 
 ## 11 反模式
@@ -1633,95 +1633,95 @@ schema、装前置扩展、写 `pg_extension` 元组、布置 `search_path`、�
   已经过了共享内存初始化阶段。需要共享内存就用
   `shared_preload_libraries` + `shmem_request_hook`。
 - **在扩展脚本里用 `CREATE OR REPLACE` 覆盖不属于扩展的对象**。
-  内核会拒绝（`pg_depend.c:240-246`），而且这个拒绝是刻意的安全设计。
+  内核会拒绝（`pg_depend.c:recordDependencyOnCurrentExtension`），而且这个拒绝是刻意的安全设计。
 - **手写 `ALTER EXTENSION ... ADD OBJECT` 脚本却不同步更新
   `ext--version.sql`**。升级时新装的用户拿到的是新脚本，手工升级的用户
   拿到的是增量脚本——两边不一致。
 - **用 `SECURITY DEFINER` 函数但不设 `search_path`**。扩展里的函数如果以
   定义者身份执行，`search_path` 没收紧就可能被劫持。内核在扩展脚本执行时
-  特意收紧了 `search_path`（`extension.c:1414-1444`），你自己写的
+  特意收紧了 `search_path`（`extension.c:execute_extension_script`），你自己写的
   `SECURITY DEFINER` 函数也该照做。
 
 ## 12 源码引用索引
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
-| 装载入口 | `src/backend/utils/fmgr/dfmgr.c:94` | `load_external_function()` |
-| 只加载不查符号 | `src/backend/utils/fmgr/dfmgr.c:149` | `load_file()` |
-| 符号查找 | `src/backend/utils/fmgr/dfmgr.c:171` | `lookup_external_function()` |
-| 装载核心 | `src/backend/utils/fmgr/dfmgr.c:189` | `internal_load_library()` |
-| 查重（同 inode） | `src/backend/utils/fmgr/dfmgr.c:196-221` | `SAME_INODE` 比较 |
-| dlopen | `src/backend/utils/fmgr/dfmgr.c:244` | `RTLD_NOW \| RTLD_GLOBAL` |
-| magic 校验 | `src/backend/utils/fmgr/dfmgr.c:264-266` | `memcmp` 比对 `Pg_abi_values` |
-| 缺 magic 报错 | `src/backend/utils/fmgr/dfmgr.c:288-291` | 提示用 `PG_MODULE_MAGIC` |
-| `_PG_init` 调用 | `src/backend/utils/fmgr/dfmgr.c:297-299` | 扩展的装载回调 |
-| 不兼容报错 | `src/backend/utils/fmgr/dfmgr.c:315` | `incompatible_module_error()` |
-| 库名展开 | `src/backend/utils/fmgr/dfmgr.c:466` | `expand_dynamic_library_name()` |
-| 受限库名检查 | `src/backend/utils/fmgr/dfmgr.c:521` | 只允许 `$libdir/plugins/` |
-| ABI 字段定义 | `src/include/fmgr.h:474-492` | `Pg_abi_values` / `Pg_magic_struct` |
-| magic 宏 | `src/include/fmgr.h:528-536` | `PG_MODULE_MAGIC` |
-| magic 宏（带名） | `src/include/fmgr.h:546-554` | `PG_MODULE_MAGIC_EXT` |
-| 函数信息宏 | `src/include/fmgr.h:423-432` | `PG_FUNCTION_INFO_V1` |
-| 调用约定 | `src/include/fmgr.h:193` | `PG_FUNCTION_ARGS` |
-| 函数级 hook | `src/include/fmgr.h:841-857` | `fmgr_hook` / `needs_fmgr_hook` |
-| C 函数解析 | `src/backend/utils/fmgr/fmgr.c:349` | `fmgr_info_C_lang()` |
-| 信息记录获取 | `src/backend/utils/fmgr/fmgr.c:454` | `fetch_finfo_record()` |
-| C 函数校验器 | `src/backend/catalog/pg_proc.c:808` | `fmgr_c_validator()` |
-| 扩展 control 结构 | `src/backend/commands/extension.c:87-106` | `ExtensionControlFile` |
-| control 解析 | `src/backend/commands/extension.c:643` | `parse_extension_control_file()` |
-| 脚本文件名 | `src/backend/commands/extension.c:606` | `get_extension_script_filename()` |
-| 脚本执行 | `src/backend/commands/extension.c:1048` | `execute_sql_string()` |
-| 事务控制禁令 | `src/backend/commands/extension.c:1140-1143` | 扩展脚本里不能用 `BEGIN` |
-| 权限与 trusted | `src/backend/commands/extension.c:1297-1338` | `execute_extension_script()` |
-| search_path 收紧 | `src/backend/commands/extension.c:1414-1444` | 目标 schema + 前置 schema + `pg_temp` |
-| 安装主流程 | `src/backend/commands/extension.c:1896` | `CreateExtensionInternal()` |
-| 元组插入 | `src/backend/commands/extension.c:2322` | `InsertExtensionTuple()` |
-| 前置扩展 | `src/backend/commands/extension.c:2148` | `get_required_extension()` |
-| 版本路径 | `src/backend/commands/extension.c:1748` | `find_update_path()`（Dijkstra） |
-| 升级执行 | `src/backend/commands/extension.c:3693` | `ApplyExtensionUpdates()` |
-| 删除扩展 | `src/backend/commands/extension.c:2410` | `RemoveExtensionById()` |
-| 成员增删 | `src/backend/commands/extension.c:3857` | `ExecAlterExtensionContentsStmt()` |
-| 可用扩展视图 | `src/backend/catalog/system_views.sql:403-415` | `pg_available_extensions` |
-| 依赖类型枚举 | `src/include/catalog/dependency.h:31-40` | `DEPENDENCY_EXTENSION` |
-| 成员记账 | `src/backend/catalog/pg_depend.c:206` | `recordDependencyOnCurrentExtension()` |
-| 扩展目录表 | `src/include/catalog/pg_extension.h:29-45` | `pg_extension` |
-| 类型 I/O 函数 | `src/include/catalog/pg_type.h:133-149` | `typinput` / `typoutput` 等 |
-| 操作符类 | `src/include/catalog/pg_opclass.h:69` | `opcintype` |
-| 索引 AM 接口 | `src/include/access/amapi.h:230-242` | `IndexAmRoutine` |
-| FDW 接口 | `src/include/foreign/fdwapi.h:204-215` | `FdwRoutine` |
-| 过程语言 | `src/include/catalog/pg_language.h:29-45` | `pg_language` |
-| 语言创建 | `src/backend/commands/proclang.c:37` | `CreateProceduralLanguage()` |
-| 类型创建 | `src/backend/commands/typecmds.c:153` | `DefineType()` |
-| 操作符类创建 | `src/backend/commands/opclasscmds.c:333` | `DefineOpClass()` |
-| utility hook | `src/backend/tcop/utility.c:70` | `ProcessUtility_hook` |
-| 规划 hook | `src/backend/optimizer/plan/planner.c:74` | `planner_hook` |
-| 执行 hook | `src/backend/executor/execMain.c:68-74` | 五个 Executor hook |
-| 预加载处理 | `src/backend/utils/init/miscinit.c:1903-1911` | `process_shared_preload_libraries()` |
-| 共享内存请求 | `src/backend/utils/init/miscinit.c:1934-1935` | `shmem_request_hook` |
-| 链式 hook 范例 | `contrib/pg_stat_statements/pg_stat_statements.c:467-488` | `prev_xxx` 模式 |
-| control 文件范例 | `contrib/pg_stat_statements/pg_stat_statements.control:1-5` | 四行搞定 |
-| 扩展脚本范例 | `contrib/btree_gin/btree_gin--1.0.sql:1-9` | `MODULE_PATHNAME` 用法 |
-| 内置函数表 | `src/include/utils/fmgrtab.h:25-33` | `FmgrBuiltin`，编译期生成 |
+| 装载入口 | `src/backend/utils/fmgr/dfmgr.c:load_external_function` | `load_external_function()` |
+| 只加载不查符号 | `src/backend/utils/fmgr/dfmgr.c:load_file` | `load_file()` |
+| 符号查找 | `src/backend/utils/fmgr/dfmgr.c:lookup_external_function` | `lookup_external_function()` |
+| 装载核心 | `src/backend/utils/fmgr/dfmgr.c:internal_load_library` | `internal_load_library()` |
+| 查重（同 inode） | 同上 | `SAME_INODE` 比较 |
+| dlopen | 同上 | `RTLD_NOW \| RTLD_GLOBAL` |
+| magic 校验 | 同上 | `memcmp` 比对 `Pg_abi_values` |
+| 缺 magic 报错 | 同上 | 提示用 `PG_MODULE_MAGIC` |
+| `_PG_init` 调用 | 同上 | 扩展的装载回调 |
+| 不兼容报错 | `src/backend/utils/fmgr/dfmgr.c:incompatible_module_error` | `incompatible_module_error()` |
+| 库名展开 | `src/backend/utils/fmgr/dfmgr.c:expand_dynamic_library_name` | `expand_dynamic_library_name()` |
+| 受限库名检查 | `src/backend/utils/fmgr/dfmgr.c:check_restricted_library_name` | 只允许 `$libdir/plugins/` |
+| ABI 字段定义 | `src/include/fmgr.h:version` | `Pg_abi_values` / `Pg_magic_struct` |
+| magic 宏 | `src/include/fmgr.h:PG_MODULE_MAGIC` | `PG_MODULE_MAGIC` |
+| magic 宏（带名） | `src/include/fmgr.h:PG_MODULE_MAGIC_EXT` | `PG_MODULE_MAGIC_EXT` |
+| 函数信息宏 | `src/include/fmgr.h:PG_FUNCTION_INFO_V1` | `PG_FUNCTION_INFO_V1` |
+| 调用约定 | `src/include/fmgr.h:PG_FUNCTION_ARGS` | `PG_FUNCTION_ARGS` |
+| 函数级 hook | `src/include/fmgr.h:FmgrHookEventType` | `fmgr_hook` / `needs_fmgr_hook` |
+| C 函数解析 | `src/backend/utils/fmgr/fmgr.c:fmgr_info_C_lang` | `fmgr_info_C_lang()` |
+| 信息记录获取 | `src/backend/utils/fmgr/fmgr.c:fetch_finfo_record` | `fetch_finfo_record()` |
+| C 函数校验器 | `src/backend/catalog/pg_proc.c:fmgr_c_validator` | `fmgr_c_validator()` |
+| 扩展 control 结构 | `src/backend/commands/extension.c:ExtensionControlFile` | `ExtensionControlFile` |
+| control 解析 | `src/backend/commands/extension.c:parse_extension_control_file` | `parse_extension_control_file()` |
+| 脚本文件名 | `src/backend/commands/extension.c:get_extension_script_filename` | `get_extension_script_filename()` |
+| 脚本执行 | `src/backend/commands/extension.c:execute_sql_string` | `execute_sql_string()` |
+| 事务控制禁令 | 同上 | 扩展脚本里不能用 `BEGIN` |
+| 权限与 trusted | `src/backend/commands/extension.c:execute_extension_script` | `execute_extension_script()` |
+| search_path 收紧 | 同上 | 目标 schema + 前置 schema + `pg_temp` |
+| 安装主流程 | `src/backend/commands/extension.c:CreateExtensionInternal` | `CreateExtensionInternal()` |
+| 元组插入 | `src/backend/commands/extension.c:InsertExtensionTuple` | `InsertExtensionTuple()` |
+| 前置扩展 | `src/backend/commands/extension.c:get_required_extension` | `get_required_extension()` |
+| 版本路径 | `src/backend/commands/extension.c:find_update_path` | `find_update_path()`（Dijkstra） |
+| 升级执行 | `src/backend/commands/extension.c:ApplyExtensionUpdates` | `ApplyExtensionUpdates()` |
+| 删除扩展 | `src/backend/commands/extension.c:RemoveExtensionById` | `RemoveExtensionById()` |
+| 成员增删 | `src/backend/commands/extension.c:ExecAlterExtensionContentsStmt` | `ExecAlterExtensionContentsStmt()` |
+| 可用扩展视图 | `src/backend/catalog/system_views.sql:pg_available_extensions` | `pg_available_extensions` |
+| 依赖类型枚举 | `src/include/catalog/dependency.h:DependencyType` | `DEPENDENCY_EXTENSION` |
+| 成员记账 | `src/backend/catalog/pg_depend.c:recordDependencyOnCurrentExtension` | `recordDependencyOnCurrentExtension()` |
+| 扩展目录表 | `src/include/catalog/pg_extension.h:CATALOG` | `pg_extension` |
+| 类型 I/O 函数 | `src/include/catalog/pg_type.h:CATALOG` | `typinput` / `typoutput` 等 |
+| 操作符类 | `src/include/catalog/pg_opclass.h:CATALOG` | `opcintype` |
+| 索引 AM 接口 | `src/include/access/amapi.h:IndexAmRoutine` | `IndexAmRoutine` |
+| FDW 接口 | `src/include/foreign/fdwapi.h:FdwRoutine` | `FdwRoutine` |
+| 过程语言 | `src/include/catalog/pg_language.h:CATALOG` | `pg_language` |
+| 语言创建 | `src/backend/commands/proclang.c:CreateProceduralLanguage` | `CreateProceduralLanguage()` |
+| 类型创建 | `src/backend/commands/typecmds.c:DefineType` | `DefineType()` |
+| 操作符类创建 | `src/backend/commands/opclasscmds.c:DefineOpClass` | `DefineOpClass()` |
+| utility hook | `src/backend/tcop/utility.c:ProcessUtility_hook` | `ProcessUtility_hook` |
+| 规划 hook | `src/backend/optimizer/plan/planner.c:planner_hook` | `planner_hook` |
+| 执行 hook | `src/backend/executor/execMain.c:ExecutorStart_hook` | 五个 Executor hook |
+| 预加载处理 | `src/backend/utils/init/miscinit.c:process_shared_preload_libraries` | `process_shared_preload_libraries()` |
+| 共享内存请求 | `src/backend/utils/init/miscinit.c:process_shmem_requests` | `shmem_request_hook` |
+| 链式 hook 范例 | `contrib/pg_stat_statements/pg_stat_statements.c:_PG_init` | `prev_xxx` 模式 |
+| control 文件范例 | `contrib/pg_stat_statements/pg_stat_statements.control` | 四行搞定 |
+| 扩展脚本范例 | `contrib/btree_gin/btree_gin--1.0.sql:gin_btree_consistent` | `MODULE_PATHNAME` 用法 |
+| 内置函数表 | `src/include/utils/fmgrtab.h:foid` | `FmgrBuiltin`，编译期生成 |
 
 ## 13 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| `.so` 怎么进内存 | `dlopen(RTLD_NOW\|RTLD_GLOBAL)`，同 inode 只装一次 | `dfmgr.c:189`、`dfmgr.c:244` |
-| 怎么防止版本不匹配的库进来 | `PG_MODULE_MAGIC` 导出 `Pg_magic_func`，比对 `Pg_abi_values` | `fmgr.h:528-536`、`dfmgr.c:264-266` |
-| 扩展的「初始化」在哪 | `_PG_init()`，由 `internal_load_library()` 调用 | `dfmgr.c:297-299` |
-| C 函数怎么变成 `CREATE FUNCTION` | `pg_proc` 的 `prolang`/`prosrc`/`probin` + `PG_FUNCTION_INFO_V1` | `pg_proc.h:44`、`fmgr.h:423-432` |
-| 信息记录找不到时报什么错 | 「could not find function information for function ...」 | `fmgr.c:466-472` |
-| hook 是什么 | 编译进内核的**全局单指针**函数变量 | `utility.c:70`、`planner.c:74` |
-| 两个扩展抢同一个 hook 会怎样 | 后装的覆盖先装的；除非自己链式保存 `prev_xxx` | `pg_stat_statements.c:467-488` |
+| `.so` 怎么进内存 | `dlopen(RTLD_NOW\|RTLD_GLOBAL)`，同 inode 只装一次 | `dfmgr.c:internal_load_library` |
+| 怎么防止版本不匹配的库进来 | `PG_MODULE_MAGIC` 导出 `Pg_magic_func`，比对 `Pg_abi_values` | `fmgr.h:PG_MODULE_MAGIC`、`internal_load_library` |
+| 扩展的「初始化」在哪 | `_PG_init()`，由 `internal_load_library()` 调用 | `internal_load_library` |
+| C 函数怎么变成 `CREATE FUNCTION` | `pg_proc` 的 `prolang`/`prosrc`/`probin` + `PG_FUNCTION_INFO_V1` | `pg_proc.h:CATALOG`、`fmgr.h:PG_FUNCTION_INFO_V1` |
+| 信息记录找不到时报什么错 | 「could not find function information for function ...」 | `fmgr.c:fetch_finfo_record` |
+| hook 是什么 | 编译进内核的**全局单指针**函数变量 | `utility.c:ProcessUtility_hook`、`planner.c:planner_hook` |
+| 两个扩展抢同一个 hook 会怎样 | 后装的覆盖先装的；除非自己链式保存 `prev_xxx` | `pg_stat_statements.c:_PG_init` |
 | 扩展点分几类 | 目录表（多租户）与 handler/hook（单槽位） | `pg_type.h`、`amapi.h`、`fdwapi.h` |
-| 类型为什么必须进目录 | I/O 函数、存储宽度、比较语义要对所有后端一致 | `pg_type.h:128-149` |
-| 操作符类怎么接上索引方法 | 读 AM 的 `IndexAmRoutine` 拿到策略与支持函数编号上限 | `opclasscmds.c:370-389` |
-| `CREATE EXTENSION` 干了什么 | 读 control → 解析版本 → 定 schema → 装前置 → 写 `pg_extension` → 跑脚本 | `extension.c:1896`、`2106-2129` |
-| 扩展脚本能干什么、不能干什么 | 能建对象、不能控制事务 | `extension.c:1140-1143` |
-| 扩展成员怎么记 | `pg_depend` 的 `DEPENDENCY_EXTENSION` | `pg_depend.c:254` |
-| `DROP EXTENSION` 怎么删光 | 删 `pg_extension` 元组，其余交给依赖基础设施 | `extension.c:2403-2410`、`dependency.c:273` |
-| 升级走哪条路径 | 版本图上的最短路径，逐个执行增量脚本 | `extension.c:1748`、`3693` |
+| 类型为什么必须进目录 | I/O 函数、存储宽度、比较语义要对所有后端一致 | `pg_type.h:CATALOG` |
+| 操作符类怎么接上索引方法 | 读 AM 的 `IndexAmRoutine` 拿到策略与支持函数编号上限 | `opclasscmds.c:DefineOpClass` |
+| `CREATE EXTENSION` 干了什么 | 读 control → 解析版本 → 定 schema → 装前置 → 写 `pg_extension` → 跑脚本 | `extension.c:CreateExtensionInternal` |
+| 扩展脚本能干什么、不能干什么 | 能建对象、不能控制事务 | `extension.c:execute_sql_string` |
+| 扩展成员怎么记 | `pg_depend` 的 `DEPENDENCY_EXTENSION` | `pg_depend.c:recordDependencyOnCurrentExtension` |
+| `DROP EXTENSION` 怎么删光 | 删 `pg_extension` 元组，其余交给依赖基础设施 | `extension.c:RemoveExtensionById`、`dependency.c:performDeletion` |
+| 升级走哪条路径 | 版本图上的最短路径，逐个执行增量脚本 | `extension.c:find_update_path`、`extension.c:ApplyExtensionUpdates` |
 
 ## 14 同系列前后文
 
@@ -1747,5 +1747,5 @@ schema、装前置扩展、写 `pg_extension` 元组、布置 `search_path`、�
 - 源码树：REL_18_7（`/work/ai/cwork/postgres-rel18_7`）
 - 官方文档里的扩展章节给的是**使用契约**——`control` 文件有哪些字段、
   脚本怎么命名、`pg_depend` 怎么记账。想要知道「为什么 `DROP EXTENSION`
-  不用自己遍历成员」，得回到 `src/backend/catalog/dependency.c:273` 看
+  不用自己遍历成员」，得回到 `src/backend/catalog/dependency.c:performDeletion` 看
   `performDeletion()`。

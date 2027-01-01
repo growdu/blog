@@ -84,22 +84,22 @@ flowchart TB
 
 EXPLAIN 的调用链是三段：
 
-1. `ExplainOneQuery`（`src/backend/commands/explain.c:293`）——
-   分派口。工具类语句走 `ExplainOneUtility`（`explain.c:390`），
-   其余走 `standard_ExplainOneQuery`（`explain.c:318`）；
+1. `ExplainOneQuery`（`src/backend/commands/explain.c:ExplainOneQuery`）——
+   分派口。工具类语句走 `ExplainOneUtility`（`explain.c:ExplainOneUtility`），
+   其余走 `standard_ExplainOneQuery`（`explain.c:standard_ExplainOneQuery`）；
 2. `standard_ExplainOneQuery` —— **规划阶段**，负责跑 `pg_plan_query`
    并掐出规划耗时；
-3. `ExplainOnePlan`（`explain.c:494`）—— **执行阶段**，负责跑计划、
+3. `ExplainOnePlan`（`explain.c:ExplainOnePlan`）—— **执行阶段**，负责跑计划、
    采集 instrument、然后把树打印出来。
 
 关键在于第 2 步和第 3 步的分工：**`Planning Time` 与 `Execution Time`
-是两个独立的计时器**，前者只覆盖 `pg_plan_query`（`explain.c:353`），
+是两个独立的计时器**，前者只覆盖 `pg_plan_query`（`explain.c:standard_ExplainOneQuery`），
 后者覆盖 `ExecutorRun` 及其收尾。
 
 ### 2 instrument 选项怎么定下来
 
 `ExplainOnePlan` 里决定「这次要不要采集 instrument」的地方，
-`src/backend/commands/explain.c:510`：
+`src/backend/commands/explain.c:ExplainOnePlan`：
 
 ```c
 // src/backend/commands/explain.c:510-518
@@ -127,16 +127,16 @@ EXPLAIN 的调用链是三段：
 
 `INSTRUMENT_TIMER` / `INSTRUMENT_ROWS` / `INSTRUMENT_BUFFERS` /
 `INSTRUMENT_WAL` 这四个位定义在
-`src/include/executor/instrument.h:60`（`InstrumentOption` 枚举）。
+`src/include/executor/instrument.h:InstrumentOption`（`InstrumentOption` 枚举）。
 注意 `INSTRUMENT_ROWS` 也带行数——**行数不是 TIMING 的附赠**，
 `TIMING off` 时行数照样有。
 
-这四个位最终决定 `InstrAlloc`（`src/backend/executor/instrument.c:31`）
+这四个位最终决定 `InstrAlloc`（`src/backend/executor/instrument.c:InstrAlloc`）
 给每个计划节点分配多少个 `Instrumentation` 结构、要不要真的读时钟。
 
 ### 3 instrument 计数在执行器里怎么被采
 
-instrument 结构的定义在 `src/include/executor/instrument.h:69`：
+instrument 结构的定义在 `src/include/executor/instrument.h:Instrumentation`：
 
 ```c
 // src/include/executor/instrument.h:69-94
@@ -169,7 +169,7 @@ typedef struct Instrumentation
 ```
 
 采集的时机由执行器的**取元组路径**决定。`ExecProcNode` 在第一次调用时
-（`src/backend/executor/execProcnode.c:448`）判断要不要换包装器：
+（`src/backend/executor/execProcnode.c:ExecProcNodeFirst`）判断要不要换包装器：
 
 ```c
 // src/backend/executor/execProcnode.c:459-469
@@ -188,7 +188,7 @@ typedef struct Instrumentation
 
 这段设计是为了**零开销**：不开 instrument 时，`ExecProcNode` 直接调
 真实函数，连包装层都不存在。开了之后走 `ExecProcNodeInstr`
-（`execProcnode.c:479`）：
+（`execProcnode.c:ExecProcNodeInstr`）：
 
 ```c
 // src/backend/executor/execProcnode.c:479-490
@@ -207,8 +207,8 @@ ExecProcNodeInstr(PlanState *node)
 ```
 
 于是**每取一行元组，就打一对时钟**。`InstrStartNode`
-（`src/backend/executor/instrument.c:68`）记下起点，
-`InstrStopNode`（`instrument.c:84`）累加差值并加上缓冲计数：
+（`src/backend/executor/instrument.c:InstrStartNode`）记下起点，
+`InstrStopNode`（`instrument.c:InstrStopNode`）累加差值并加上缓冲计数：
 
 ```c
 // src/backend/executor/instrument.c:66-80
@@ -236,7 +236,7 @@ InstrStartNode(Instrumentation *instr)
 
 ### 4 loops 乘数：为什么必须乘上去
 
-`InstrEndLoop`（`src/backend/executor/instrument.c:140`）是**一轮循环
+`InstrEndLoop`（`src/backend/executor/instrument.c:InstrEndLoop`）是**一轮循环
 结束时**的汇总点：
 
 ```c
@@ -273,7 +273,7 @@ InstrEndLoop(Instrumentation *instr)
 
 它做的事是：**把这一轮（一个 loop）的统计累加到总量上，然后 `nloops += 1`**。
 
-打印的时候，`ExplainNode` 里的 `src/backend/commands/explain.c:1832`：
+打印的时候，`ExplainNode` 里的 `src/backend/commands/explain.c:ExplainNode`：
 
 ```c
 // src/backend/commands/explain.c:1829-1835
@@ -310,7 +310,7 @@ InstrEndLoop(Instrumentation *instr)
 
 两个「被过滤掉的行数」计数器由宏 `InstrCountFiltered1` /
 `InstrCountFiltered2` 累加，定义在
-`src/include/nodes/execnodes.h:1260`：
+`src/include/nodes/execnodes.h:InstrCountFiltered1`：
 
 ```c
 // src/include/nodes/execnodes.h:1254-1269
@@ -341,7 +341,7 @@ InstrEndLoop(Instrumentation *instr)
 - **`nfiltered2`** —— 被「**其它条件**」滤掉的行，主要是
   **recheck 失败**：索引扫描取回的元组要回表再验一次条件，不通过就丢掉。
 
-看索引扫描的代码就很清楚，`src/backend/executor/nodeIndexscan.c:283`：
+看索引扫描的代码就很清楚，`src/backend/executor/nodeIndexscan.c:IndexNextWithReorder`：
 
 ```c
 // src/backend/executor/nodeIndexscan.c:278-288
@@ -358,12 +358,12 @@ InstrEndLoop(Instrumentation *instr)
 		}
 ```
 
-位图堆扫描同理（`src/backend/executor/nodeBitmapHeapscan.c:158`）。
+位图堆扫描同理（`src/backend/executor/nodeBitmapHeapscan.c:BitmapHeapNext`）。
 而**哈希连接**里两者都会用：`nfiltered2` 记 hash 表没匹配上的，
-`nfiltered1` 记连接条件没通过的（`src/backend/executor/nodeHashjoin.c:596`）。
+`nfiltered1` 记连接条件没通过的（`src/backend/executor/nodeHashjoin.c:ExecHashJoinImpl`）。
 
 打印的入口是 `show_instrumentation_count`
-（`src/backend/commands/explain.c:3965`）：
+（`src/backend/commands/explain.c:show_instrumentation_count`）：
 
 ```c
 // src/backend/commands/explain.c:3964-3988
@@ -395,7 +395,7 @@ show_instrumentation_count(const char *qlabel, int which,
 ```
 
 `which` 参数就是 1 还是 2 的分流点。调用点决定了标签名，
-`src/backend/commands/explain.c:1960` 附近能看到全套：
+`src/backend/commands/explain.c:ExplainNode` 附近能看到全套：
 
 | 标签 | which | 出现在哪些节点 |
 | --- | --- | --- |
@@ -408,12 +408,12 @@ show_instrumentation_count(const char *qlabel, int which,
 
 两行代码，两个计时器：
 
-- `Planning Time` 在 `src/backend/commands/explain.c:628`，
+- `Planning Time` 在 `src/backend/commands/explain.c:ExplainOnePlan`，
   值来自 `standard_ExplainOneQuery` 里对 `pg_plan_query` 的掐时
-  （`explain.c:350` 到 `explain.c:356`）；
-- `Execution Time` 在 `explain.c:678`，值来自 `ExplainOnePlan` 里
-  `INSTR_TIME_SET_CURRENT(starttime)`（`explain.c:525`）到
-  `totaltime += elapsed_time(&starttime)`（`explain.c:669`）之间的全部工作。
+  （`standard_ExplainOneQuery()` 到 `explain.c:standard_ExplainOneQuery`）；
+- `Execution Time` 在 `explain.c:ExplainOnePlan`，值来自 `ExplainOnePlan` 里
+  `INSTR_TIME_SET_CURRENT(starttime)` 到
+  `totaltime += elapsed_time(&starttime)` 之间的全部工作。
 
 两者**不重叠**：规划在 `standard_ExplainOneQuery` 里完成，执行在
 `ExplainOnePlan` 里完成。
@@ -432,9 +432,9 @@ show_instrumentation_count(const char *qlabel, int which,
 ### 7 计数从哪来
 
 全局计数器 `pgBufferUsage` 定义在
-`src/backend/executor/instrument.c:20`，是一个进程级的全局结构。
+`src/backend/executor/instrument.c:pgBufferUsage`，是一个进程级的全局结构。
 缓冲管理器在每次命中或读取时累加它，
-`src/backend/storage/buffer/bufmgr.c:1902` 是命中：
+`src/backend/storage/buffer/bufmgr.c:AsyncReadBuffers` 是命中：
 
 ```c
 // src/backend/storage/buffer/bufmgr.c:1899-1902
@@ -444,7 +444,7 @@ show_instrumentation_count(const char *qlabel, int which,
 			pgBufferUsage.shared_blks_hit += 1;
 ```
 
-读取时（`bufmgr.c:1972`）：
+读取时（`bufmgr.c:AsyncReadBuffers`）：
 
 ```c
 // src/backend/storage/buffer/bufmgr.c:1969-1972
@@ -457,13 +457,13 @@ show_instrumentation_count(const char *qlabel, int which,
 注意 `persistence` 这个分岔：**临时表算 `local`，普通表算 `shared`**。
 这就是 EXPLAIN 里 `shared` / `local` / `temp` 三组的来源。
 
-`BufferUsage` 结构本身在 `src/include/executor/instrument.h:24`，
+`BufferUsage` 结构本身在 `src/include/executor/instrument.h:BufferUsage`，
 十个计数器加六个耗时字段。
 
 ### 8 差值怎么算出来
 
 `EXPLAIN` 的做法是：**规划前拍一张快照，执行后拍一张，相减**。
-`src/backend/commands/explain.c:348`：
+`src/backend/commands/explain.c:standard_ExplainOneQuery`：
 
 ```c
 // src/backend/commands/explain.c:348-356
@@ -478,7 +478,7 @@ show_instrumentation_count(const char *qlabel, int which,
 	INSTR_TIME_SUBTRACT(planduration, planstart);
 ```
 
-差值在 `explain.c:368`：
+差值在 `explain.c:standard_ExplainOneQuery`：
 
 ```c
 // src/backend/commands/explain.c:364-369
@@ -493,9 +493,9 @@ show_instrumentation_count(const char *qlabel, int which,
 **这里有一个容易被忽略的事实**：快照是在**规划之前**拍的，
 所以 `BUFFERS` 那一行包含**规划阶段**的缓冲访问（读系统目录等），
 而不只是执行阶段的。规划阶段的缓冲计数会出现在 EXPLAIN 输出末尾的
-`Planning:` 那一节里（`explain.c:610` 附近的 `show_buffer_usage` 调用），
+`Planning:` 那一节里（`explain.c:ExplainOnePlan` 附近的 `show_buffer_usage` 调用），
 但两处会不会重复计算，取决于 `peek_buffer_usage`
-（`src/backend/commands/explain.c:4046`）的判断逻辑。
+（`src/backend/commands/explain.c:peek_buffer_usage`）的判断逻辑。
 
 ### 9 shared hit 与 shared read 的区别
 
@@ -515,15 +515,15 @@ show_instrumentation_count(const char *qlabel, int which,
 
 ### 10 I/O timing 与 track_io_timing
 
-EXPLAIN 里的 `I/O Timings:` 段（`src/backend/commands/explain.c:4160`
+EXPLAIN 里的 `I/O Timings:` 段（`src/backend/commands/explain.c:show_buffer_usage`
 附近）报的是读写的毫秒数。它的数据来自 `BufferUsage` 里的
 `shared_blk_read_time` 等字段。
 
 **这些耗时只有在 `track_io_timing = on` 时才有值**。
-GUC 定义在 `src/backend/utils/misc/guc_tables.c:1521`，默认 `false`。
+GUC 定义在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`，默认 `false`。
 
 为什么默认关？因为它有开销。计时由
-`pgstat_prepare_io_time`（`src/backend/utils/activity/pgstat_io.c:91`）
+`pgstat_prepare_io_time`（`src/backend/utils/activity/pgstat_io.c:pgstat_prepare_io_time`）
 完成：
 
 ```c
@@ -562,11 +562,11 @@ pgstat_prepare_io_time(bool track_io_guc)
 ### 11 编码方式
 
 等待事件在共享内存里就是一个 32 位无符号整数，存放在 `PGPROC` 的
-`wait_event_info` 字段（`src/include/storage/proc.h:294`）。
+`wait_event_info` 字段（`src/include/storage/proc.h:wait_event_info`）。
 
-编码规则写在 `src/include/utils/wait_event.h:52` 的注释里：
+编码规则写在 `src/include/utils/wait_event.h` 的注释里：
 **第一个字节是 class（等待类型），后三个字节是具体事件**。
-源码里对应两个掩码（`src/backend/utils/activity/wait_event.c:40`）：
+源码里对应两个掩码（`src/backend/utils/activity/wait_event.c:my_wait_event_info`）：
 
 ```c
 // src/backend/utils/activity/wait_event.c:42-43
@@ -574,7 +574,7 @@ pgstat_prepare_io_time(bool track_io_guc)
 #define WAIT_EVENT_ID_MASK		0x0000FFFF
 ```
 
-class 的取值来自 `src/include/utils/wait_classes.h:18`：
+class 的取值来自 `src/include/utils/wait_classes.h:PG_WAIT_LWLOCK`：
 
 ```c
 // src/include/utils/wait_classes.h:18-27
@@ -590,7 +590,7 @@ class 的取值来自 `src/include/utils/wait_classes.h:18`：
 #define PG_WAIT_INJECTIONPOINT		0x0B000000U
 ```
 
-上报只有两条极简的路径，`src/include/utils/wait_event.h:68`：
+上报只有两条极简的路径，`src/include/utils/wait_event.h:pgstat_report_wait_start`：
 
 ```c
 // src/include/utils/wait_event.h:68-89
@@ -624,8 +624,8 @@ pgstat_report_wait_end(void)
 ### 12 两级结构的落地
 
 `pg_stat_activity` 里的 `wait_event_type` 与 `wait_event` 两列，
-由 `pg_stat_get_activity`（`src/backend/utils/adt/pgstatfuncs.c:331`）
-从同一个整数里解出来，`pgstatfuncs.c:456` 附近：
+由 `pg_stat_get_activity`（`src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_activity`）
+从同一个整数里解出来，`pgstatfuncs.c:pg_stat_get_activity` 附近：
 
 ```c
 // src/backend/utils/adt/pgstatfuncs.c:451-453
@@ -636,12 +636,12 @@ pgstat_report_wait_end(void)
 
 两个函数是分开的：
 
-- `pgstat_get_wait_event_type`（`src/backend/utils/activity/wait_event.c:373`）
+- `pgstat_get_wait_event_type`（`src/backend/utils/activity/wait_event.c:pgstat_get_wait_event_type`）
   —— 取高字节，返回**类型名**；
-- `pgstat_get_wait_event`（`wait_event.c:431`）—— 取低字节，返回
+- `pgstat_get_wait_event`（`wait_event.c:pgstat_get_wait_event`）—— 取低字节，返回
   **具体事件名**。
 
-类型名的映射表就在 `wait_event.c:384` 那个 switch 里：
+类型名的映射表就在 `wait_event.c:pgstat_get_wait_event_type` 那个 switch 里：
 
 ```c
 // src/backend/utils/activity/wait_event.c:384-419
@@ -751,7 +751,7 @@ LWLock / Lock / BufferPin / Activity / Client / Extension / IPC / Timeout / IO
 | `SLRURead` | `SlruRead` |
 | `WALWrite` | `WalWrite` |
 
-规则写在 `src/backend/utils/activity/generate-wait_event_types.pl:110-126`：
+规则写在 `src/backend/utils/activity/generate-wait_event_types.pl:if`：
 
 ```perl
 # src/backend/utils/activity/generate-wait_event_types.pl:110-126
@@ -802,7 +802,7 @@ PG 16 的 `AutoVacuumMain` 在 PG 17+ 叫 `AutovacuumMain`，
 | `InjectionPoint` | 0x0B | 自定义 | 注入点被触发 | 调试用 |
 
 **Lock 那一行的 12 个事件**对应重量级锁的标签类型，定义在
-`src/include/storage/lock.h:138`：
+`src/include/storage/lock.h:LOCKTAG_RELATION`：
 
 ```c
 // src/include/storage/lock.h:138-150
@@ -822,7 +822,7 @@ PG 16 的 `AutoVacuumMain` 在 PG 17+ 叫 `AutovacuumMain`，
 ```
 
 `wait_event` 列返回的名字就是这些标签类型的小写形式，
-由 `GetLockNameFromTagType`（`src/backend/storage/lmgr/lmgr.c:1346`）
+由 `GetLockNameFromTagType`（`src/backend/storage/lmgr/lmgr.c:GetLockNameFromTagType`）
 从 `LockTagTypeNames` 数组里查：
 
 ```c
@@ -896,7 +896,7 @@ flowchart LR
 ### 16 pg_locks：重量级锁的粒度
 
 `pg_locks` 是一个视图，定义在
-`src/backend/catalog/system_views.sql:397`：
+`src/backend/catalog/system_views.sql`：
 
 ```sql
 -- src/backend/catalog/system_views.sql:397-398
@@ -905,9 +905,9 @@ CREATE VIEW pg_locks AS
 ```
 
 底层的 `pg_lock_status` 在
-`src/backend/utils/adt/lockfuncs.c:93`。它遍历共享内存里的
+`src/backend/utils/adt/lockfuncs.c:pg_lock_status`。它遍历共享内存里的
 `LockData` 数组（`GetLockStatusData`，
-`src/backend/storage/lmgr/lock.c:3764`），**每个锁模式一行**。
+`src/backend/storage/lmgr/lock.c:GetLockStatusData`），**每个锁模式一行**。
 
 所以 `pg_locks` 的行粒度是「**一个进程持有或等待的一个锁模式**」。
 它的列拆解成「锁在哪」：`locktype`（relation / page / tuple /
@@ -920,7 +920,7 @@ transactionid / ...）、`database`、`relation`、`page`、`tuple`、
 `granted = false` 的行是**正在等待**的。
 
 查「谁挡着我」，用 `pg_blocking_pids`
-（`src/backend/utils/adt/lockfuncs.c:466`）。
+（`src/backend/utils/adt/lockfuncs.c:pg_blocking_pids`）。
 
 ### 17 LWLock：pg_locks 看不见的那一半
 
@@ -928,7 +928,7 @@ LWLock 是**进程内的轻量级锁**，它不进入 `LockData`，所以
 **`pg_locks` 里永远看不到 LWLock**。
 
 LWLock 的粒度是 **tranche（批次）**。PG 内置的 tranche 名字表在
-`src/backend/storage/lmgr/lwlock.c:136` 的 `BuiltinTrancheNames[]`，
+`src/backend/storage/lmgr/lwlock.c:BuiltinTrancheNames` 的 `BuiltinTrancheNames[]`，
 由 `src/include/storage/lwlocklist.h` 与一串 `LWTRANCHE_*` 枚举生成。
 几个常见档位：
 
@@ -943,7 +943,7 @@ LWLock 的粒度是 **tranche（批次）**。PG 内置的 tranche 名字表在
 | `WALSummarizer` / `ReplicationSlotIO` / `DSMRegistryDSA` | 后台与复制相关 | 复制槽或 DSM 压力大 |
 
 上报等待事件的地方是 `LWLockReportWaitStart`
-（`src/backend/storage/lmgr/lwlock.c:737`）：
+（`src/backend/storage/lmgr/lwlock.c:LWLockReportWaitStart`）：
 
 ```c
 // src/backend/storage/lmgr/lwlock.c:736-740
@@ -957,7 +957,7 @@ LWLockReportWaitStart(LWLock *lock)
 **一行代码解释了 LWLock 等待事件的名字从哪来**：
 `PG_WAIT_LWLOCK | lock->tranche` —— 高字节是 LWLock 类，
 低字节是 **tranche 编号**。事件名由 `GetLWLockIdentifier`
-（`lwlock.c:779`）反查 tranche 名字表得到。
+（`lwlock.c:GetLWLockIdentifier`）反查 tranche 名字表得到。
 
 ```c
 // src/backend/storage/lmgr/lwlock.c:778-784
@@ -975,7 +975,7 @@ GetLWLockIdentifier(uint32 classId, uint16 eventId)
 REL_18_7 里 LWLock **没有** `pg_stat_lwlock` 视图，也没有
 `lwlock_stats` 系统视图。LWLock 的计数统计是**编译期开关**的
 调试设施：`#ifdef LWLOCK_STATS` 里的 `lwlock_stats` 结构
-（`src/backend/storage/lmgr/lwlock.c:256`）：
+（`src/backend/storage/lmgr/lwlock.c:lwlock_stats`）：
 
 ```c
 // src/backend/storage/lmgr/lwlock.c:249-264
@@ -1001,8 +1001,8 @@ typedef struct lwlock_stats
 被同进程其它线程唤醒的次数、自旋延迟次数。
 
 这个统计是**本地进程内**的哈希表（`init_lwlock_stats`，
-`lwlock.c:321`），进程退出时由 `print_lwlock_stats`
-（`lwlock.c:356`）打印到 stderr：
+`lwlock.c:init_lwlock_stats`），进程退出时由 `print_lwlock_stats`
+（`lwlock.c:print_lwlock_stats`）打印到 stderr：
 
 ```c
 // src/backend/storage/lmgr/lwlock.c:355-377
@@ -1078,8 +1078,8 @@ perf script | stackcollapse-perf.pl | flamegraph.pl > pg.svg
 
 1. **横轴是占比，不是时间轴**。一个宽方块表示「采样落在这里的比例高」；
 2. **找到宽方块，往下追它的调用者**。PG 侧的入口通常是
-   `ExecProcNode` / `ExecProcNodeReal` / `ExecutorRun`（`execMain.c:297`）
-   / `ExecScanFetch`（`src/include/executor/execScan.h:32`）——
+   `ExecProcNode` / `ExecProcNodeReal` / `ExecutorRun`（`execMain.c:ExecutorRun`）
+   / `ExecScanFetch`（`src/include/executor/execScan.h:ExecScanFetch`）——
    从这些入口往下追两三层，就是真正的瓶颈函数。
 
 **PG 特有的坑**：`perf` 默认按 CPU 时间采样。一个纯 IO 等待的查询
@@ -1171,7 +1171,7 @@ gdb -p <PID> -batch -ex "bt full" -ex "info locals"
 PG 17 之前这个文件不存在）。它的用途是：**在源码的指定位置，
 按条件主动停住、报错或等待**。
 
-头文件 `src/include/utils/injection_point.h:14`：
+头文件 `src/include/utils/injection_point.h:INJECTION_POINT_LOAD`：
 
 ```c
 // src/include/utils/injection_point.h:14-27
@@ -1194,18 +1194,18 @@ PG 17 之前这个文件不存在）。它的用途是：**在源码的指定位
 **关键事实（这一条必须说准）**：开关是 **`USE_INJECTION_POINTS`**，
 由编译选项 `--enable-injection-points` 定义
 （配置模板里的 `#undef USE_INJECTION_POINTS` 在
-`src/include/pg_config.h.in:696`）——**不是 `USE_ASSERT_CHECKING`**。
+`src/include/pg_config.h.in`）——**不是 `USE_ASSERT_CHECKING`**。
 两者是独立的编译宏，虽然你在 `--enable-cassert` 的构建里也会得到
 `USE_ASSERT_CHECKING`，但真正让注入点生效的是前者。
 实现文件本身也用同一个宏兜底
-（`src/backend/utils/misc/injection_point.c:22`）。
+（`src/backend/utils/misc/injection_point.c`）。
 
 未编译时，宏展开成空语句，**源码里不需要任何 `#ifdef` 保护**。
 这是这个设计的好处：上游源码可以无条件地埋注入点，发行版构建自动
 把它们抹掉。
 
 实现侧，`InjectionPointRun`
-（`src/backend/utils/misc/injection_point.c:545`）：
+（`src/backend/utils/misc/injection_point.c:InjectionPointRun`）：
 
 ```c
 // src/backend/utils/misc/injection_point.c:544-556
@@ -1227,16 +1227,16 @@ InjectionPointRun(const char *name, void *arg)
 三个要点：
 
 1. **callback 是从共享内存里查出来的**，名字、库名、函数名由
-   `InjectionPointAttach`（`injection_point.c:273`）写入；
+   `InjectionPointAttach`（`injection_point.c:InjectionPointAttach`）写入；
 2. **callback 通过 `dlsym` 从指定的 .so 里加载**——这就是为什么
    「注入点 + 一个测试模块」能触发任意行为；
-3. `InjectionPointCached`（`injection_point.c:562`）是已经缓存好的版本，
+3. `InjectionPointCached`（`injection_point.c:InjectionPointCached`）是已经缓存好的版本，
    用于**不能分配内存的路径**（比如临界区里）。
-   `INJECTION_POINT_LOAD`（`injection_point.c:532`）是提前把点加载进缓存。
+   `INJECTION_POINT_LOAD`（`injection_point.c:InjectionPointLoad`）是提前把点加载进缓存。
 
 配套的测试模块在 `src/test/modules/injection_points/`，
-它提供 `injection_points_attach()`（`injection_points.c:341`）、
-`injection_points_load()`（`injection_points.c:388`）等 SQL 函数。
+它提供 `injection_points_attach()`（`injection_points.c:injection_points_attach`）、
+`injection_points_load()`（`injection_points.c:injection_points_load`）等 SQL 函数。
 attach 时可以指定动作：`error` / `notice` / `wait`。
 
 **与性能剖析的关系**：注入点让你能**在精确的源码位置制造一个可观测的
@@ -1250,13 +1250,13 @@ L16 阶段有专文讲这套机制：
 ### 26 debug_print_* 系列 GUC
 
 PG 有三个把内部数据结构打印到日志的 GUC，定义在
-`src/backend/utils/misc/guc_tables.c:1407` 附近：
+`src/backend/utils/misc/guc_tables.c:ConfigureNamesBool` 附近：
 
 | GUC | 打印什么 | 使用点 |
 | --- | --- | --- |
-| `debug_print_parse` | 语法分析后的解析树 | `src/backend/tcop/postgres.c:803` |
-| `debug_print_rewritten` | 重写后的解析树 | `postgres.c:870` |
-| `debug_print_plan` | 优化器产出的计划树 | `postgres.c:954` |
+| `debug_print_parse` | 语法分析后的解析树 | `src/backend/tcop/postgres.c:pg_rewrite_query` |
+| `debug_print_rewritten` | 重写后的解析树 | `postgres.c:pg_rewrite_query` |
+| `debug_print_plan` | 优化器产出的计划树 | `postgres.c:pg_plan_query` |
 
 三个都是 `PGC_USERSET`，可以会话级打开：
 
@@ -1265,7 +1265,7 @@ SET debug_print_plan = on;
 ```
 
 也可用命令行 `-d` 开关批量打开，映射在
-`set_debug_options`（`src/backend/tcop/postgres.c:3687`）：
+`set_debug_options`（`src/backend/tcop/postgres.c:set_debug_options`）：
 
 ```c
 // src/backend/tcop/postgres.c:3704-3711
@@ -1287,7 +1287,7 @@ openGauss 的 GUC 命名习惯，不是上游 PG 的。上游只有上面三个
 （外加 `debug_pretty_print` 控制缩进）。
 
 **还有一个更精准的开关**：`backtrace_functions`
-（`src/backend/utils/misc/guc_tables.c:4937`）。它让你指定一个函数名
+（`src/backend/utils/misc/guc_tables.c:ConfigureNamesString`）。它让你指定一个函数名
 模式，**只在这些函数里报错时才打印 C 栈**：
 
 ```sql
@@ -1296,7 +1296,7 @@ SET backtrace_functions = 'ExecutorRun';
 
 这解决了「gdb 附加会暂停进程」的痛点——你不用附加，只需要在
 出错时自动拿到栈。实现见 `set_backtrace`
-（`src/backend/utils/error/elog.c:1124`）。
+（`src/backend/utils/error/elog.c:set_backtrace`）。
 
 ## 8 观测手段选型流程
 
@@ -1384,9 +1384,9 @@ flowchart TD
 
 ### 28 per-session 的慢查询记录
 
-`log_min_duration_statement`（`src/backend/utils/misc/guc_tables.c:3178`）
+`log_min_duration_statement`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）
 是**全局**参数，`PGC_SUSET`。判读逻辑在
-`src/backend/tcop/postgres.c:2428` 的 `check_log_duration`：
+`src/backend/tcop/postgres.c:check_log_duration` 的 `check_log_duration`：
 
 ```c
 // src/backend/tcop/postgres.c:2450-2453
@@ -1399,13 +1399,13 @@ flowchart TD
 PG 14 起还有一个采样版本 `log_min_duration_sample` +
 `log_statement_sample_rate`（提交 `6e3e6cc0e884`，2019-11），
 用来在大量短查询里按比例采样记录
-（判读在 `src/backend/tcop/postgres.c:2456` 附近的
+（判读在 `src/backend/tcop/postgres.c:check_log_duration` 附近的
 `exceeded_sample_duration`）。
 
 **per-session 的做法**是 `auto_explain` 扩展
 （`contrib/auto_explain/auto_explain.c`），它有两个关键参数：
-`auto_explain.log_min_duration`（`auto_explain.c:99`）与
-`auto_explain.sample_rate`（`auto_explain.c:235`）。
+`auto_explain.log_min_duration`（`auto_explain.c:_PG_init`）与
+`auto_explain.sample_rate`。
 
 ```sql
 LOAD 'auto_explain';
@@ -1420,35 +1420,35 @@ SET auto_explain.sample_rate = 0.1;
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
-| `Rows Removed by Filter` 比返回行数大几十倍 | `nfiltered1` 是**每轮平均**，嵌套循环里被乘了循环次数 | `explain.c:3984` 的 `nfiltered / nloops` | 看 `loops` 值，判断是「过滤多」还是「循环多」 |
-| `actual rows` 比 `rows`（估算）大一个数量级 | 优化器统计信息失真 | `explain.c:1835` 与估算行的对比 | `ANALYZE`；`CREATE STATISTICS` |
-| `EXPLAIN ANALYZE` 显示 `loops=1` 但明明该循环 | 节点没被重跑 | `explain.c:1832` 的 `nloops` | 检查计划形状 |
-| `I/O Timings` 全是 0 | `track_io_timing` 没开 | `guc_tables.c:1521` | `SET track_io_timing = on`（诊断后关掉） |
-| `BUFFERS` 里 `shared hit` 极高但查询仍慢 | 缓存命中但 CPU 侧慢 | `bufmgr.c:1902` | 用 perf 看 CPU 热点 |
-| `temp read` 很大 | 排序/哈希溢出到磁盘 | `explain.c:4139` 的 temp 分支 | 调 `work_mem`；改查询减少排序 |
-| 查不到 `pg_stat_wait_events` 视图 | PG 18 里视图叫 `pg_wait_events` | `system_views.sql:1401` | 用 `pg_wait_events`；或看 `pg_stat_get_backend_wait_event()`（`pgstatfuncs.c:822`） |
-| `pg_locks` 里看不到缓冲池争用 | LWLock 不进 `LockData` | `lwlock.c:737` | 看 `wait_event_type='LWLock'` 的 `wait_event` |
-| `wait_event_type` 老文章里的值全对不上 | PG 10 改了分类体系 | `wait_event.c:384` | 对照本章 4.4 的表 |
-| `wait_event` 是 NULL | 进程没在等 | `wait_event.h:85`（等待结束置 0） | 采样要够密 |
-| `wait_event_type='Client'` | 在等客户端读数据 | `wait_event.h:68` | 服务器不慢，查客户端 |
-| 采样脚本全匹配不上 | `wait_event_type` 值变了 | `wait_event.c:384` | 按版本写映射表 |
-| `gdb` 附加后整库卡住 | 被附加的 backend 持有重量级锁 | `execMain.c:297` 执行中 | 只在极短窗口附加 |
+| `Rows Removed by Filter` 比返回行数大几十倍 | `nfiltered1` 是**每轮平均**，嵌套循环里被乘了循环次数 | `explain.c:show_instrumentation_count` 的 `nfiltered / nloops` | 看 `loops` 值，判断是「过滤多」还是「循环多」 |
+| `actual rows` 比 `rows`（估算）大一个数量级 | 优化器统计信息失真 | `explain.c:ExplainNode` 与估算行的对比 | `ANALYZE`；`CREATE STATISTICS` |
+| `EXPLAIN ANALYZE` 显示 `loops=1` 但明明该循环 | 节点没被重跑 | 同上 的 `nloops` | 检查计划形状 |
+| `I/O Timings` 全是 0 | `track_io_timing` 没开 | `guc_tables.c:ConfigureNamesBool` | `SET track_io_timing = on`（诊断后关掉） |
+| `BUFFERS` 里 `shared hit` 极高但查询仍慢 | 缓存命中但 CPU 侧慢 | `bufmgr.c:AsyncReadBuffers` | 用 perf 看 CPU 热点 |
+| `temp read` 很大 | 排序/哈希溢出到磁盘 | `explain.c:show_buffer_usage` 的 temp 分支 | 调 `work_mem`；改查询减少排序 |
+| 查不到 `pg_stat_wait_events` 视图 | PG 18 里视图叫 `pg_wait_events` | `system_views.sql` | 用 `pg_wait_events`；或看 `pg_stat_get_backend_wait_event()`（`pgstatfuncs.c:pg_stat_get_backend_wait_event`） |
+| `pg_locks` 里看不到缓冲池争用 | LWLock 不进 `LockData` | `lwlock.c:LWLockReportWaitStart` | 看 `wait_event_type='LWLock'` 的 `wait_event` |
+| `wait_event_type` 老文章里的值全对不上 | PG 10 改了分类体系 | `wait_event.c:pgstat_get_wait_event_type` | 对照本章 4.4 的表 |
+| `wait_event` 是 NULL | 进程没在等 | `wait_event.h:pgstat_report_wait_end`（等待结束置 0） | 采样要够密 |
+| `wait_event_type='Client'` | 在等客户端读数据 | `wait_event.h:pgstat_report_wait_start` | 服务器不慢，查客户端 |
+| 采样脚本全匹配不上 | `wait_event_type` 值变了 | `pgstat_get_wait_event_type` | 按版本写映射表 |
+| `gdb` 附加后整库卡住 | 被附加的 backend 持有重量级锁 | `execMain.c:ExecutorRun` 执行中 | 只在极短窗口附加 |
 | `perf` 报权限错误 | `perf_event_paranoid` 或缺 `CAP_PERFMON` | 内核参数 | 放开权限或用 `sysctl` 降级 |
 | 容器里 `perf` 什么都没有 | seccomp 屏蔽了 `perf_event_open` | 容器 runtime 配置 | 换宿主机 profiling |
-| 注入点没生效 | 编译时没开 `--enable-injection-points` | `src/include/pg_config.h.in:696` 的 `USE_INJECTION_POINTS` | 重新编译 |
-| `INJECTION_POINT` 宏编译后消失 | 未开宏时展开为空语句 | `injection_point.h:22` | 这是设计如此，不是 bug |
+| 注入点没生效 | 编译时没开 `--enable-injection-points` | `src/include/pg_config.h.in` 的 `USE_INJECTION_POINTS` | 重新编译 |
+| `INJECTION_POINT` 宏编译后消失 | 未开宏时展开为空语句 | `injection_point.h:INJECTION_POINT_LOAD` | 这是设计如此，不是 bug |
 | 找不到 `debug_print_parsed` | 那是 openGauss 的名字 | 上游只有 `debug_print_parse` | 用 `debug_print_parse` |
 | 火焰图上什么都看不到 | 查询在等 IO，不在 CPU 上 | perf 只采 CPU 时间 | 改看等待事件 |
-| EXPLAIN 结果比生产慢很多 | instrument + timing 的开销 | `execProcnode.c:479` | 用 `TIMING off` 对比 |
+| EXPLAIN 结果比生产慢很多 | instrument + timing 的开销 | `execProcnode.c:ExecProcNodeInstr` | 用 `TIMING off` 对比 |
 
 ## 11 常见误区
 
 **误区一：「`EXPLAIN ANALYZE` 就是慢查询本身」。**
 它多了一层 instrument 开销。逐节点计时意味着每行元组两次读时钟
-（`execProcnode.c:483` 与 `execProcnode.c:487`）。
+（`ExecProcNodeInstr()` 与 `execProcnode.c:ExecProcNodeInstr`）。
 
 **误区二：「`Rows Removed by Filter` 是整条查询过滤掉的行数」。**
-它是**每轮平均值**（`explain.c:3984` 除以 `nloops`）。
+它是**每轮平均值**（`explain.c:show_instrumentation_count` 除以 `nloops`）。
 嵌套循环里内层节点跑 1000 轮，这个数字乘 1000 才是总数。
 
 **误区三：「`shared hit` 高就说明没有 IO 问题」。**
@@ -1465,7 +1465,7 @@ PG 17 换了事件名的生成方式（拼写也变了）。
 
 **误区六：「`EXPLAIN` 和 `EXPLAIN ANALYZE` 只是差一个 `ANALYZE`」。**
 差的是「计划是否被执行」以及「instrument 是否被建立」
-（`explain.c:510` 的分支）。不带 ANALYZE 时，输出里的
+（`explain.c:ExplainOnePlan` 的分支）。不带 ANALYZE 时，输出里的
 `actual time=...` 全是 `0.00`，而且**不会**有任何 `actual rows`。
 
 **误区七：「开着 `track_io_timing` 没什么代价」。**
@@ -1510,99 +1510,99 @@ PG 17 换了事件名的生成方式（拼写也变了）。
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
-| EXPLAIN 入口分派 | `src/backend/commands/explain.c:293` | `ExplainOneQuery()` |
-| 规划阶段 | `src/backend/commands/explain.c:318` | `standard_ExplainOneQuery()` |
-| 规划缓冲快照 | `src/backend/commands/explain.c:348` | 规划前拍 `pgBufferUsage` |
-| 缓冲差值 | `src/backend/commands/explain.c:368` | `BufferUsageAccumDiff()` |
-| 执行阶段 | `src/backend/commands/explain.c:494` | `ExplainOnePlan()` |
-| instrument 选项 | `src/backend/commands/explain.c:510` | TIMER / ROWS / BUFFERS / WAL |
-| Planning Time | `src/backend/commands/explain.c:628` | 打印规划耗时 |
-| Execution Time | `src/backend/commands/explain.c:678` | 打印执行耗时 |
-| 计划树打印 | `src/backend/commands/explain.c:759` | `ExplainPrintPlan()` |
-| JIT 统计 | `src/backend/commands/explain.c:901` | `ExplainPrintJIT()` |
-| 节点打印 | `src/backend/commands/explain.c:1351` | `ExplainNode()` |
-| actual time/rows | `src/backend/commands/explain.c:1829` | 除以 `nloops` 的地方 |
-| 过滤计数打印 | `src/backend/commands/explain.c:3965` | `show_instrumentation_count()` |
-| 缓冲用量打印 | `src/backend/commands/explain.c:4086` | `show_buffer_usage()` |
-| EXPLAIN 选项解析 | `src/backend/commands/explain_state.c:77` | `ParseExplainOptionList()` |
-| ExplainState 结构 | `src/include/commands/explain_state.h:44` | 所有选项字段 |
-| instrument 采集 | `src/backend/executor/instrument.c:68` | `InstrStartNode()` |
-| 循环汇总 | `src/backend/executor/instrument.c:140` | `InstrEndLoop()` |
-| 全局缓冲计数 | `src/backend/executor/instrument.c:20` | `pgBufferUsage` |
-| BufferUsage 结构 | `src/include/executor/instrument.h:24` | 十个计数 + 六个耗时 |
-| instrument 选项位 | `src/include/executor/instrument.h:60` | `InstrumentOption` 枚举 |
-| Instrumentation 结构 | `src/include/executor/instrument.h:69` | 所有计数器字段 |
-| 取元组包装器 | `src/backend/executor/execProcnode.c:479` | `ExecProcNodeInstr()` |
-| 过滤计数宏 | `src/include/nodes/execnodes.h:1260` | `InstrCountFiltered1/2` |
-| 索引回表过滤 | `src/backend/executor/nodeIndexscan.c:283` | recheck 失败记 nfiltered2 |
-| 等待类型映射 | `src/backend/utils/activity/wait_event.c:373` | `pgstat_get_wait_event_type()` |
-| 等待事件名 | `src/backend/utils/activity/wait_event.c:431` | `pgstat_get_wait_event()` |
-| 等待类掩码 | `src/backend/utils/activity/wait_event.c:42` | `WAIT_EVENT_CLASS_MASK` / `WAIT_EVENT_ID_MASK` |
-| 等待类定义 | `src/include/utils/wait_classes.h:18` | 十个 `PG_WAIT_*` |
-| 等待上报 | `src/include/utils/wait_event.h:68` | `pgstat_report_wait_start()` |
-| 等待类清单源文件 | `src/backend/utils/activity/wait_event_names.txt:52` | Activity 类起点 |
-| Timeout 段起点 | `src/backend/utils/activity/wait_event_names.txt:173` | `Section: ClassName - WaitEventTimeout` |
-| IO 段起点 | `src/backend/utils/activity/wait_event_names.txt:194` | `Section: ClassName - WaitEventIO` |
-| 事件名生成器 | `src/backend/utils/activity/generate-wait_event_types.pl:110` | 下划线拆词转驼峰 |
-| 活动采样 | `src/backend/utils/adt/pgstatfuncs.c:331` | `pg_stat_get_activity()` |
-| 单进程等待事件 | `src/backend/utils/adt/pgstatfuncs.c:822` | `pg_stat_get_backend_wait_event()` |
-| IO 统计 | `src/backend/utils/adt/pgstatfuncs.c:1548` | `pg_stat_get_io()` |
-| 锁视图 | `src/backend/catalog/system_views.sql:397` | `pg_locks` 定义 |
-| 活动视图 | `src/backend/catalog/system_views.sql:878` | `pg_stat_activity` 定义 |
-| IO 视图 | `src/backend/catalog/system_views.sql:1171` | `pg_stat_io` 定义 |
-| 检查点视图 | `src/backend/catalog/system_views.sql:1157` | `pg_stat_checkpointer` 定义（PG 17 起从 `pg_stat_bgwriter` 拆出） |
-| 等待事件视图 | `src/backend/catalog/system_views.sql:1401` | `pg_wait_events` 定义 |
-| 锁状态函数 | `src/backend/utils/adt/lockfuncs.c:93` | `pg_lock_status()` |
-| 阻塞者查询 | `src/backend/utils/adt/lockfuncs.c:466` | `pg_blocking_pids()` |
-| 锁标签类型 | `src/include/storage/lock.h:138` | 十二种 `LOCKTAG_*` |
-| 锁标签名数组 | `src/backend/utils/adt/lockfuncs.c:28` | `LockTagTypeNames[]` |
-| 锁名反查 | `src/backend/storage/lmgr/lmgr.c:1346` | `GetLockNameFromTagType()` |
-| LWLock 等待上报 | `src/backend/storage/lmgr/lwlock.c:737` | `PG_WAIT_LWLOCK \| tranche` |
-| LWLock 标识反查 | `src/backend/storage/lmgr/lwlock.c:779` | `GetLWLockIdentifier()` |
-| LWLock 统计结构 | `src/backend/storage/lmgr/lwlock.c:256` | `#ifdef LWLOCK_STATS` |
-| LWLock 统计打印 | `src/backend/storage/lmgr/lwlock.c:356` | 进程退出时输出 stderr |
-| LWLock tranche 名 | `src/backend/storage/lmgr/lwlock.c:136` | `BuiltinTrancheNames[]` |
-| 具名 LWLock 清单 | `src/include/storage/lwlocklist.h:34` | `PG_LWLOCK()` 宏清单 |
-| 缓冲命中计数 | `src/backend/storage/buffer/bufmgr.c:1902` | `shared_blks_hit++` |
-| 缓冲读取计数 | `src/backend/storage/buffer/bufmgr.c:1972` | `shared_blks_read +=` |
-| IO 计时开关 | `src/backend/utils/misc/guc_tables.c:1521` | `track_io_timing` |
-| IO 计时准备 | `src/backend/utils/activity/pgstat_io.c:91` | `pgstat_prepare_io_time()` |
-| 慢查询日志 | `src/backend/utils/misc/guc_tables.c:3178` | `log_min_duration_statement` |
-| 时长判定 | `src/backend/tcop/postgres.c:2428` | `check_log_duration()` |
-| 调试打印 GUC | `src/backend/utils/misc/guc_tables.c:1407` | `debug_print_parse` 等 |
-| 调试开关映射 | `src/backend/tcop/postgres.c:3687` | `set_debug_options()` |
-| 错误时打栈 | `src/backend/utils/error/elog.c:1124` | `set_backtrace()` |
-| backtrace GUC | `src/backend/utils/misc/guc_tables.c:4937` | `backtrace_functions` |
-| 注入点宏 | `src/include/utils/injection_point.h:14` | `USE_INJECTION_POINTS` 分支 |
-| 注入点运行 | `src/backend/utils/misc/injection_point.c:545` | `InjectionPointRun()` |
-| 注入点注册 | `src/backend/utils/misc/injection_point.c:273` | `InjectionPointAttach()` |
-| 注入点编译开关 | `src/include/pg_config.h.in:696` | `--enable-injection-points` |
-| 注入点测试模块 | `src/test/modules/injection_points/injection_points.c:341` | SQL 侧 attach |
-| 异常栈 | `src/backend/utils/error/elog.c:97` | `PG_exception_stack` |
-| 后端主循环 | `src/backend/tcop/postgres.c:4192` | `PostgresMain()` |
-| 错误恢复 | `src/backend/tcop/postgres.c:4401` | `sigsetjmp` 外层兜底 |
+| EXPLAIN 入口分派 | `src/backend/commands/explain.c:ExplainOneQuery` | `ExplainOneQuery()` |
+| 规划阶段 | `src/backend/commands/explain.c:standard_ExplainOneQuery` | `standard_ExplainOneQuery()` |
+| 规划缓冲快照 | 同上 | 规划前拍 `pgBufferUsage` |
+| 缓冲差值 | 同上 | `BufferUsageAccumDiff()` |
+| 执行阶段 | `src/backend/commands/explain.c:ExplainOnePlan` | `ExplainOnePlan()` |
+| instrument 选项 | 同上 | TIMER / ROWS / BUFFERS / WAL |
+| Planning Time | 同上 | 打印规划耗时 |
+| Execution Time | 同上 | 打印执行耗时 |
+| 计划树打印 | `src/backend/commands/explain.c:ExplainPrintPlan` | `ExplainPrintPlan()` |
+| JIT 统计 | `src/backend/commands/explain.c:ExplainPrintJIT` | `ExplainPrintJIT()` |
+| 节点打印 | `src/backend/commands/explain.c:ExplainNode` | `ExplainNode()` |
+| actual time/rows | 同上 | 除以 `nloops` 的地方 |
+| 过滤计数打印 | `src/backend/commands/explain.c:show_instrumentation_count` | `show_instrumentation_count()` |
+| 缓冲用量打印 | `src/backend/commands/explain.c:show_buffer_usage` | `show_buffer_usage()` |
+| EXPLAIN 选项解析 | `src/backend/commands/explain_state.c:ParseExplainOptionList` | `ParseExplainOptionList()` |
+| ExplainState 结构 | `src/include/commands/explain_state.h:ExplainState` | 所有选项字段 |
+| instrument 采集 | `src/backend/executor/instrument.c:InstrStartNode` | `InstrStartNode()` |
+| 循环汇总 | `src/backend/executor/instrument.c:InstrEndLoop` | `InstrEndLoop()` |
+| 全局缓冲计数 | `src/backend/executor/instrument.c:pgBufferUsage` | `pgBufferUsage` |
+| BufferUsage 结构 | `src/include/executor/instrument.h:BufferUsage` | 十个计数 + 六个耗时 |
+| instrument 选项位 | `src/include/executor/instrument.h:InstrumentOption` | `InstrumentOption` 枚举 |
+| Instrumentation 结构 | `src/include/executor/instrument.h:Instrumentation` | 所有计数器字段 |
+| 取元组包装器 | `src/backend/executor/execProcnode.c:ExecProcNodeInstr` | `ExecProcNodeInstr()` |
+| 过滤计数宏 | `src/include/nodes/execnodes.h:InstrCountFiltered1` | `InstrCountFiltered1/2` |
+| 索引回表过滤 | `src/backend/executor/nodeIndexscan.c:IndexNextWithReorder` | recheck 失败记 nfiltered2 |
+| 等待类型映射 | `src/backend/utils/activity/wait_event.c:pgstat_get_wait_event_type` | `pgstat_get_wait_event_type()` |
+| 等待事件名 | `src/backend/utils/activity/wait_event.c:pgstat_get_wait_event` | `pgstat_get_wait_event()` |
+| 等待类掩码 | `src/backend/utils/activity/wait_event.c:WAIT_EVENT_CLASS_MASK` | `WAIT_EVENT_CLASS_MASK` / `WAIT_EVENT_ID_MASK` |
+| 等待类定义 | `src/include/utils/wait_classes.h:PG_WAIT_LWLOCK` | 十个 `PG_WAIT_*` |
+| 等待上报 | `src/include/utils/wait_event.h:pgstat_report_wait_start` | `pgstat_report_wait_start()` |
+| 等待类清单源文件 | `src/backend/utils/activity/wait_event_names.txt` | Activity 类起点 |
+| Timeout 段起点 | `src/backend/utils/activity/wait_event_names.txt` | `Section: ClassName - WaitEventTimeout` |
+| IO 段起点 | `src/backend/utils/activity/wait_event_names.txt` | `Section: ClassName - WaitEventIO` |
+| 事件名生成器 | `src/backend/utils/activity/generate-wait_event_types.pl` | 下划线拆词转驼峰 |
+| 活动采样 | `src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_activity` | `pg_stat_get_activity()` |
+| 单进程等待事件 | `src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_backend_wait_event` | `pg_stat_get_backend_wait_event()` |
+| IO 统计 | `src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_io` | `pg_stat_get_io()` |
+| 锁视图 | `src/backend/catalog/system_views.sql` | `pg_locks` 定义 |
+| 活动视图 | `src/backend/catalog/system_views.sql` | `pg_stat_activity` 定义 |
+| IO 视图 | `src/backend/catalog/system_views.sql` | `pg_stat_io` 定义 |
+| 检查点视图 | `src/backend/catalog/system_views.sql` | `pg_stat_checkpointer` 定义（PG 17 起从 `pg_stat_bgwriter` 拆出） |
+| 等待事件视图 | `src/backend/catalog/system_views.sql` | `pg_wait_events` 定义 |
+| 锁状态函数 | `src/backend/utils/adt/lockfuncs.c:pg_lock_status` | `pg_lock_status()` |
+| 阻塞者查询 | `src/backend/utils/adt/lockfuncs.c:pg_blocking_pids` | `pg_blocking_pids()` |
+| 锁标签类型 | `src/include/storage/lock.h:LOCKTAG_RELATION` | 十二种 `LOCKTAG_*` |
+| 锁标签名数组 | `src/backend/utils/adt/lockfuncs.c:LockTagTypeNames` | `LockTagTypeNames[]` |
+| 锁名反查 | `src/backend/storage/lmgr/lmgr.c:GetLockNameFromTagType` | `GetLockNameFromTagType()` |
+| LWLock 等待上报 | `src/backend/storage/lmgr/lwlock.c:LWLockReportWaitStart` | `PG_WAIT_LWLOCK \| tranche` |
+| LWLock 标识反查 | `src/backend/storage/lmgr/lwlock.c:GetLWLockIdentifier` | `GetLWLockIdentifier()` |
+| LWLock 统计结构 | `src/backend/storage/lmgr/lwlock.c:lwlock_stats` | `#ifdef LWLOCK_STATS` |
+| LWLock 统计打印 | `src/backend/storage/lmgr/lwlock.c:print_lwlock_stats` | 进程退出时输出 stderr |
+| LWLock tranche 名 | `src/backend/storage/lmgr/lwlock.c:BuiltinTrancheNames` | `BuiltinTrancheNames[]` |
+| 具名 LWLock 清单 | `src/include/storage/lwlocklist.h` | `PG_LWLOCK()` 宏清单 |
+| 缓冲命中计数 | `src/backend/storage/buffer/bufmgr.c:AsyncReadBuffers` | `shared_blks_hit++` |
+| 缓冲读取计数 | 同上 | `shared_blks_read +=` |
+| IO 计时开关 | `src/backend/utils/misc/guc_tables.c:ConfigureNamesBool` | `track_io_timing` |
+| IO 计时准备 | `src/backend/utils/activity/pgstat_io.c:pgstat_prepare_io_time` | `pgstat_prepare_io_time()` |
+| 慢查询日志 | `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt` | `log_min_duration_statement` |
+| 时长判定 | `src/backend/tcop/postgres.c:check_log_duration` | `check_log_duration()` |
+| 调试打印 GUC | `ConfigureNamesBool` | `debug_print_parse` 等 |
+| 调试开关映射 | `src/backend/tcop/postgres.c:set_debug_options` | `set_debug_options()` |
+| 错误时打栈 | `src/backend/utils/error/elog.c:set_backtrace` | `set_backtrace()` |
+| backtrace GUC | `src/backend/utils/misc/guc_tables.c:ConfigureNamesString` | `backtrace_functions` |
+| 注入点宏 | `src/include/utils/injection_point.h:INJECTION_POINT_LOAD` | `USE_INJECTION_POINTS` 分支 |
+| 注入点运行 | `src/backend/utils/misc/injection_point.c:InjectionPointRun` | `InjectionPointRun()` |
+| 注入点注册 | `src/backend/utils/misc/injection_point.c:InjectionPointAttach` | `InjectionPointAttach()` |
+| 注入点编译开关 | `src/include/pg_config.h.in` | `--enable-injection-points` |
+| 注入点测试模块 | `src/test/modules/injection_points/injection_points.c:injection_points_attach` | SQL 侧 attach |
+| 异常栈 | `src/backend/utils/error/elog.c:PG_exception_stack` | `PG_exception_stack` |
+| 后端主循环 | `src/backend/tcop/postgres.c:PostgresMain` | `PostgresMain()` |
+| 错误恢复 | 同上 | `sigsetjmp` 外层兜底 |
 
 ## 14 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| EXPLAIN 怎么跑起来 | `ExplainOneQuery` → `standard_ExplainOneQuery`（规划）→ `ExplainOnePlan`（执行） | `explain.c:293`、`318`、`494` |
-| 行数与耗时怎么采 | 每取一行元组打一对时钟，`InstrEndLoop` 按轮汇总 | `execProcnode.c:479`、`instrument.c:140` |
-| `loops` 为什么要乘 | 累计值是所有轮次之和，除以 `nloops` 才是单轮值 | `explain.c:1832` |
-| 过滤掉的行记在哪 | `nfiltered1` 主条件、`nfiltered2` recheck | `execnodes.h:1260`、`nodeIndexscan.c:283` |
-| Planning vs Execution | 两个独立计时器，规划在 `pg_plan_query` 前后 | `explain.c:350`、`explain.c:525` |
-| BUFFERS 的数从哪来 | `pgBufferUsage` 的前后差值 | `explain.c:348`、`explain.c:368` |
-| I/O 耗时为什么可能是 0 | `track_io_timing` 默认关，关时不读时钟 | `guc_tables.c:1521`、`pgstat_io.c:91` |
-| 等待事件怎么编码 | 32 位整数：高字节 classId，低 16 位 eventId | `wait_event.c:42`、`wait_classes.h:18` |
-| 两级分类怎么落地 | 类型查高字节，事件名查低字节 | `wait_event.c:373`、`wait_event.c:431` |
-| PG 10 改了什么 | 类型从四种扩到九种，LWLockNamed/LWLockTranche 合并，IO 独立成类 | `wait_event.c:384`、`wait_classes.h:18` |
-| 事件名清单在哪 | `wait_event_names.txt`，生成 `wait_event_types.h` | `wait_event_names.txt:52` |
-| 为什么看不到 LWLock 争用 | LWLock 不进 `LockData`，`pg_locks` 查不到 | `lwlock.c:737` |
-| LWLock 事件名叫什么 | tranche 名，如 `BufferContent` | `lwlock.c:779`、`lwlock.c:136` |
-| LWLock 计数怎么拿 | `#ifdef LWLOCK_STATS`，进程退出时打 stderr | `lwlock.c:256`、`lwlock.c:356` |
-| `pg_stat_io` 怎么看 | backend_type × object × context × op 四维 | `pgstatfuncs.c:1548` |
-| 注入点怎么编译 | `--enable-injection-points` 定义 `USE_INJECTION_POINTS` | `pg_config.h.in:696`、`injection_point.h:14` |
-| 不用 gdb 怎么拿栈 | `backtrace_functions` 指定函数，出错时自动打 | `guc_tables.c:4937`、`elog.c:1124` |
+| EXPLAIN 怎么跑起来 | `ExplainOneQuery` → `standard_ExplainOneQuery`（规划）→ `ExplainOnePlan`（执行） | `explain.c:ExplainOneQuery`、`explain.c:standard_ExplainOneQuery`、`explain.c:ExplainOnePlan` |
+| 行数与耗时怎么采 | 每取一行元组打一对时钟，`InstrEndLoop` 按轮汇总 | `execProcnode.c:ExecProcNodeInstr`、`instrument.c:InstrEndLoop` |
+| `loops` 为什么要乘 | 累计值是所有轮次之和，除以 `nloops` 才是单轮值 | `explain.c:ExplainNode` |
+| 过滤掉的行记在哪 | `nfiltered1` 主条件、`nfiltered2` recheck | `execnodes.h:InstrCountFiltered1`、`nodeIndexscan.c:IndexNextWithReorder` |
+| Planning vs Execution | 两个独立计时器，规划在 `pg_plan_query` 前后 | `standard_ExplainOneQuery`、`ExplainOnePlan` |
+| BUFFERS 的数从哪来 | `pgBufferUsage` 的前后差值 | `standard_ExplainOneQuery` |
+| I/O 耗时为什么可能是 0 | `track_io_timing` 默认关，关时不读时钟 | `guc_tables.c:ConfigureNamesBool`、`pgstat_io.c:pgstat_prepare_io_time` |
+| 等待事件怎么编码 | 32 位整数：高字节 classId，低 16 位 eventId | `wait_event.c:WAIT_EVENT_CLASS_MASK`、`wait_classes.h:PG_WAIT_LWLOCK` |
+| 两级分类怎么落地 | 类型查高字节，事件名查低字节 | `wait_event.c:pgstat_get_wait_event_type`、`wait_event.c:pgstat_get_wait_event` |
+| PG 10 改了什么 | 类型从四种扩到九种，LWLockNamed/LWLockTranche 合并，IO 独立成类 | `pgstat_get_wait_event_type`、`PG_WAIT_LWLOCK` |
+| 事件名清单在哪 | `wait_event_names.txt`，生成 `wait_event_types.h` | `wait_event_names.txt` |
+| 为什么看不到 LWLock 争用 | LWLock 不进 `LockData`，`pg_locks` 查不到 | `lwlock.c:LWLockReportWaitStart` |
+| LWLock 事件名叫什么 | tranche 名，如 `BufferContent` | `lwlock.c:GetLWLockIdentifier`、`lwlock.c:BuiltinTrancheNames` |
+| LWLock 计数怎么拿 | `#ifdef LWLOCK_STATS`，进程退出时打 stderr | `lwlock.c:lwlock_stats`、`lwlock.c:print_lwlock_stats` |
+| `pg_stat_io` 怎么看 | backend_type × object × context × op 四维 | `pgstatfuncs.c:pg_stat_get_io` |
+| 注入点怎么编译 | `--enable-injection-points` 定义 `USE_INJECTION_POINTS` | `pg_config.h.in`、`injection_point.h:INJECTION_POINT_LOAD` |
+| 不用 gdb 怎么拿栈 | `backtrace_functions` 指定函数，出错时自动打 | `guc_tables.c:ConfigureNamesString`、`elog.c:set_backtrace` |
 
 ## 15 同系列前后文
 

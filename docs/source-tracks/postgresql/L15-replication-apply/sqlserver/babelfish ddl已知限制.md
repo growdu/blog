@@ -12,7 +12,7 @@ description: "本文档汇总 Babelfish 插件在 SQL Server 模式下使用逻�
 ## 影响程度分级
 
 | 影响程度 | 含义 | 客户侧处理原则 |
-|----------|------|----------------|
+| --- | --- | --- |
 | 高 | 客户高频场景且使用复杂，或者可能导致订阅端 apply worker 报错、反复重启，后续 DDL 无法继续回放 | 禁止在 DDL 同步链路中使用；如已触发，需要先恢复订阅端 apply 状态，再采用规避写法。初期手动执行，后续持续优化完善 |
 | 中 | 不会破坏整条复制链路，但该类对象或操作不能自动同步，发布端和订阅端可能出现结构差异 | 可以继续使用 DDL 同步，但该类对象需要在订阅端手动创建或手动变更 |
 | 低 | 主要是语法写法约束或初始化流程约束，按推荐方式使用后不影响后续同步 | 按规范写法或初始化流程执行即可 |
@@ -277,7 +277,7 @@ BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ
 **修复方案**：
 
 - **修改文件**：`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c`
-- **修改位置**：`libpqrcv_connect` 函数，`ALWAYS_SECURE_SEARCH_PATH_SQL` 执行之后（约第 291 行）
+- **修改位置**：`libpqrcv_connect` 函数，`ALWAYS_SECURE_SEARCH_PATH_SQL` 执行之后（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_connect`）
 
 在逻辑复制连接建立后，新增条件性 SQL 将 `sql_dialect` 设为 `pg`：
 
@@ -305,7 +305,7 @@ if (logical)
 2. 仅在 `logical` 连接上执行：物理复制连接不发送 SQL 命令，无需设置。
 3. 无需错误处理：CASE 条件保证 SQL 本身不报错。Babelfish 端执行 `set_config` 成功；PG 端 CASE 返回 `NULL`，均为 `PGRES_TUPLES_OK`。
 4. `is_local=false`：Session 级别设置，连接期间持续生效，后续 `BEGIN READ ONLY ...`、`COPY` 等命令均使用 PG 方言解析。
-5. 不影响 apply worker DDL 回放：`apply worker` 在 `execute_publication_sync_sql_command`（worker.c:3071）中显式切换 `sql_dialect = TSQL`，覆盖此设置。
+5. 不影响 apply worker DDL 回放：`apply worker` 在 `execute_publication_sync_sql_command`（`worker.c`）中显式切换 `sql_dialect = TSQL`，覆盖此设置。
 
 **影响**：修复后 `copy_data=true` 在 T-SQL 模式下可用，订阅端可自动拷贝发布端已有数据。同时保持与 PG 发布端的兼容性。
 
@@ -314,7 +314,7 @@ if (logical)
 ## 客户使用约束汇总
 
 | 限制项 | 影响程度 | 是否可继续使用 DDL 同步 | 客户侧建议 |
-|--------|----------|--------------------------|------------|
+| --- | --- | --- | --- |
 | 物化视图 | 中 | 可以继续用于其他 DDL | 物化视图手动在订阅端创建和维护 |
 | view 相关 DDL | 中 | 已由实现限制，不自动同步该类 DDL | `CREATE VIEW`、`ALTER VIEW`、`DROP VIEW` 均由客户在订阅端手动维护 |
 | `CREATE TRIGGER` | 中 | 可以继续用于其他 DDL | 触发器手动在订阅端创建，注意是否会影响复制写入 |

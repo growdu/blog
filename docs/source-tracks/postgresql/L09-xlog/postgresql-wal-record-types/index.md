@@ -112,7 +112,7 @@ flowchart TB
 
 ### 2.1 `XLogRecord` 头（24 字节）
 
-源码 `xlogrecord.h:46`：
+源码 `xlogrecord.h:xl_info`：
 
 ```c
 typedef struct XLogRecord
@@ -138,7 +138,7 @@ typedef struct XLogRecord
 | `xl_rmid` | 1B | RMGR 编号（0=`RM_XLOG_ID`, 1=`RM_XACT_ID`, ...） |
 | （xl_info 附加位） | 2B | 含 `XLOG_INCLUDE_ORIGIN` 等标志 |
 | `xl_crc` | 4B | CRC32c 校验 |
-| **小计** | **24B** | |
+| **小计** | **24B** |  |
 
 > **PG 17 重要变更**：`xl_prev` 从 4B 扩展到 8B，**总 header 长度从 24B 变成 32B**。`pg_waldump` 在 PG 17 之后的输出和 PG 16 之前的输出**不兼容**。
 
@@ -423,7 +423,7 @@ sequenceDiagram
 
 ### 4.1 `RM_XLOG_ID` 详解（15 种记录）
 
-源码 `src/include/catalog/pg_control.h:69-82`：
+源码 `src/include/catalog/pg_control.h:XLOG_CHECKPOINT_ONLINE`：
 
 ```c
 #define XLOG_CHECKPOINT_SHUTDOWN    0x00
@@ -451,7 +451,7 @@ sequenceDiagram
 
 **作用**：标记一个**同步点**——保证 WAL 里"checkpointer 之前"的脏数据已经落盘。recovery 时找到最近的 checkpoint，从那里开始 replay。
 
-**源码** `src/backend/access/transam/xlog.c:7253`：
+**源码** `src/backend/access/transam/xlog.c:CreateCheckPoint`：
 
 ```c
 recptr = XLogInsert(RM_XLOG_ID,
@@ -585,7 +585,7 @@ typedef struct xl_xlog_fpwi {
 
 ### 4.2 `RM_XACT_ID` 详解（7 种记录）
 
-源码 `src/include/access/xact.h:169-179`：
+源码 `src/include/access/xact.h:XLOG_XACT_COMMIT`：
 
 ```c
 #define XLOG_XACT_COMMIT            0x00
@@ -772,7 +772,7 @@ typedef struct SharedInvalidationMessage {
 
 ### 5.1 `RM_HEAP_ID` 详解（8 种记录）
 
-源码 `src/include/access/heapam_xlog.h:33-48`：
+源码 `src/include/access/heapam_xlog.h:XLOG_HEAP_INSERT`：
 
 ```c
 #define XLOG_HEAP_INSERT      0x00
@@ -968,7 +968,7 @@ typedef struct xl_heap_inplace {
 
 ### 5.2 `RM_HEAP2_ID` 详解（7 种记录）
 
-源码 `src/include/access/heapam_xlog.h:59-66`：
+源码 `src/include/access/heapam_xlog.h:XLOG_HEAP2_REWRITE`：
 
 ```c
 #define XLOG_HEAP2_REWRITE                0x00
@@ -1101,7 +1101,7 @@ typedef struct xl_heap_new_cid {
 
 ## 六、`RM_STANDBY_ID`：HA / 复制基础
 
-源码 `src/include/storage/standbydefs.h:34-36`：
+源码 `src/include/storage/standbydefs.h:XLOG_STANDBY_LOCK`：
 
 ```c
 #define XLOG_STANDBY_LOCK     0x00
@@ -2197,42 +2197,42 @@ LIMIT 5;
 
 | 路径 | 作用 |
 | --- | --- |
-| `src/include/catalog/pg_control.h:69-82` | 15 种 `XLOG_*` 操作码定义 |
-| `src/backend/access/transam/xlog.c:7253` | `XLOG_CHECKPOINT_*` 写入 |
-| `src/backend/access/transam/xlog.c:8072` | `XLOG_NEXTOID` 写入 |
-| `src/backend/access/transam/xlog.c:8114` | `XLOG_SWITCH` 写入 |
-| `src/backend/access/transam/xlog.c:8134` | `XLOG_RESTORE_POINT` 写入 |
-| `src/backend/access/transam/xlog.c:8183` | `XLOG_PARAMETER_CHANGE` 写入 |
-| `src/backend/access/transam/xlog.c:8258` | `XLOG_FPW_CHANGE` 写入 |
-| `src/backend/access/transam/xlog.c:8289` | `XLOG_FPI` / `XLOG_FPI_FOR_HINT` 写入 |
-| `src/backend/access/transam/xlog.c:7529` | `XLOG_OVERWRITE_CONTRECORD` 写入 |
-| `src/backend/access/transam/xlog.c:7436` | `XLOG_END_OF_RECOVERY` 写入 |
-| `src/backend/access/transam/xlog.c:7099` | `XLOG_CHECKPOINT_REDO` 写入 |
+| `src/include/catalog/pg_control.h:XLOG_CHECKPOINT_ONLINE` | 15 种 `XLOG_*` 操作码定义 |
+| `src/backend/access/transam/xlog.c:CreateCheckPoint` | `XLOG_CHECKPOINT_*` 写入 |
+| `src/backend/access/transam/xlog.c:XLogPutNextOid` | `XLOG_NEXTOID` 写入 |
+| `src/backend/access/transam/xlog.c:XLogRestorePoint` | `XLOG_SWITCH` 写入 |
+| 同上 | `XLOG_RESTORE_POINT` 写入 |
+| `src/backend/access/transam/xlog.c:XLogReportParameters` | `XLOG_PARAMETER_CHANGE` 写入 |
+| `src/backend/access/transam/xlog.c:UpdateFullPageWrites` | `XLOG_FPW_CHANGE` 写入 |
+| `src/backend/access/transam/xlog.c:xlog_redo` | `XLOG_FPI` / `XLOG_FPI_FOR_HINT` 写入 |
+| `src/backend/access/transam/xlog.c:CreateOverwriteContrecordRecord` | `XLOG_OVERWRITE_CONTRECORD` 写入 |
+| `src/backend/access/transam/xlog.c:CreateEndOfRecoveryRecord` | `XLOG_END_OF_RECOVERY` 写入 |
+| `CreateCheckPoint` | `XLOG_CHECKPOINT_REDO` 写入 |
 
 ### 14.3 RM_XACT_ID
 
 | 路径 | 作用 |
 | --- | --- |
-| `src/include/access/xact.h:169-179` | 7 种 `XLOG_XACT_*` 定义 |
+| `src/include/access/xact.h:XLOG_XACT_COMMIT` | 7 种 `XLOG_XACT_*` 定义 |
 | `src/include/access/xact.h:XLOG_XACT_HAS_INFO` | HAS_INFO flag |
 | `src/backend/access/transam/xact.c:RecordTransactionCommit` | `XLOG_XACT_COMMIT` 写入 |
 | `src/backend/access/transam/xact.c:RecordTransactionAbort` | `XLOG_XACT_ABORT` 写入 |
 | `src/backend/access/transam/xact.c:DefineSavepoint` | `XLOG_XACT_ASSIGNMENT` 写入 |
 | `src/backend/access/transam/twophase.c` | 2PC 三个 record 写入 |
-| `src/backend/access/transam/twophase.c:XactLogCommitPrepared` | `XLOG_XACT_COMMIT_PREPARED` |
+| `src/backend/access/transam/twophase.c:RecordTransactionCommitPrepared` | `XLOG_XACT_COMMIT_PREPARED` |
 | `src/backend/access/transam/clog.c` | CLOG 状态变化 (隐式) |
 
 ### 14.4 RM_HEAP_ID
 
 | 路径 | 作用 |
 | --- | --- |
-| `src/include/access/heapam_xlog.h:33-48` | 8 种 `XLOG_HEAP_*` 定义 |
+| `src/include/access/heapam_xlog.h:XLOG_HEAP_INSERT` | 8 种 `XLOG_HEAP_*` 定义 |
 | `src/include/access/heapam_xlog.h:XLH_*` | flag 位 |
 | `src/backend/access/heap/heapam.c:heap_insert` | `XLOG_HEAP_INSERT` 写入 |
 | `src/backend/access/heap/heapam.c:heap_update` | `XLOG_HEAP_UPDATE` 写入 |
 | `src/backend/access/heap/heapam.c:heap_delete` | `XLOG_HEAP_DELETE` 写入 |
 | `src/backend/access/heap/heapam.c:heap_lock_tuple` | `XLOG_HEAP_LOCK` 写入 |
-| `src/backend/access/heap/heapam.c:heap_inplace_update` | `XLOG_HEAP_INPLACE` 写入 |
+| `src/backend/access/heap/heapam.c:heap_inplace_update_and_unlock` | PG 不为原地更新写堆记录（`XLOG_HEAP_INPLACE` 是 openGauss 的） |
 | `src/backend/access/heap/pruneheap.c` | `XLOG_HEAP2_PRUNE_*` 写入 |
 | `src/backend/access/heap/visibilitymap.c` | `XLOG_HEAP2_VISIBLE` 写入 |
 | `src/backend/access/heap/heapam.c:heap_multi_insert` | `XLOG_HEAP2_MULTI_INSERT` 写入 |
@@ -2241,18 +2241,18 @@ LIMIT 5;
 
 | 路径 | 作用 |
 | --- | --- |
-| `src/include/access/heapam_xlog.h:59-66` | 7 种 `XLOG_HEAP2_*` 定义 |
-| `src/backend/access/heap/heapam.c:RewriteHeapPage` | `XLOG_HEAP2_REWRITE` 写入 |
-| `src/backend/access/heap/pruneheap.c:heap_page_prune` | `XLOG_HEAP2_PRUNE_*` 写入 |
+| `src/include/access/heapam_xlog.h:XLOG_HEAP2_REWRITE` | 7 种 `XLOG_HEAP2_*` 定义 |
+| `src/backend/access/heap/rewriteheap.c:heap_xlog_logical_rewrite` | `XLOG_HEAP2_REWRITE` 回放 |
+| `src/backend/access/heap/pruneheap.c:heap_page_prune_and_freeze` | `XLOG_HEAP2_PRUNE_*` 写入 |
 | `src/backend/access/heap/heapam.c:log_heap_new_cid` | `XLOG_HEAP2_NEW_CID` 写入 |
 
 ### 14.6 RM_STANDBY_ID
 
 | 路径 | 作用 |
 | --- | --- |
-| `src/include/storage/standbydefs.h:34-36` | 3 种 `XLOG_STANDBY_*` 定义 |
+| `src/include/storage/standbydefs.h:XLOG_STANDBY_LOCK` | 3 种 `XLOG_STANDBY_*` 定义 |
 | `src/backend/storage/ipc/standby.c:LogStandbySnapshot` | `XLOG_RUNNING_XACTS` 写入 |
-| `src/backend/storage/ipc/standby.c:1282` | `XLogStandbySnapshot` |
+| 同上 | `XLogStandbySnapshot` |
 | `src/backend/storage/ipc/standby.c:LogAccessExclusiveLocks` | `XLOG_STANDBY_LOCK` 写入 |
 
 ### 14.7 索引 RMGR
@@ -2276,13 +2276,13 @@ LIMIT 5;
 
 | 路径 | 作用 |
 | --- | --- |
-| `src/include/catalog/storage_xlog.h:30-31` | `XLOG_SMGR_*` 定义 |
+| `src/include/catalog/storage_xlog.h:XLOG_SMGR_CREATE` | `XLOG_SMGR_*` 定义 |
 | `src/backend/catalog/storage.c` | smgr_redo |
 | `src/include/commands/dbcommands_xlog.h` | 3 种 `XLOG_DBASE_*` 定义 |
 | `src/backend/commands/dbcommands.c` | dbase_redo |
 | `src/include/commands/tablespace.h` | 2 种 `XLOG_TBLSPC_*` 定义 |
 | `src/backend/commands/tablespace.c` | tblspc_redo |
-| `src/include/utils/relmapper.h:25` | `XLOG_RELMAP_UPDATE` 定义 |
+| `src/include/utils/relmapper.h:XLOG_RELMAP_UPDATE` | `XLOG_RELMAP_UPDATE` 定义 |
 | `src/backend/utils/cache/relmapper.c` | relmap_redo |
 
 ### 14.9 事务状态 RMGR
@@ -2293,7 +2293,7 @@ LIMIT 5;
 | `src/backend/access/transam/clog.c` | clog_redo |
 | `src/include/access/commit_ts.h` | 2 种 `XLOG_COMMIT_TS_*` 定义 |
 | `src/backend/access/transam/commit_ts.c` | commit_ts_redo |
-| `src/include/access/multixact.h:68-71` | 4 种 `XLOG_MULTIXACT_*` 定义 |
+| `src/include/access/multixact.h:XLOG_MULTIXACT_ZERO_OFF_PAGE` | 4 种 `XLOG_MULTIXACT_*` 定义 |
 | `src/backend/access/transam/multixact.c` | multixact_redo |
 
 ### 14.10 复制 / 逻辑消息 RMGR
@@ -2302,7 +2302,7 @@ LIMIT 5;
 | --- | --- |
 | `src/include/replication/origin.h` | 2 种 `XLOG_REPLORIGIN_*` 定义 |
 | `src/backend/replication/origin.c` | replorigin_redo |
-| `src/include/replication/message.h:37` | `XLOG_LOGICAL_MESSAGE` 定义 |
+| `src/include/replication/message.h:XLOG_LOGICAL_MESSAGE` | `XLOG_LOGICAL_MESSAGE` 定义 |
 | `src/backend/replication/logical/message.c` | logicalmsg_redo |
 | `src/include/access/generic_xlog.h` | `GenericXLogStart/Finish` 接口 |
 | `src/backend/access/transam/generic_xlog.c` | generic_redo |

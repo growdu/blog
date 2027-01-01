@@ -1744,7 +1744,7 @@ logicalrep_write_insert(StringInfo out, TransactionId xid, Relation rel,
 **这里的设计要点是"xid 有效才写"**：
 
 - 非流式模式下 `xid` 保持 `InvalidTransactionId`，协议里**不写 xid 字段**，省掉每条 change 的 4 字节开销；
-- 流式模式下 `xid` 被填成 `change->txn->xid`（**子事务的 xid**，不是顶层 xid），`logicalrep_write_update`（proto.c:450）和 `logicalrep_write_delete`（proto.c:528）走同一套判断。
+- 流式模式下 `xid` 被填成 `change->txn->xid`（**子事务的 xid**，不是顶层 xid），`logicalrep_write_update`（`proto.c:logicalrep_write_update`）和 `logicalrep_write_delete`（`proto.c:logicalrep_write_delete`）走同一套判断。
 
 所以"每条 change 都带 xid"不是靠 `if` 判断直接写 socket 实现的，而是靠 **协议层的 `TransactionIdIsValid(xid)` 闸门**实现的 —— `xid` 既是"是否流式"的标记，也是子事务的身份。
 
@@ -2843,91 +2843,91 @@ TOAST 块未拼完、推测插入未确认时，`rbtxn_has_partial_change` 为�
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/backend/replication/logical/reorderbuffer.c:229` | `debug_logical_replication_streaming` 默认值 |
-| `src/backend/replication/logical/reorderbuffer.c:740` | `ReorderBufferProcessPartialChange` —— 部分变更补齐触发 |
-| `src/backend/replication/logical/reorderbuffer.c:1908` | `ReorderBufferCopySnap` —— `subxip` 的构造 |
-| `src/backend/replication/logical/reorderbuffer.c:1982` | `ReorderBufferStreamCommit` |
-| `src/backend/replication/logical/reorderbuffer.c:2049` | `SetupCheckXidLive` |
-| `src/backend/replication/logical/reorderbuffer.c:2071` | `ReorderBufferApplyChange` —— streaming 分发 |
-| `src/backend/replication/logical/reorderbuffer.c:2119` | `ReorderBufferSaveTXNSnapshot` |
-| `src/backend/replication/logical/reorderbuffer.c:2137` | `ReorderBufferMaybeMarkTXNStreamed` |
-| `src/backend/replication/logical/reorderbuffer.c:2164` | `ReorderBufferResetTXN` —— 半途刹车 |
-| `src/backend/replication/logical/reorderbuffer.c:2210` | `ReorderBufferProcessTXN` —— 主处理循环 |
-| `src/backend/replication/logical/reorderbuffer.c:3089` | `ReorderBufferAbort` —— 发 `STREAM_ABORT` |
-| `src/backend/replication/logical/reorderbuffer.c:3833` | `ReorderBufferLargestStreamableTopTXN` |
-| `src/backend/replication/logical/reorderbuffer.c:3883` | `ReorderBufferCheckMemoryLimit` —— 内存墙 |
-| `src/backend/replication/logical/reorderbuffer.c:4273` | `ReorderBufferCanStream` |
-| `src/backend/replication/logical/reorderbuffer.c:4282` | `ReorderBufferCanStartStreaming` —— 四道闸门 |
-| `src/backend/replication/logical/reorderbuffer.c:4308` | `ReorderBufferStreamTXN` —— 中枢 |
+| `src/backend/replication/logical/reorderbuffer.c:debug_logical_replication_streaming` | `debug_logical_replication_streaming` 默认值 |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessPartialChange` | `ReorderBufferProcessPartialChange` —— 部分变更补齐触发 |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCopySnap` | `ReorderBufferCopySnap` —— `subxip` 的构造 |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferStreamCommit` | `ReorderBufferStreamCommit` |
+| `src/backend/replication/logical/reorderbuffer.c:SetupCheckXidLive` | `SetupCheckXidLive` |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferApplyChange` | `ReorderBufferApplyChange` —— streaming 分发 |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSaveTXNSnapshot` | `ReorderBufferSaveTXNSnapshot` |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferMaybeMarkTXNStreamed` | `ReorderBufferMaybeMarkTXNStreamed` |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferResetTXN` | `ReorderBufferResetTXN` —— 半途刹车 |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN` | `ReorderBufferProcessTXN` —— 主处理循环 |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAbort` | `ReorderBufferAbort` —— 发 `STREAM_ABORT` |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferLargestStreamableTopTXN` | `ReorderBufferLargestStreamableTopTXN` |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit` | `ReorderBufferCheckMemoryLimit` —— 内存墙 |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCanStream` | `ReorderBufferCanStream` |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCanStartStreaming` | `ReorderBufferCanStartStreaming` —— 四道闸门 |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferStreamTXN` | `ReorderBufferStreamTXN` —— 中枢 |
 
 ### 17.2 发布端 · logical.c 与 pgoutput.c
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/backend/replication/logical/logical.c:238` | `ctx->streaming` 的判定 |
-| `src/backend/replication/logical/logical.c:254` | 挂载 8 个 `stream_*` wrapper |
-| `src/backend/replication/logical/logical.c:1269` | `stream_start_cb_wrapper` |
-| `src/backend/replication/logical/logical.c:1318` | `stream_stop_cb_wrapper` |
-| `src/backend/replication/logical/logical.c:1367` | `stream_abort_cb_wrapper` |
-| `src/backend/replication/logical/logical.c:1408` | `stream_prepare_cb_wrapper` |
-| `src/backend/replication/logical/logical.c:1453` | `stream_commit_cb_wrapper` |
-| `src/backend/replication/pgoutput/pgoutput.c:278` | pgoutput 注册 stream 回调 |
-| `src/backend/replication/pgoutput/pgoutput.c:506` | streaming 选项与协议版本校验 |
-| `src/backend/replication/pgoutput/pgoutput.c:1482` | `pgoutput_change` —— 流式时多带 xid |
-| `src/backend/replication/pgoutput/pgoutput.c:1838` | `pgoutput_stream_start` —— `first_segment` |
-| `src/backend/replication/pgoutput/pgoutput.c:1870` | `pgoutput_stream_stop` |
-| `src/backend/replication/pgoutput/pgoutput.c:1891` | `pgoutput_stream_abort` |
-| `src/backend/replication/pgoutput/pgoutput.c:1924` | `pgoutput_stream_commit` |
-| `src/backend/replication/pgoutput/pgoutput.c:1952` | `pgoutput_stream_prepare_txn` |
+| `src/backend/replication/logical/logical.c:StartupDecodingContext` | `ctx->streaming` 的判定 |
+| 同上 | 挂载 8 个 `stream_*` wrapper |
+| `src/backend/replication/logical/logical.c:stream_start_cb_wrapper` | `stream_start_cb_wrapper` |
+| `src/backend/replication/logical/logical.c:stream_stop_cb_wrapper` | `stream_stop_cb_wrapper` |
+| `src/backend/replication/logical/logical.c:stream_abort_cb_wrapper` | `stream_abort_cb_wrapper` |
+| `src/backend/replication/logical/logical.c:stream_prepare_cb_wrapper` | `stream_prepare_cb_wrapper` |
+| `src/backend/replication/logical/logical.c:stream_commit_cb_wrapper` | `stream_commit_cb_wrapper` |
+| `src/backend/replication/pgoutput/pgoutput.c:_PG_output_plugin_init` | pgoutput 注册 stream 回调 |
+| `src/backend/replication/pgoutput/pgoutput.c:pgoutput_startup` | streaming 选项与协议版本校验 |
+| `src/backend/replication/pgoutput/pgoutput.c:pgoutput_change` | `pgoutput_change` —— 流式时多带 xid |
+| `src/backend/replication/pgoutput/pgoutput.c:pgoutput_stream_start` | `pgoutput_stream_start` —— `first_segment` |
+| `src/backend/replication/pgoutput/pgoutput.c:pgoutput_stream_stop` | `pgoutput_stream_stop` |
+| `src/backend/replication/pgoutput/pgoutput.c:pgoutput_stream_abort` | `pgoutput_stream_abort` |
+| `src/backend/replication/pgoutput/pgoutput.c:pgoutput_stream_commit` | `pgoutput_stream_commit` |
+| `src/backend/replication/pgoutput/pgoutput.c:pgoutput_stream_prepare_txn` | `pgoutput_stream_prepare_txn` |
 
 ### 17.3 协议层
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/include/replication/logicalproto.h:73` | `LOGICAL_REP_MSG_STREAM_START` 等 5 个消息枚举 |
-| `src/backend/replication/logical/proto.c:353` | `logicalrep_write_stream_prepare` |
-| `src/backend/replication/logical/proto.c:1061` | `logicalrep_write_stream_start` |
-| `src/backend/replication/logical/proto.c:1095` | `logicalrep_write_stream_stop` |
-| `src/backend/replication/logical/proto.c:1104` | `logicalrep_write_stream_commit` |
-| `src/backend/replication/logical/proto.c:1158` | `logicalrep_write_stream_abort` |
+| `src/include/replication/logicalproto.h:LOGICAL_REP_MSG_STREAM_START` | `LOGICAL_REP_MSG_STREAM_START` 等 5 个消息枚举 |
+| `src/backend/replication/logical/proto.c:logicalrep_write_stream_prepare` | `logicalrep_write_stream_prepare` |
+| `src/backend/replication/logical/proto.c:logicalrep_write_stream_start` | `logicalrep_write_stream_start` |
+| `src/backend/replication/logical/proto.c:logicalrep_write_stream_stop` | `logicalrep_write_stream_stop` |
+| `src/backend/replication/logical/proto.c:logicalrep_write_stream_commit` | `logicalrep_write_stream_commit` |
+| `src/backend/replication/logical/proto.c:logicalrep_write_stream_abort` | `logicalrep_write_stream_abort` |
 
 ### 17.4 订阅端 · worker.c
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/backend/replication/logical/worker.c:255` | `TransApplyAction` 枚举与五种 action 的语义 |
-| `src/backend/replication/logical/worker.c:301` | `in_streamed_transaction` |
-| `src/backend/replication/logical/worker.c:333` | `stream_fd` |
-| `src/backend/replication/logical/worker.c:552` | `handle_streamed_transaction` —— 变更消息统一入口 |
-| `src/backend/replication/logical/worker.c:1280` | `apply_handle_stream_prepare` |
-| `src/backend/replication/logical/worker.c:1446` | `stream_start_internal` |
-| `src/backend/replication/logical/worker.c:1484` | `apply_handle_stream_start` |
-| `src/backend/replication/logical/worker.c:1620` | `stream_stop_internal` |
-| `src/backend/replication/logical/worker.c:1643` | `apply_handle_stream_stop` |
-| `src/backend/replication/logical/worker.c:1829` | `apply_handle_stream_abort` |
-| `src/backend/replication/logical/worker.c:2018` | `apply_spooled_messages` —— 读文件回放 |
-| `src/backend/replication/logical/worker.c:2148` | `apply_handle_stream_commit` |
-| `src/backend/replication/logical/worker.c:3428` | `LOGICAL_REP_MSG_STREAM_*` 的消息分发 |
-| `src/backend/replication/logical/worker.c:4105` | `subxact_info_write` |
-| `src/backend/replication/logical/worker.c:4154` | `subxact_info_read` |
-| `src/backend/replication/logical/worker.c:4304` | `stream_cleanup_files` |
-| `src/backend/replication/logical/worker.c:4328` | `stream_open_file` |
-| `src/backend/replication/logical/worker.c:4391` | `stream_write_change` —— 落盘格式 |
+| `src/backend/replication/logical/worker.c` | `TransApplyAction` 枚举与五种 action 的语义 |
+| `src/backend/replication/logical/worker.c` | `in_streamed_transaction` |
+| `src/backend/replication/logical/worker.c:SubXactInfo` | `stream_fd` |
+| `src/backend/replication/logical/worker.c:handle_streamed_transaction` | `handle_streamed_transaction` —— 变更消息统一入口 |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_prepare` | `apply_handle_stream_prepare` |
+| `src/backend/replication/logical/worker.c:stream_start_internal` | `stream_start_internal` |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_start` | `apply_handle_stream_start` |
+| `src/backend/replication/logical/worker.c:stream_stop_internal` | `stream_stop_internal` |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_stop` | `apply_handle_stream_stop` |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_abort` | `apply_handle_stream_abort` |
+| `src/backend/replication/logical/worker.c:apply_spooled_messages` | `apply_spooled_messages` —— 读文件回放 |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_commit` | `apply_handle_stream_commit` |
+| `src/backend/replication/logical/worker.c:apply_dispatch` | `LOGICAL_REP_MSG_STREAM_*` 的消息分发 |
+| `src/backend/replication/logical/worker.c:subxact_info_write` | `subxact_info_write` |
+| `src/backend/replication/logical/worker.c:subxact_info_read` | `subxact_info_read` |
+| `src/backend/replication/logical/worker.c:stream_cleanup_files` | `stream_cleanup_files` |
+| `src/backend/replication/logical/worker.c:changes_filename` | `stream_open_file` |
+| `src/backend/replication/logical/worker.c:stream_write_change` | `stream_write_change` —— 落盘格式 |
 
 ### 17.5 并发中止检测
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/backend/access/index/genam.c:476` | `bsysscan` 标志的设置 |
-| `src/backend/access/index/genam.c:491` | `HandleConcurrentAbort` —— 抛 `ERRCODE_TRANSACTION_ROLLBACK` |
-| `src/backend/access/heap/heapam.c:1361` | `heap_getnext` 的 `bsysscan` 保护断言 |
+| `src/backend/access/index/genam.c:systable_beginscan` | `bsysscan` 标志的设置 |
+| `src/backend/access/index/genam.c:HandleConcurrentAbort` | `HandleConcurrentAbort` —— 抛 `ERRCODE_TRANSACTION_ROLLBACK` |
+| `src/backend/access/heap/heapam.c:heap_getnext` | `heap_getnext` 的 `bsysscan` 保护断言 |
 
 ### 17.6 标志位定义
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/include/replication/reorderbuffer.h:33` | `DEBUG_LOGICAL_REP_STREAMING_BUFFERED` / `_IMMEDIATE` |
-| `src/include/replication/reorderbuffer.h:167` | `RBTXN_*` 标志位全集 |
+| `src/include/replication/reorderbuffer.h:DEBUG_LOGICAL_REP_STREAMING_BUFFERED` | `DEBUG_LOGICAL_REP_STREAMING_BUFFERED` / `_IMMEDIATE` |
+| `src/include/replication/reorderbuffer.h:ReorderBufferChange` | `RBTXN_*` 标志位全集 |
 
 ---
 

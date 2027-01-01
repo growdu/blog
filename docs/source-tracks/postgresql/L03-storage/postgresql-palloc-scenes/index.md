@@ -37,7 +37,7 @@ MemoryContext，它决定这笔内存跟谁同生共死。malloc 把回收留给
 分配。泄漏只能发生在贴错标签的分配上。
 
 每个标签在内存里就是一个结构体，字段少到值得整段抄下来
-（`src/include/nodes/memnodes.h:117-134`）：
+（`src/include/nodes/memnodes.h:MemoryContextData`）：
 
 ```c
 /* src/include/nodes/memnodes.h:117-134 (节选) */
@@ -63,7 +63,7 @@ typedef struct MemoryContextData
 `name` 是 `pg_backend_memory_contexts` 里你看到的那一列。
 
 palloc 干的事因此只有一件：拿当前上下文，调它的 alloc
-（`src/backend/utils/mmgr/mcxt.c:1345-1373`）：
+（`src/backend/utils/mmgr/mcxt.c:palloc`）：
 
 ```c
 /* src/backend/utils/mmgr/mcxt.c:1345-1365 (节选) */
@@ -83,16 +83,16 @@ palloc(Size size)
 	ret = context->methods->alloc(context, size, 0);
 ```
 
-「当前上下文」就是全局变量 `CurrentMemoryContext`（mcxt.c:144），
+「当前上下文」就是全局变量 `CurrentMemoryContext`（`mcxt.c:CurrentMemoryContext`），
 代码用 `MemoryContextSwitchTo` 换它——换完之后所有 palloc 都落进新
 节点。「分配落在哪」跟代码写在哪个文件无关，只跟切换点有关。
 
 树是进程一启动就建好的。`MemoryContextInit` 建 `TopMemoryContext`
-并把 `CurrentMemoryContext` 指过去（`src/backend/utils/mmgr/mcxt.c:344-356`）。
+并把 `CurrentMemoryContext` 指过去（`src/backend/utils/mmgr/mcxt.c:MemoryContextInit`）。
 
 函数头注释还交代了一个多进程架构的关键事实：这一步只在 postmaster
 里做一次，backend 是 fork 出来的，整棵初始化好的树直接继承
-（mcxt.c:339-343）。fork 之后各长各的，互不可见——每个连接是一棵
+（`mcxt.c:MemoryContextInit`）。fork 之后各长各的，互不可见——每个连接是一棵
 独立的树，这句话的物理来源就在这。
 
 一条查询跑起来后，这棵树会长成图 1 的形状。每个框是一个标签，框
@@ -158,11 +158,11 @@ WHERE level <= 2 ORDER BY level, total_bytes DESC LIMIT 10;
 这就是进程私有内存的树状地图：`TopMemoryContext` 是根（level 1，
 99 KB），level 2 各管一摊——缓存、时区表、消息缓冲、WAL 组装。
 视图读的是当前后端自己
-（`src/backend/utils/adt/mcxtfuncs.c:183`），没有别的会话。
+（`src/backend/utils/adt/mcxtfuncs.c:pg_get_backend_memory_contexts`），没有别的会话。
 
 `type` 列不是字符串枚举，是节点 NodeTag 的翻译，视图里就是一段
 switch，四种取值一一对应四个分配器实现
-（`src/backend/utils/adt/mcxtfuncs.c:146-161`）。基线里只见
+（`src/backend/utils/adt/mcxtfuncs.c:PutMemoryContextsStatsTupleStore`）。基线里只见
 AllocSet，不是别的分配器不存在，是这个会话还没跑出用它们的东西
 ——§6.1 会把它们全部找出来。
 
@@ -170,7 +170,7 @@ AllocSet，不是别的分配器不存在，是这个会话还没跑出用它们
 
 这张视图只看当前会话。要看别的后端，用
 `pg_log_backend_memory_contexts(pid)` 把指定后端的整棵树倒进服务器
-日志（`src/backend/utils/adt/mcxtfuncs.c:264`）。合理用法是让目标
+日志（`src/backend/utils/adt/mcxtfuncs.c:pg_log_backend_memory_contexts`）。合理用法是让目标
 会话跑重查询，中途取一次快照，与跑完后的样子做对比。
 
 后台会话 D 跑一个大排序（512 MB 预算），取到的半路快照：
@@ -190,14 +190,14 @@ LOG:  level: 6; TupleSort sort: 8192 total in 1 blocks; 7952 free (0 chunks); 24
 level 4/5/6 那几行找不到了。
 
 这个函数的防呆值得记一笔：对一个已退出的 PID 调用，返回的是
-WARNING 而不是报错（`src/backend/utils/adt/mcxtfuncs.c:293`，`PID
+WARNING 而不是报错（`src/backend/utils/adt/mcxtfuncs.c:pg_log_backend_memory_contexts`，`PID
 %d is not a PostgreSQL server process`）——方便上层拿结果集循环
 逐个试。
 
 ### 1.3 树为什么长这样：寿命即标签
 
 1.2 的快照给了个具体问题：排序为什么有两个自己的上下文？源码里
-建它们的地方明写了分工（`src/backend/utils/sort/tuplesort.c:653-667`）：
+建它们的地方明写了分工（`src/backend/utils/sort/tuplesort.c:tuplesort_begin_common`）：
 
 ```c
 /* src/backend/utils/sort/tuplesort.c:653-667 */
@@ -253,42 +253,42 @@ LOG:  temporary file: path "base/pgsql_tmp/pgsql_tmp98414.0", size 129286144
 
 126256 kB 与 129286144 字节，除以 1024 正好对上——EXPLAIN 里的
 Disk 数就是这些临时文件的合计大小（日志出口
-`src/backend/storage/file/fd.c:1535-1545`）。
+`src/backend/storage/file/fd.c:ReportTemporaryFileUsage`）。
 
 ### 2.2 预算怎么记
 
 先纠正一个常见理解：work_mem 不是「这个会话能用多少内存」，而是
 每个排序/哈希节点各领一份的预算，三个 Sort 节点就是三份。并行排序
 也不是把一份预算切给多个 worker——每个 worker 各跑各的 Sort，各领
-一份全额（nodeSort.c:106-121 两次 tuplesort_begin 都直接传
+一份全额（`nodeSort.c:ExecSort` 两次 tuplesort_begin 都直接传
 work_mem）。总占用是乘法，不是除法。
 
 Sort 节点把预算记在 `state->allowedMem`，创建时就定死，还带一个
 64 KB 下限——注释说是防并行排序把预算平分后每个 worker 所剩无几
-（`src/backend/utils/sort/tuplesort.c:693-695`）。
+（`src/backend/utils/sort/tuplesort.c:tuplesort_begin_common`）。
 
 收支只有一对宏在记：`LACKMEM` 看 `availMem` 是否变负，`USEMEM`/
-`FREEMEM` 扣账还账（`src/backend/utils/sort/tuplesort.c:400-402`）。
+`FREEMEM` 扣账还账（`src/backend/utils/sort/tuplesort.c:LACKMEM`）。
 
 `availMem` 变负就是 LACKMEM——预算花完，走外溢。预算够的时候，
 memtuples 数组按「用量未过半就翻倍」就地倍增
-（`src/backend/utils/sort/tuplesort.c:1063-1071`），用超一半后改成
+（`src/backend/utils/sort/tuplesort.c:grow_memtuples`），用超一半后改成
 按余量一次扩到位。
 
 预算撑不到底的路径在 `inittapes`：建逻辑磁带，磁带的底层就是
-`BufFileCreateTemp` 开出的临时文件（`src/backend/utils/sort/logtape.c:588-597`）
+`BufFileCreateTemp` 开出的临时文件（`src/backend/utils/sort/logtape.c:LogicalTapeSetCreate`）
 ——2.1 日志里那个 `base/pgsql_tmp/pgsql_tmp98414.0` 的写入方就是它。
 
 之后已排好的段倒进磁带、多路归并，EXPLAIN 里显示 external merge
-（字面来源 `src/backend/utils/sort/tuplesort.c:2556`）。
+（字面来源 `src/backend/utils/sort/tuplesort.c:tuplesort_method_name`）。
 
 顺带钉掉两个常见误解。其一，`LIMIT 5` 的排序走第三条路
 top-N heapsort，只维护 5 个元素的堆，几乎不吃预算——「小 LIMIT
 也会外溢」通常是错觉。
 
 其二，哈希类算子的预算是 `work_mem × hash_mem_multiplier`，乘数
-默认 2.0（`src/backend/utils/misc/guc_tables.c:4048-4057`）。换算
-明码在 `src/backend/executor/nodeHash.c:3621-3633` 的
+默认 2.0（`guc_tables.c:ConfigureNamesReal`）。换算
+明码在 `src/backend/executor/nodeHash.c:get_hash_memory_limit` 的
 `get_hash_memory_limit`：
 
 ```c
@@ -324,7 +324,7 @@ ERROR:  requested length too large
 
 1073741819 = 2³⁰ − 5。加上 text 头部 4 字节，结果是
 1073741823 = 2³⁰ − 1——正好是天花板本身。再多 1 字节，repeat 自己
-的预检查先拦下，报错更客气（`src/backend/utils/adt/oracle_compat.c:200-207`）。
+的预检查先拦下，报错更客气（`src/backend/utils/adt/oracle_compat.c:lpad`）。
 
 这个预检查在 SQL 函数层，判据就是 `AllocSizeIsValid(bytelen)`——
 SQL 函数层和分配器层查的是同一个天花板，只是文案不同。
@@ -341,9 +341,9 @@ ERROR:  invalid memory alloc request size 1073741824
 
 先修正一个流传很广的说法：这个检查不在 palloc 本体里。palloc 把
 失败处理整体下放给上下文的方法表，换来热路径零开销（§0 引过的
-`mcxt.c:1352-1362`）。真正的检查点是一个内联函数，每个分配器在
+`mcxt.c:palloc`）。真正的检查点是一个内联函数，每个分配器在
 「真要去 malloc」的路径上调它
-（`src/include/utils/memutils_internal.h:166-175`）：
+（`src/include/utils/memutils_internal.h:MemoryContextCheckSize`）：
 
 ```c
 /* src/include/utils/memutils_internal.h:166-175 */
@@ -358,7 +358,7 @@ MemoryContextCheckSize(MemoryContext context, Size size, int flags)
 }
 ```
 
-超线后的报错全文只有一行（`src/backend/utils/mmgr/mcxt.c:1177-1181`）：
+超线后的报错全文只有一行（`src/backend/utils/mmgr/mcxt.c:MemoryContextSizeFailure`）：
 
 ```c
 /* src/backend/utils/mmgr/mcxt.c:1177-1181 */
@@ -372,13 +372,13 @@ MemoryContextSizeFailure(MemoryContext context, Size size, int flags)
 四种分配器在哪一步调它，各不相同，这条链正好把 §6 要讲的差异提前
 亮出来：aset 只在「真要去 malloc」的路径查——8 KB 以下先查空闲
 链表，命中了根本到不了检查；超 8 KB 走 AllocSetAllocLarge，入口先
-查（`src/backend/utils/mmgr/aset.c:731`）。
+查（`src/backend/utils/mmgr/aset.c:AllocSetAllocLarge`）。
 
-bump 与 generation 在各自 alloc 的开头查（bump.c:305、
-generation.c:353）。slab 最严：请求尺寸必须精确等于定死的
-chunkSize，差一字节都不行（`src/backend/utils/mmgr/slab.c:645-648`）。
+bump 与 generation 在各自 alloc 的开头查（`bump.c:BumpAllocLarge`、
+`generation.c:GenerationAllocLarge`）。slab 最严：请求尺寸必须精确等于定死的
+chunkSize，差一字节都不行（`src/backend/utils/mmgr/slab.c:SlabAlloc`）。
 
-天花板的定义在 `src/include/utils/memutils.h:31-40`，为什么偏偏是
+天花板的定义在 `src/include/utils/memutils.h:MaxAllocSize`，为什么偏偏是
 1GB，注释里有正解：
 
 ```c
@@ -397,15 +397,15 @@ chunkSize，差一字节都不行（`src/backend/utils/mmgr/slab.c:645-648`）�
 
 上限不是拍脑袋：varlena（text/bytea 等变长类型）的 4 字节头里留给
 长度的只有 30 个比特——头注释里四种布局全都标着「up to 1G」
-（`src/include/varatt.h:150-157`）。数据类型们默认「可分配就能装进
+（`src/include/varatt.h`）。数据类型们默认「可分配就能装进
 变长头」，大量代码还靠这个上限保证 int 下标和乘 2 不溢出。
 
-真要更大，走 `MemoryContextAllocHuge()`（mcxt.c:1805 起）那条放宽
+真要更大，走 `MemoryContextAllocHuge()`（`mcxt.c:MemoryContextAllocHuge` 起）那条放宽
 通道，上限换成 `MaxAllocHugeSize` = SIZE_MAX/2
-（`src/include/utils/memutils.h:45`）。
+（`src/include/utils/memutils.h:MaxAllocHugeSize`）。
 
 放宽通道有真实作用点：排序的元组数组倍增时用它封顶，防 32 位机器
-上请求被拒（`src/backend/utils/sort/tuplesort.c:1125-1131`）。
+上请求被拒（`src/backend/utils/sort/tuplesort.c:grow_memtuples`）。
 
 生产上撞到这一层的样子是「字段太大导致查询炸」：string_agg、
 数组、大 json 的累计值过了 1 GB 就是这条。它不看 work_mem，是写死
@@ -465,7 +465,7 @@ SELECT total_bytes FROM pg_backend_memory_contexts WHERE name='TopMemoryContext'
 
 生产上还有一个免费的定位器：真 OOM 时引擎自己会把整棵树拍进错误
 报告，统一出口在
-`MemoryContextAllocationFailure`（`src/backend/utils/mmgr/mcxt.c:1156-1170`）：
+`MemoryContextAllocationFailure`（`src/backend/utils/mmgr/mcxt.c:MemoryContextAllocationFailure`）：
 
 ```c
 /* src/backend/utils/mmgr/mcxt.c:1156-1170 */
@@ -523,9 +523,9 @@ LOG:  level: 4; ExprContext: 52437040 total in 2 blocks; 7744 free (0 chunks); 5
 ### 5.2 按行上下文的创建与回收
 
 执行器初始化时给每个 ExprContext 配一小块按行内存，名字就叫
-"ExprContext"（`src/backend/executor/execUtils.c:255-262`）。行边界
+"ExprContext"（`src/backend/executor/execUtils.c:CreateExprContextInternal`）。行边界
 的重置是一个宏，展开只有一句
-（`src/include/executor/executor.h:646-647`）：
+（`src/include/executor/executor.h:ResetExprContext`）：
 
 ```c
 /* src/include/executor/executor.h:646-647 */
@@ -534,7 +534,7 @@ LOG:  level: 4; ExprContext: 52437040 total in 2 blocks; 7744 free (0 chunks); 5
 ```
 
 宏展开指向的 `MemoryContextReset`，语义要读准——它清自己名下的
-分配，还把子孙节点整个删掉（`src/backend/utils/mmgr/mcxt.c:388-400`）：
+分配，还把子孙节点整个删掉（`src/backend/utils/mmgr/mcxt.c:MemoryContextReset`）：
 
 ```c
 /* src/backend/utils/mmgr/mcxt.c:388-400 */
@@ -555,7 +555,7 @@ MemoryContextReset(MemoryContext context)
 
 执行器在行边界成规模地做这件事。聚合器每组结束清一次，注释连
 「为什么不用 ReScanExprContext」都交代了
-（`src/backend/executor/nodeAgg.c:2925-2932`）。全后端这样的调用点
+（`src/backend/executor/nodeAgg.c:agg_retrieve_hash_table_in_memory`）。全后端这样的调用点
 有 47 处，几乎全部在 src/backend/executor 下。
 
 这解释了 SQL 函数的一个日常体验：PL/pgSQL 里循环 `PERFORM`，每行
@@ -570,15 +570,15 @@ MemoryContextReset(MemoryContext context)
 
 查询本身的生命终点还有一层范围更大的回收。每条 SQL 开跑时建一个 portal，
 portal 自带一个上下文，出栈时整棵删除
-（`src/backend/utils/mmgr/portalmem.c:605`，`MemoryContextDelete(portal->portalContext)`）。
+（`src/backend/utils/mmgr/portalmem.c:PortalDrop`，`MemoryContextDelete(portal->portalContext)`）。
 
 `MemoryContextDelete` 的删法值得多看一眼：不用递归，先下探到
 叶子再回溯父层——注释明说栈深超限的错误发生时也可能正在清理中，
-递归在这里会二次崩溃（`src/backend/utils/mmgr/mcxt.c:469-475`）。
+递归在这里会二次崩溃（`src/backend/utils/mmgr/mcxt.c:MemoryContextDelete`）。
 查询期间长出来的整棵子树，在 portal 出栈时一次走清。
 
 出错走的是同一套清理，只是入口不同。事务回滚先把工作现场切到一
-个专用的小上下文（`src/backend/access/transam/xact.c:1899-1913`）：
+个专用的小上下文（`src/backend/access/transam/xact.c:AtAbort_Memory`）：
 
 ```c
 /* src/backend/access/transam/xact.c:1899-1913 (节选) */
@@ -593,12 +593,12 @@ AtAbort_Memory(void)
 ```
 
 `TransactionAbortContext` 在启动时预留 32 KB
-（`src/backend/access/transam/xact.c:1193-1198`），1.1 基线里那个
+（`src/backend/access/transam/xact.c:AtStart_Memory`），1.1 基线里那个
 常驻项就是它——为崩溃时刻预留的空间，连别处都 OOM 时这里还有余量
 可用。
 
 随后 `AtAbort_Portals` 对每个非活动 portal 调
-`MemoryContextDeleteChildren(portal->portalContext)`（portalmem.c:903），
+`MemoryContextDeleteChildren(portal->portalContext)`（`portalmem.c:AtAbort_Portals`），
 查询枝在 abort 期间就清掉，不等 portal 出栈。
 
 §4 末尾的不对称现在能解释了：回收按上下文划界，各管各的标签。
@@ -650,10 +650,10 @@ WHERE type IN ('Bump','Generation','Slab');
 
 四种分配器实现同一张方法表：alloc、free_p、realloc、reset、
 delete_context……全在 `MemoryContextMethods` 里
-（`src/include/nodes/memnodes.h:63-115`），差异全在记账方式上。
+（`src/include/nodes/memnodes.h:MemoryContextMethods`），差异全在记账方式上。
 
 AllocSet 是默认项。8 KB 以下的请求按 2 的幂分 11 档建空闲链表，
-头注释与三个常量写在一起（`src/backend/utils/mmgr/aset.c:55-85`）：
+头注释与三个常量写在一起（`src/backend/utils/mmgr/aset.c:ALLOC_MINBITS`）：
 
 ```c
 /* src/backend/utils/mmgr/aset.c:55-85 (节选) */
@@ -673,14 +673,14 @@ AllocSet 是默认项。8 KB 以下的请求按 2 的幂分 11 档建空闲链�
 ```
 
 8 KB 以下的 pfree 不还给 OS，是把块头摘下来挂回空闲链表等复用
-（`src/backend/utils/mmgr/aset.c:1178-1183`）；reset 则清空链表，
-只留 keeper 块，其余整块 free（`src/backend/utils/mmgr/aset.c:563-608`）。
+（`src/backend/utils/mmgr/aset.c:AllocSetFree`）；reset 则清空链表，
+只留 keeper 块，其余整块 free（`src/backend/utils/mmgr/aset.c:AllocSetReset`）。
 
 §5 里 ExprContext 每行重置后重新长出来，keeper 块常驻就是复用的
 那一部分。
 
 超过 `ALLOC_CHUNK_LIMIT` 的请求走独占路径：一个请求一块 malloc，
-free 时整块归还（`src/backend/utils/mmgr/aset.c:716-731`）：
+free 时整块归还（`src/backend/utils/mmgr/aset.c:AllocSetAllocLarge`）：
 
 ```c
 /* src/backend/utils/mmgr/aset.c:716-731 (节选) */
@@ -701,7 +701,7 @@ AllocSetAllocLarge(MemoryContext context, Size size, int flags)
 这个函数就是 §3 里 aset 的天花板检查点，分配路径的完整分支看图 2。
 
 Bump 最激进：块尾一个指针，分配即前移，没有 chunk 头。头注释把
-适用面与代价一次说全（`src/backend/utils/mmgr/bump.c:6-13`）：
+适用面与代价一次说全（`src/backend/utils/mmgr/bump.c`）：
 
 ```c
 /* src/backend/utils/mmgr/bump.c:6-13 (头注释) */
@@ -715,7 +715,7 @@ Bump 最激进：块尾一个指针，分配即前移，没有 chunk 头。头�
  * delete the context.
 ```
 
-代价不是软提醒，是硬报错（`src/backend/utils/mmgr/bump.c:616-620`）：
+代价不是软提醒，是硬报错（`src/backend/utils/mmgr/bump.c:BumpFree`）：
 
 ```c
 /* src/backend/utils/mmgr/bump.c:616-620 */
@@ -728,20 +728,20 @@ BumpFree(void *pointer)
 
 Slab 专收等大对象：建上下文时定死 chunkSize，块按 chunk 数切开。
 它对碎片化的对策写在头注释里——优先往「最满的块」里放新分配，让
-用尽的块整块退役（`src/backend/utils/mmgr/slab.c:21-27`）。
+用尽的块整块退役（`src/backend/utils/mmgr/slab.c`）。
 
 尺寸契约在分配入口硬卡：请求必须精确等于 chunkSize，否则报
-「unexpected alloc chunk size」（`src/backend/utils/mmgr/slab.c:643-649`）
+「unexpected alloc chunk size」（`src/backend/utils/mmgr/slab.c:SlabAlloc`）
 ——§3.2 的天花板检查在这里以尺寸相等的形式实现。
 
 典型用户是逻辑解码：ReorderBuffer 一次建两个 Slab，装变更对象与
-事务对象（`src/backend/replication/logical/reorderbuffer.c:346-355`）；
+事务对象（`reorderbuffer.c:ReorderBufferAllocate`）；
 radix 树给每个节点尺寸类配一个 Slab
-（`src/include/lib/radixtree.h:1841-1848`）。空闲会话看不到它，因为
+（`src/include/lib/radixtree.h`）。空闲会话看不到它，因为
 这两处都不在普通查询的路径上。
 
 Generation 按代回收，头注释的假设很具体：释放顺序近似分配顺序
-（FIFO）才合适（`src/backend/utils/mmgr/generation.c:15-19`）：
+（FIFO）才合适（`src/backend/utils/mmgr/generation.c`）：
 
 ```c
 /* src/backend/utils/mmgr/generation.c:15-19 (头注释) */
@@ -753,9 +753,9 @@ Generation 按代回收，头注释的假设很具体：释放顺序近似分配
 ```
 
 块内全空时不急着 free，而是放进 freeblock 复用一次，省一对
-malloc/free（`src/backend/utils/mmgr/generation.c:16-30`）。谁在
+malloc/free（`src/backend/utils/mmgr/generation.c`）。谁在
 用：tuplestore 的注释一句话交代了选型理由
-（`src/backend/utils/sort/tuplestore.c:272-278`）：
+（`src/backend/utils/sort/tuplestore.c:tuplestore_begin_common`）：
 
 ```c
 /* src/backend/utils/sort/tuplestore.c:272-278 */
@@ -777,7 +777,7 @@ malloc/free（`src/backend/utils/mmgr/generation.c:16-30`）。谁在
 里有三处同一段代码里的真选型，值得逐个看。
 
 第一处：同一个排序，开关一个选项就换分配器。tuplesort 给元组建
-"Caller tuples" 上下文时二选一（`src/backend/utils/sort/tuplesort.c:762-778`）：
+"Caller tuples" 上下文时二选一（`src/backend/utils/sort/tuplesort.c:tuplesort_begin_batch`）：
 
 ```c
 /* src/backend/utils/sort/tuplesort.c:762-778 (节选) */
@@ -800,13 +800,13 @@ malloc/free（`src/backend/utils/mmgr/generation.c:16-30`）。谁在
 ```
 
 判据是一行宏：排序没开 `TUPLESORT_ALLOWBOUNDED` 就用 Bump
-（`src/include/utils/tuplesort.h:109`）。bounded 排序会乱序 pfree
+（`src/include/utils/tuplesort.h:TupleSortUseBumpTupleCxt`）。bounded 排序会乱序 pfree
 元组，只有 AllocSet 的空闲链表接得住——§6.1 里那个 Bump 的
 "Caller tuples" 就是这条开关的产物。
 
 第二处：HashAgg 一次建三个上下文，三种各管一摊。桶数组要翻倍并
 释放旧的，用 AllocSet；哈希条目整表 reset 才死，用 Bump
-（`src/backend/executor/nodeAgg.c:2008-2051`）：
+（`src/backend/executor/nodeAgg.c:hash_create_memory`）：
 
 ```c
 /* src/backend/executor/nodeAgg.c:2008-2051 (节选) */
@@ -831,11 +831,11 @@ malloc/free（`src/backend/utils/mmgr/generation.c:16-30`）。谁在
 
 还有第三个：`hashcontext` 是 `CreateWorkExprContext` 建的按行
 上下文，给 byref 传递值用，块大小跟着 work_mem 走
-（nodeAgg.c:2004-2006）。一个算子三份内存三种契约，谁要 pfree、谁
+（`nodeAgg.c:hash_create_memory`）。一个算子三份内存三种契约，谁要 pfree、谁
 整表死、谁每行清，注释写得一清二楚。
 
 第三处：TidStore——VACUUM 收集死元组 TID 的容器。同一个创建点，
-一个运行时开关决定分配器（`src/backend/access/common/tidstore.c:178-190`）：
+一个运行时开关决定分配器（`src/backend/access/common/tidstore.c:TidStoreCreateLocal`）：
 
 ```c
 /* src/backend/access/common/tidstore.c:178-183 (节选) */
@@ -851,7 +851,7 @@ malloc/free（`src/backend/utils/mmgr/generation.c:16-30`）。谁在
 ```
 
 只插入不删除的用法选 Bump；要边删边插就用 AllocSet，同一处创建点
-的 else 分支就是 `AllocSetContextCreate`（tidstore.c:189）。同一份
+的 else 分支就是 `AllocSetContextCreate`（`tidstore.c:TidStoreCreateLocal`）。同一份
 代码两种选型并存，判据只有一个：这块内存需不需要单笔释放。
 
 ### 6.4 对扩展作者的启示
@@ -876,12 +876,12 @@ Slab，只增不清的批次用 Bump，要 pfree 拿 AllocSet。选错的代价�
 
 | 你手里的内存 | 该用哪个 | 一句话理由 | 源码锚点 |
 | --- | --- | --- | --- |
-| 通用对象，要 pfree/repalloc | AllocSet | 空闲链表按 2 的幂复用单块 | `aset.c:993` |
-| 一大批等大对象 | Slab | chunkSize 定死零碎片，最满块优先 | `slab.c:645` |
-| 只增不清，整批回收 | Bump | 无 chunk 头最省最快，pfree 直接 ERROR | `bump.c:619` |
-| FIFO 队列式生命周期 | Generation | 空块整块退役复用 | `generation.c:15` |
-| 寿命要跨语句跨查询 | 挂长命的父上下文或 Top | 按行按查询的 reset 够不着它 | `mcxt.c:353` |
-| 单笔超过 1GB | MemoryContextAllocHuge | MaxAllocSize 是 varlena 头的天花板，不是硬上限 | `mcxt.c:1805` |
+| 通用对象，要 pfree/repalloc | AllocSet | 空闲链表按 2 的幂复用单块 | `aset.c:AllocSetAlloc` |
+| 一大批等大对象 | Slab | chunkSize 定死零碎片，最满块优先 | `slab.c:SlabAlloc` |
+| 只增不清，整批回收 | Bump | 无 chunk 头最省最快，pfree 直接 ERROR | `bump.c:BumpFree` |
+| FIFO 队列式生命周期 | Generation | 空块整块退役复用 | `generation.c` |
+| 寿命要跨语句跨查询 | 挂长命的父上下文或 Top | 按行按查询的 reset 够不着它 | `mcxt.c:MemoryContextInit` |
+| 单笔超过 1GB | MemoryContextAllocHuge | MaxAllocSize 是 varlena 头的天花板，不是硬上限 | `mcxt.c:MemoryContextAllocHuge` |
 
 理解了这套机制，下一篇看[堆表与 MVCC](../../L04-access-heap/learning-path/06-heap-and-mvcc.md)
 就顺下来了——L03 讲清了页怎么进内存、分配出来的内存怎么管，L04

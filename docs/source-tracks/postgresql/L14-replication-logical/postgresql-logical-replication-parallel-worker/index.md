@@ -161,10 +161,10 @@ flowchart TB
 
 源码出处：
 
-- `src/include/replication/worker_internal.h:29-35` 定义 `LogicalRepWorkerType` 4 个值；
-- `src/backend/replication/logical/launcher.c:948` 启动 launcher；
-- `src/backend/replication/logical/launcher.c:477/485/495` 三个 `WORKERTYPE_*` 分支在 `logicalrep_worker_launch()` 用 switch 路由到对应入口；
-- `src/backend/replication/logical/launcher.c:486` parallel apply worker 是 `ParallelApplyWorkerMain`。
+- `src/include/replication/worker_internal.h:LogicalRepWorkerType` 定义 `LogicalRepWorkerType` 4 个值；
+- `src/backend/replication/logical/launcher.c:ApplyLauncherRegister` 启动 launcher；
+- `src/backend/replication/logical/launcher.c:logicalrep_worker_launch` 三个 `WORKERTYPE_*` 分支在 `logicalrep_worker_launch()` 用 switch 路由到对应入口；
+- `logicalrep_worker_launch()` parallel apply worker 是 `ParallelApplyWorkerMain`。
 
 ---
 
@@ -274,7 +274,7 @@ sequenceDiagram
 
 ### 4.1 启 1：launcher fork 出一个 apply leader
 
-入口在 `src/backend/replication/logical/launcher.c:1210`（节选）：
+入口在 `src/backend/replication/logical/launcher.c:ApplyLauncherMain`（节选）：
 
 ```c
 /* src/backend/replication/logical/launcher.c:1210-1224 */
@@ -349,7 +349,7 @@ flowchart LR
     SH <-.->|spinlock state| PA
 ```
 
-源码定位（`src/backend/replication/logical/applyparallelworker.c:326-397`）：
+源码定位（`src/backend/replication/logical/applyparallelworker.c:pa_setup_dsm`）：
 
 ```c
 /* 16 MB 数据队列 + 16 KB 错误队列 */
@@ -373,7 +373,7 @@ static bool pa_setup_dsm(ParallelApplyWorkerInfo *winfo)
 }
 ```
 
-注意：**PG 没选"一次性大 DSM 段预分配 N 个 worker 槽位"**——而是**每个 worker 启动时按需创建自己 DSM 段**（注释 `src/backend/replication/logical/applyparallelworker.c:46-51` 解释这样可避免浪费）。
+注意：**PG 没选"一次性大 DSM 段预分配 N 个 worker 槽位"**——而是**每个 worker 启动时按需创建自己 DSM 段**（注释 `src/backend/replication/logical/applyparallelworker.c` 解释这样可避免浪费）。
 
 ### 4.4 启 4：bgworker 接口拉起新 worker
 
@@ -393,7 +393,7 @@ launched = logicalrep_worker_launch(WORKERTYPE_PARALLEL_APPLY,
 
 launcher.c 的 `logicalrep_worker_launch` 在 `BGWORKER_SHMEM_ACCESS | BGWORKER_BACKEND_DATABASE_CONNECTION` 标志下，把 `dsm_handle` **塞进 `bgw.bgw_extra` 数组**——PA worker 进程启动后从这个数组里反序列化出 dsm handle，用 `dsm_attach(handle)` attach 到同一段。这就是 PA 进程的"出生证明"。
 
-注意 launcher.c:421-422 处的配额检查：
+注意 `launcher.c:logicalrep_worker_launch` 处的配额检查：
 
 ```c
 if (is_parallel_apply_worker &&
@@ -437,7 +437,7 @@ bool pa_send_data(ParallelApplyWorkerInfo *winfo, Size nbytes, const void *data)
 **关键设计**：
 
 - **非阻塞 + 1 秒重试 + 9 秒总超时**——9 秒还没发送成功，leader 走 partial-serialize（把剩余 stream chunk 写文件）。
-- SHM_SEND_RETRY_INTERVAL_MS / SHM_SEND_TIMEOUT_MS 这两个魔数**没暴露为 GUC**——见源码 `src/backend/replication/logical/applyparallelworker.c:1178-1183` 的注释（"a bit arbitrary"）。
+- SHM_SEND_RETRY_INTERVAL_MS / SHM_SEND_TIMEOUT_MS 这两个魔数**没暴露为 GUC**——见源码 `src/backend/replication/logical/applyparallelworker.c:pa_send_data` 的注释（"a bit arbitrary"）。
 
 这条机制**避免了一种死法**：leader 等 PA，PA 等 leader，互锁形成不可见死锁。下面 § 7 会讲 lmgr 怎么补。
 
@@ -478,7 +478,7 @@ static void LogicalParallelApplyLoop(shm_mq_handle *mqh)
 
 - **必须丢弃 SIZE_STATS_MESSAGE 字节**——leader 已经把 stats 写过，PA 不重新算。
 - **空闲时既 wait latch 又 wake 上 spool 文件**——只要 spool 文件还没读完，就不去 wait，直接 replay 文件里的消息。这是 partial-serialize 协议的一部分。
-- PA worker 不能走到 `LogicalParallelApplyLoop` 之外——见 `ParallelApplyWorkerMain` 末尾的 `Assert(false)`（`src/backend/replication/logical/applyparallelworker.c:994`），PA 只能因 SIGTERM / SIGUSR2 / SIGINT / 出错退出。
+- PA worker 不能走到 `LogicalParallelApplyLoop` 之外——见 `ParallelApplyWorkerMain` 末尾的 `Assert(false)`（`src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerMain`），PA 只能因 SIGTERM / SIGUSR2 / SIGINT / 出错退出。
 
 ### 5.3 leader 接收端：读 PA worker 的错误队列
 
@@ -499,7 +499,7 @@ void ProcessParallelApplyMessages(void)
 }
 ```
 
-这是 **`pq_redirect_to_shm_mq(seg, error_mqh)`**（`ParallelApplyWorkerMain` 在 `src/backend/replication/logical/applyparallelworker.c:951` 调）的反向——PA 端把所有 `elog/ereport` 调用通过 `pq_redirect_*` 重定向到 shm_mq，leader 端的 `ProcessParallelApplyMessages` 通过中断路径把这些 log 重新接回 leader 的 client connection，使得最终 `psql` 客户端或日志里能看见。
+这是 **`pq_redirect_to_shm_mq(seg, error_mqh)`**（`ParallelApplyWorkerMain` 在 `src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerMain` 调）的反向——PA 端把所有 `elog/ereport` 调用通过 `pq_redirect_*` 重定向到 shm_mq，leader 端的 `ProcessParallelApplyMessages` 通过中断路径把这些 log 重新接回 leader 的 client connection，使得最终 `psql` 客户端或日志里能看见。
 
 ### 5.4 leader ↔ PA 的事务终结协议：`xact_state`
 
@@ -519,7 +519,7 @@ stateDiagram-v2
     end note
 ```
 
-源码里这个状态字段在 `ParallelApplyWorkerShared.xact_state` 上，PA worker 在 commit 时把它置 `PARALLEL_TRANS_FINISHED`，leader 在 `pa_xact_finish()`（`src/backend/replication/logical/applyparallelworker.c:1634`）里经 `pa_wait_for_xact_finish` → `pa_wait_for_xact_state` 等 PA 置 FINISHED（状态读取本身走 `pa_get_xact_state` 的 spinlock，等待是 10ms 的 WaitLatch 轮询）。
+源码里这个状态字段在 `ParallelApplyWorkerShared.xact_state` 上，PA worker 在 commit 时把它置 `PARALLEL_TRANS_FINISHED`，leader 在 `pa_xact_finish()`（`src/backend/replication/logical/applyparallelworker.c:pa_xact_finish`）里经 `pa_wait_for_xact_finish` → `pa_wait_for_xact_state` 等 PA 置 FINISHED（状态读取本身走 `pa_get_xact_state` 的 spinlock，等待是 10ms 的 WaitLatch 轮询）。
 
 ```c
 /* src/backend/replication/logical/applyparallelworker.c:1259-1284（pa_wait_for_xact_state，逐字） */
@@ -608,9 +608,9 @@ else if (TimestampDifferenceExceeds(startTime, GetCurrentTimestamp(),
 pa_switch_to_partial_serialize(winfo, true);
 ```
 
-`pa_switch_to_partial_serialize`（`src/backend/replication/logical/applyparallelworker.c:1227`）里才置 `winfo->serialize_changes = true` 并 `pa_set_fileset_state(winfo->shared, FS_SERIALIZE_IN_PROGRESS)`。
+`pa_switch_to_partial_serialize`（`src/backend/replication/logical/applyparallelworker.c:pa_switch_to_partial_serialize`）里才置 `winfo->serialize_changes = true` 并 `pa_set_fileset_state(winfo->shared, FS_SERIALIZE_IN_PROGRESS)`。
 
-这里 **`winfo->stream_fileset` 是个 FileSet**（不是 SharedFileSet），声明与生命周期注释在 `src/include/replication/worker_internal.h:69-78`（"will be deleted when the worker exits"，每个事务在其下各有独立 buffile、事务结束即删）：因为我们要让 leader 在 STREAM_COMMIT 后还能复用同一个 fileset 给下一个 stream chunk。FileSet 的内容最终被该 PA worker 释放之后才能回收，所以 PA worker 释放后 leader 才能继续下一个事务。
+这里 **`winfo->stream_fileset` 是个 FileSet**（不是 SharedFileSet），声明与生命周期注释在 `src/include/replication/worker_internal.h:LogicalRepWorker`（"will be deleted when the worker exits"，每个事务在其下各有独立 buffile、事务结束即删）：因为我们要让 leader 在 STREAM_COMMIT 后还能复用同一个 fileset 给下一个 stream chunk。FileSet 的内容最终被该 PA worker 释放之后才能回收，所以 PA worker 释放后 leader 才能继续下一个事务。
 
 **partial serialize 状态机**（`PartialFileSetState` 枚举，在 worker_internal.h）：
 
@@ -636,7 +636,7 @@ LA 在等 PA 完成；
 PA 在等 LA 释放某个用户表锁（FK、unique 约束）相互等待 → 死锁
 ```
 
-源码（`applyparallelworker.c:13-150`，节选注释）给出了 3 类死锁场景：
+源码（`applyparallelworker.c`，节选注释）给出了 3 类死锁场景：
 
 1. **leader ↔ 1 PA**：
    - LA 持 unique 索引的等待，
@@ -648,7 +648,7 @@ PA 在等 LA 释放某个用户表锁（FK、unique 约束）相互等待 → �
    - 这条三节点的死环必须 lmgr 看见。
 3. **shm_mq 满**：leader 等发送，PA 等 commit；lmgr 看不见这种 wait。所以用 partial serialize fallback（§ 6）+ session lock 把 leader 阻塞置入 lmgr。
 
-源码为此引入了两把 session lock（注释：`applyparallelworker.c:148-155`）：
+源码为此引入了两把 session lock（注释：`applyparallelworker.c`）：
 
 | Lock 名 | 谁持 / 谁等 | 用途 |
 | --- | --- | --- |
@@ -665,7 +665,7 @@ pa_lock_stream(TransactionId xid, LOCKMODE lockmode)
 }
 ```
 
-源码引用举例：leader 在发 STREAM_STOP **之前**先 `pa_lock_stream(xid, AccessExclusiveLock)`（`src/backend/replication/logical/worker.c:1687`），发完 STREAM_START / STREAM_ABORT 等命令后再主动 unlock（`worker.c:1568` / `worker.c:1908`），PA 那边才能用 AccessShare claim 到这把锁。
+源码引用举例：leader 在发 STREAM_STOP **之前**先 `pa_lock_stream(xid, AccessExclusiveLock)`（`src/backend/replication/logical/worker.c:apply_handle_stream_stop`），发完 STREAM_START / STREAM_ABORT 等命令后再主动 unlock（`worker.c` / `worker.c`），PA 那边才能用 AccessShare claim 到这把锁。
 
 ---
 
@@ -694,7 +694,7 @@ foreach(lc, ParallelApplyWorkerPool)
 }
 ```
 
-源码里关键**pool 大小**策略（`src/backend/replication/logical/applyparallelworker.c:33-44` 注释 + 代码）：
+源码里关键**pool 大小**策略（`src/backend/replication/logical/applyparallelworker.c` 注释 + 代码）：
 
 ```c
 /*
@@ -705,7 +705,7 @@ foreach(lc, ParallelApplyWorkerPool)
  */
 ```
 
-**这条规则没暴露为 GUC**——`XXX This worker pool threshold is arbitrary and we can provide a GUC variable for this in the future if required.`（`src/backend/replication/logical/applyparallelworker.c:43-44` 的注释）。
+**这条规则没暴露为 GUC**——`XXX This worker pool threshold is arbitrary and we can provide a GUC variable for this in the future if required.`（`src/backend/replication/logical/applyparallelworker.c` 的注释）。
 
 也就是说 pool 大小是 `max_parallel_apply_workers_per_subscription / 2`（floor），其余事务由"flyweight"一次性 worker 处理。
 
@@ -715,12 +715,12 @@ foreach(lc, ParallelApplyWorkerPool)
 
 | GUC | 默认值 | 含义 | 来源 |
 | --- | --- | --- | --- |
-| `max_logical_replication_workers` | 4 | 全局 logical replication worker slot 总数（包含 leader + parallel + tablesync） | `src/backend/replication/logical/launcher.c:50` |
-| `max_sync_workers_per_subscription` | 2 | 单个订阅的 tablesync worker 数 | `src/backend/replication/logical/launcher.c:51` |
-| `max_parallel_apply_workers_per_subscription` | 2 | 单个订阅的 parallel apply worker 数（包含在 pool 里的和 flyweight） | `src/backend/replication/logical/launcher.c:52` |
-| streaming（订阅属性） | `'parallel'` | PG 18 创建订阅时的默认 streaming 模式 | `src/include/catalog/pg_subscription.h:177` + 文档 `create_subscription.sgml:271` |
+| `max_logical_replication_workers` | 4 | 全局 logical replication worker slot 总数（包含 leader + parallel + tablesync） | `src/backend/replication/logical/launcher.c:max_logical_replication_workers` |
+| `max_sync_workers_per_subscription` | 2 | 单个订阅的 tablesync worker 数 | `src/backend/replication/logical/launcher.c:max_sync_workers_per_subscription` |
+| `max_parallel_apply_workers_per_subscription` | 2 | 单个订阅的 parallel apply worker 数（包含在 pool 里的和 flyweight） | `src/backend/replication/logical/launcher.c:max_parallel_apply_workers_per_subscription` |
+| streaming（订阅属性） | `'parallel'` | PG 18 创建订阅时的默认 streaming 模式 | `src/include/catalog/pg_subscription.h:LOGICALREP_STREAM_PARALLEL` + 文档 `create_subscription.sgml` |
 | `logical_decoding_work_mem` | 64 MB | 单事务 reorder buffer 上限；超了落盘 | `reorderbuffer.c` |
-| `debug_logical_replication_streaming` | — | 测试用：能切到 `'immediate'` 强制 partial serialize | `src/backend/replication/logical/applyparallelworker.c:1175` |
+| `debug_logical_replication_streaming` | — | 测试用：能切到 `'immediate'` 强制 partial serialize | `src/backend/replication/logical/applyparallelworker.c:pa_send_data` |
 
 ---
 
@@ -781,7 +781,7 @@ WHERE st.worker_type IN ('apply','parallel apply')
 ORDER BY st.worker_type, st.pid;
 ```
 
-`pg_stat_subscription.received_lsn` / `latest_end_lsn` 在 parallel apply worker 行是 NULL——这是设计（注释 `monitoring.sgml:2064-2110` 详细说）：这些 LSN 是 leader 的状态指标；PA worker 自己没跟 publisher 直接打交到。
+`pg_stat_subscription.received_lsn` / `latest_end_lsn` 在 parallel apply worker 行是 NULL——这是设计（注释 `monitoring.sgml` 详细说）：这些 LSN 是 leader 的状态指标；PA worker 自己没跟 publisher 直接打交到。
 
 ---
 
@@ -856,51 +856,51 @@ PG 18 的默认是 2，通常足够；但以下场景建议上 4-8：
 按出场顺序：
 
 **主循环入口与协议：**
-- `src/backend/replication/logical/worker.c:4475 (set_stream_options)` —— 协商 streaming=parallel
-- `src/backend/replication/logical/worker.c:4852 (ApplyWorkerMain)` —— leader 入口
-- `src/backend/replication/logical/applyparallelworker.c:866 (ParallelApplyWorkerMain)` —— PA worker 入口
+- `src/backend/replication/logical/worker.c:set_stream_options` —— 协商 streaming=parallel
+- `src/backend/replication/logical/worker.c:ApplyWorkerMain` —— leader 入口
+- `src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerMain` —— PA worker 入口
 
 **worker slot 与 GUC：**
-- `src/include/replication/worker_internal.h:29-35 (LogicalRepWorkerType)` —— 4 个 worker role
-- `src/backend/replication/logical/launcher.c:50-52` —— `max_*` 默认值
-- `src/backend/replication/logical/launcher.c:310-530 (logicalrep_worker_launch)` —— 真正 fork 路径
-- `src/backend/replication/logical/launcher.c:421-422` —— 并行配额检查
-- `src/backend/replication/logical/launcher.c:486 (ParallelApplyWorkerMain)` —— bgworker 入口名
-- `src/backend/replication/logical/launcher.c:882 (logicalrep_pa_worker_count)` —— PA 计数
+- `src/include/replication/worker_internal.h:LogicalRepWorkerType` —— 4 个 worker role
+- `src/backend/replication/logical/launcher.c:max_logical_replication_workers` —— `max_*` 默认值
+- `src/backend/replication/logical/launcher.c:logicalrep_worker_launch` —— 真正 fork 路径
+- `logicalrep_worker_launch()` —— 并行配额检查
+- `src/backend/replication/logical/launcher.c:ParallelApplyWorkerMain` —— bgworker 入口名
+- `src/backend/replication/logical/launcher.c:logicalrep_pa_worker_count` —— PA 计数
 
 **PA worker 协议层：**
-- `src/backend/replication/logical/applyparallelworker.c:265 (pa_can_start)` —— 何时启 PA
-- `src/backend/replication/logical/applyparallelworker.c:327 (pa_setup_dsm)` —— DSM layout
-- `src/backend/replication/logical/applyparallelworker.c:404 (pa_launch_parallel_worker)` —— 启 PA
-- `src/backend/replication/logical/applyparallelworker.c:470 (pa_allocate_worker)` —— 分配 PA 给某 xid
-- `src/backend/replication/logical/applyparallelworker.c:733 (LogicalParallelApplyLoop)` —— PA 主循环
-- `src/backend/replication/logical/applyparallelworker.c:1162 (pa_send_data)` —— 非阻塞发送 + 9 秒超时
-- `src/backend/replication/logical/applyparallelworker.c:1079 (ProcessParallelApplyMessages)` —— leader 读 PA 错误队列
-- `src/backend/replication/logical/applyparallelworker.c:1634 (pa_xact_finish)` —— 等待 PA 提交
+- `src/backend/replication/logical/applyparallelworker.c:pa_can_start` —— 何时启 PA
+- `src/backend/replication/logical/applyparallelworker.c:pa_setup_dsm` —— DSM layout
+- `src/backend/replication/logical/applyparallelworker.c:pa_launch_parallel_worker` —— 启 PA
+- `src/backend/replication/logical/applyparallelworker.c:pa_allocate_worker` —— 分配 PA 给某 xid
+- `src/backend/replication/logical/applyparallelworker.c:LogicalParallelApplyLoop` —— PA 主循环
+- `src/backend/replication/logical/applyparallelworker.c:pa_send_data` —— 非阻塞发送 + 9 秒超时
+- `src/backend/replication/logical/applyparallelworker.c:ProcessParallelApplyMessages` —— leader 读 PA 错误队列
+- `src/backend/replication/logical/applyparallelworker.c:pa_xact_finish` —— 等待 PA 提交
 
 **共享数据结构：**
-- `src/include/replication/worker_internal.h:138 (ParallelApplyWorkerShared)` —— shm_toc 共享结构
-- `src/include/replication/worker_internal.h:188 (ParallelApplyWorkerInfo)` —— leader 本地 winfo
-- `src/include/replication/worker_internal.h:329-352 (isParallelApplyWorker / am_*)` —— 角色判定宏
+- `src/include/replication/worker_internal.h:ParallelApplyWorkerShared` —— shm_toc 共享结构
+- `src/include/replication/worker_internal.h:ParallelApplyWorkerInfo` —— leader 本地 winfo
+- `src/include/replication/worker_internal.h:isParallelApplyWorker` (isParallelApplyWorker / am_*) —— 角色判定宏
 
 **streaming 选项：**
-- `src/include/catalog/pg_subscription.h:165-177` —— `LOGICALREP_STREAM_OFF/ON/PARALLEL` 字符常量
-- `src/backend/commands/subscriptioncmds.c:690/1238` —— CREATE / ALTER 落 catalog
-- `src/backend/catalog/pg_subscription.c:100 (sub->stream = subform->substream)` —— 装载
+- `src/include/catalog/pg_subscription.h:LOGICALREP_STREAM_OFF` —— `LOGICALREP_STREAM_OFF/ON/PARALLEL` 字符常量
+- `src/backend/commands/subscriptioncmds.c:CreateSubscription` / `src/backend/commands/subscriptioncmds.c:AlterSubscription` —— CREATE / ALTER 落 catalog
+- `src/backend/catalog/pg_subscription.c:GetSubscription` (sub->stream = subform->substream) —— 装载
 
 **协议层：**
-- `src/backend/replication/logical/proto.c:1064 (LOGICAL_REP_MSG_STREAM_START)` —— STREAM_START
-- `src/backend/replication/logical/proto.c:1097 (LOGICAL_REP_MSG_STREAM_STOP)` —— STREAM_STOP
-- `src/backend/replication/logical/proto.c:1109 (LOGICAL_REP_MSG_STREAM_COMMIT)` —— STREAM_COMMIT
-- `src/backend/replication/logical/proto.c:1162 (LOGICAL_REP_MSG_STREAM_ABORT)` —— STREAM_ABORT
-- `src/backend/replication/logical/proto.c:353/365 (logicalrep_write_stream_prepare / read)` —— STREAM_PREPARE
+- `src/backend/replication/logical/proto.c:LOGICAL_REP_MSG_STREAM_START` —— STREAM_START
+- `src/backend/replication/logical/proto.c:LOGICAL_REP_MSG_STREAM_STOP` —— STREAM_STOP
+- `src/backend/replication/logical/proto.c:LOGICAL_REP_MSG_STREAM_COMMIT` —— STREAM_COMMIT
+- `src/backend/replication/logical/proto.c:LOGICAL_REP_MSG_STREAM_ABORT` —— STREAM_ABORT
+- `src/backend/replication/logical/proto.c:logicalrep_write_stream_prepare` (/ read) —— STREAM_PREPARE
 
 **监控视图：**
-- `src/backend/catalog/system_views.sql:979 (CREATE VIEW pg_stat_subscription)` —— 10 字段视图
-- `src/backend/replication/logical/launcher.c:1301 (pg_stat_get_subscription)` —— 视图背后函数
-- `src/include/catalog/pg_proc.dat:5696` —— 函数注册
+- `src/backend/catalog/system_views.sql` (CREATE VIEW pg_stat_subscription) —— 10 字段视图
+- `src/backend/replication/logical/launcher.c:pg_stat_get_subscription` —— 视图背后函数
+- `src/include/catalog/pg_proc.dat` —— 函数注册
 
-**PG 16 引入 parallel apply 的提交参考：** 文档级说明 `doc/src/sgml/release-18.sgml:13630` 已记`Fix mishandling of lock timeout signals in parallel apply workers`——是 PG 18 专门修的 lock 路径优化。
+**PG 16 引入 parallel apply 的提交参考：** 文档级说明 `doc/src/sgml/release-18.sgml` 已记`Fix mishandling of lock timeout signals in parallel apply workers`——是 PG 18 专门修的 lock 路径优化。
 
 ---
 

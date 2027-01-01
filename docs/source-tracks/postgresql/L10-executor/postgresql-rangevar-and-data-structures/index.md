@@ -71,7 +71,7 @@ PG 内核的代码风格和"面向对象/面向接口"的现代语言不一样�
 比如：
 
 | 你想了解的事 | 关键结构体 |
-|---|---|
+| --- | --- |
 | 一条 SQL 怎么变成执行计划 | `RangeVar` → `Query` → `PlannedStmt` → `Plan` |
 | 一行 UPDATE 在内存里长什么样 | `HeapTuple` → `HeapTupleHeader` → `HeapTupleFields` |
 | 一个事务可见哪些行 | `SnapshotData`（`xmin/xmax/xip`） |
@@ -129,7 +129,7 @@ graph TB
 
 ## 二、RangeVar 源码定义
 
-**位置**：`src/include/nodes/primnodes.h:72`
+**位置**：`src/include/nodes/primnodes.h:RangeVar`
 
 ```c
 /*
@@ -167,7 +167,7 @@ typedef struct RangeVar
 ### 2.1 8 个字段逐一拆解
 
 | # | 字段 | 类型 | 来源 | 含义 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 1 | `type` | `NodeTag` | 自动 | 节点类型标识，`T_RangeVar` |
 | 2 | `catalogname` | `char*` | SQL `db.schema.table` | 数据库名（PG 不支持跨库引用，必须 NULL 或同库） |
 | 3 | `schemaname` | `char*` | SQL `schema.table` | 模式名（可为 NULL → 用 `search_path` 解析） |
@@ -199,13 +199,13 @@ graph LR
 ### 2.3 RangeVar 的 4 个构造函数
 
 | 函数 | 源码位置 | 何时调用 |
-|---|---|---|
-| `makeRangeVar(schemaname, relname, location)` | `src/backend/nodes/makefuncs.c:473` | 大多数情况手工构造 |
-| `makeRangeVarFromAnyName(names, position, yyscanner)` | `src/backend/parser/gram.y:19331` | Bison 语法 |
-| `makeRangeVarFromQualifiedName(name, namelist, location, ...)` | `src/backend/parser/gram.y:19372` | Bison 语法，处理 `db.schema.table` 三段式 |
-| `makeRangeVarFromNameList(names)` | `src/backend/catalog/namespace.c:3557` | 从 List 构造 |
+| --- | --- | --- |
+| `makeRangeVar(schemaname, relname, location)` | `src/backend/nodes/makefuncs.c:makeRangeVar` | 大多数情况手工构造 |
+| `makeRangeVarFromAnyName(names, position, yyscanner)` | `src/backend/parser/gram.y:makeRangeVarFromAnyName` | Bison 语法 |
+| `makeRangeVarFromQualifiedName(name, namelist, location, ...)` | `src/backend/parser/gram.y:makeRangeVarFromQualifiedName` | Bison 语法，处理 `db.schema.table` 三段式 |
+| `makeRangeVarFromNameList(names)` | `src/backend/catalog/namespace.c:makeRangeVarFromNameList` | 从 List 构造 |
 
-**源码 `makeRangeVar`**（`src/backend/nodes/makefuncs.c:473`）：
+**源码 `makeRangeVar`**（`src/backend/nodes/makefuncs.c:makeRangeVar`）：
 
 ```c
 RangeVar *
@@ -341,8 +341,8 @@ graph TB
 ### 4.1 阶段 2 源码（`transformTableEntry`）
 
 > **注意**：早期 PG 版本的这个函数叫 `transformRangeVar`，**PG 18 里已经没有了**。
-> 现在 `RangeVar` → RTE 的转换在 `src/backend/parser/parse_clause.c:395` 的
-> `transformTableEntry` 里完成（`src/backend/parser/parse_clause.c:1054` 的
+> 现在 `RangeVar` → RTE 的转换在 `src/backend/parser/parse_clause.c:transformTableEntry` 的
+> `transformTableEntry` 里完成（`src/backend/parser/parse_clause.c:transformFromClauseItem` 的
 > `transformFromClauseItem` 负责分派）。
 
 ```c
@@ -358,7 +358,7 @@ transformTableEntry(ParseState *pstate, RangeVar *r)
 }
 ```
 
-真正干活的是 `addRangeTableEntry`（`src/backend/parser/parse_relation.c:1519`）。
+真正干活的是 `addRangeTableEntry`（`src/backend/parser/parse_relation.c:addRangeTableEntry`）。
 
 **注意**：PG 故意**先填 RTE 再加锁**，把权限检查和锁分离。
 
@@ -372,13 +372,13 @@ relid = RangeVarGetRelidExtended(r->relation, lockmode,
                                  callback, callback_arg);
 ```
 
-→ 调用 `RangeVarGetRelidExtended`（在 `src/backend/catalog/namespace.c:441`）完成解析。
+→ 调用 `RangeVarGetRelidExtended`（在 `src/backend/catalog/namespace.c:RangeVarGetRelidExtended`）完成解析。
 
 ---
 
 ## 五、RangeVarGetRelidExtended 源码解析
 
-**位置**：`src/backend/catalog/namespace.c:441`
+**位置**：`src/backend/catalog/namespace.c:RangeVarGetRelidExtended`
 
 这是 PG 中 **"名字 → OID"** 的**唯一定义点**。99% 的 DDL/DML 都走它。
 
@@ -395,7 +395,7 @@ Oid RangeVarGetRelidExtended(const RangeVar *relation,
 **参数表**：
 
 | 参数 | 作用 |
-|---|---|
+| --- | --- |
 | `relation` | RangeVar 输入 |
 | `lockmode` | `AccessShareLock` / `RowExclusiveLock` / `AccessExclusiveLock` 等 |
 | `flags` | `RVR_MISSING_OK` / `RVR_NOWAIT` / `RVR_SKIP_LOCKED` |
@@ -448,7 +448,7 @@ RangeVarGetRelidExtended(const RangeVar *relation, LOCKMODE lockmode,
 
 ### 5.3 `RangeVarGetRelid` 其实是宏
 
-**位置**：`src/include/catalog/namespace.h:80`
+**位置**：`src/include/catalog/namespace.h:RangeVarGetRelid`
 
 ```c
 /* src/include/catalog/namespace.h:80-82 */
@@ -461,7 +461,7 @@ RangeVarGetRelidExtended(const RangeVar *relation, LOCKMODE lockmode,
 只不过把 `flags` 和 `callback` 都填成最简形式（不传 callback = 不做额外回调）。
 
 所以内核里写 `RangeVarGetRelid(rv, NoLock, false)` 的地方，
-实际跑的是 `src/backend/catalog/namespace.c:441` 那个真正的函数。
+实际跑的是 `src/backend/catalog/namespace.c:RangeVarGetRelidExtended` 那个真正的函数。
 
 **3 个关键点**：
 
@@ -496,7 +496,7 @@ graph TB
 ### 5.5 加锁的 4 种组合
 
 | lockmode | 何时用 | 兼容性 |
-|---|---|---|
+| --- | --- | --- |
 | `NoLock` | DDL 内部多次解析时 | 不阻塞 |
 | `AccessShareLock` | SELECT / 读 DDL | 与所有写锁冲突 |
 | `RowExclusiveLock` | INSERT / UPDATE / DELETE | 与 EXCLUSIVE 冲突 |
@@ -526,12 +526,12 @@ typedef struct RangeVar
 `RangeVarGetRelidExtended` 每次都要走一遍 `search_path` 与 `pg_class` 查找。
 
 真要省这趟查找，内核的做法是**调用方自己把 OID 存进别处**
-（比如 `RangeTblEntry.relationId`，见 `src/include/nodes/parsenodes.h:1055`），
+（比如 `RangeTblEntry.relationId`，见 `src/include/nodes/parsenodes.h:RangeTblEntry`），
 而不是往 RangeVar 上加字段。
 
 ### 5.7 callback 的实际作用
 
-**真实例子**：`DROP TABLE` 用的回调，在 `src/backend/commands/tablecmds.c:1724`：
+**真实例子**：`DROP TABLE` 用的回调，在 `src/backend/commands/tablecmds.c:RangeVarCallbackForDropRelation`：
 
 ```c
 /* src/backend/commands/tablecmds.c:1723-1762（节选） */
@@ -551,7 +551,7 @@ RangeVarCallbackForDropRelation(const RangeVar *rel, Oid relOid, Oid oldRelOid,
 ```
 
 另一个是 `TRUNCATE` 用的 `RangeVarCallbackForTruncate`
-（`src/backend/commands/tablecmds.c:375`）。
+（`src/backend/commands/tablecmds.c:RangeVarCallbackForTruncate`）。
 
 **职责**：拿到 OID **之后**再做事——检查是不是要级联删、要不要锁住父表、
 要不要处理分区。**这条线索决定了 PG 的权限模型**：
@@ -679,7 +679,7 @@ typedef struct RangeTblEntry
 **RangeVar 与 RTE 的字段对照**：
 
 | RangeVar 字段 | 对应 RTE 字段 |
-|---|---|
+| --- | --- |
 | `relname` | `eref` (alias 内) |
 | `schemaname` | `schemaname`（自定义字段） |
 | `inh` | `inh` |
@@ -777,7 +777,7 @@ graph TB
 ### 8.3 Node 的 5 个核心操作函数
 
 | 函数 | 位置 | 作用 |
-|---|---|---|
+| --- | --- | --- |
 | `makeNode(T)` | `nodes.h` | 分配一个零填充的 T 节点 |
 | `nodeTag(node)` | `nodes.h` | 取 type 字段 |
 | `IsA(node, T)` | `is_a.h` | 类型检查宏 |
@@ -848,7 +848,7 @@ graph TB
 PG 中有两种数组/链表**并存**：
 
 | 特点 | List | dlist / slist |
-|---|---|---|
+| --- | --- | --- |
 | 位置 | `nodes/pg_list.h` | `lib/ilist.h` |
 | 元素类型 | 任意 `void*` | 嵌入结构体内 |
 | 内存 | 单独 `palloc` | 嵌入结构体 |
@@ -881,7 +881,7 @@ typedef struct ListCell
 ### 9.2 List 的 5 种构造
 
 | API | 作用 |
-|---|---|
+| --- | --- |
 | `list_make1(x)` / `list_make2(x, y)` / ... | 构造 1~N 个元素 |
 | `lappend(list, x)` | 末尾追加 |
 | `lcons(x, list)` | 头部追加 |
@@ -915,7 +915,7 @@ struct dlist_head
 ### 9.4 List 的典型使用场景
 
 | 场景 | 用什么 | 例子 |
-|---|---|---|
+| --- | --- | --- |
 | 表达式树 | `List*` | `Query->targetList`、`Expr->args` |
 | RTE 列表 | `List*` | `Query->rtable` |
 | 路径列表 | `List*` | `RelOptInfo->pathlist` |
@@ -1002,7 +1002,7 @@ hash_search(locator_hash, &key, HASH_REMOVE, NULL);
 ### 10.4 HTAB 的典型场景
 
 | 场景 | 路径 | 说明 |
-|---|---|---|
+| --- | --- | --- |
 | **locache（关系缓存）** | `utils/cache/relcache.c` | 把 `pg_class` 元组缓存为 `Relation` |
 | **catcache（catalog 缓存）** | `utils/cache/catcache.c` | 系统表的查询缓存 |
 | **LockManager 锁表** | `storage/lmgr/lock.c` | `LOCK` 的哈希索引 |
@@ -1013,7 +1013,7 @@ hash_search(locator_hash, &key, HASH_REMOVE, NULL);
 ### 10.5 性能特征
 
 | 模式 | 平均查找 | 最坏 | 内存 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 普通 HTAB | O(1) | O(N) 退化 | 进程内 |
 | 分区 HTAB | O(1) + 锁竞争 | O(N) | 进程内，多分区 |
 | 共享 HTAB | O(1) + LWLock | O(N) | 跨进程 |
@@ -1123,7 +1123,7 @@ typedef struct MinimalTupleData
 ### 11.6 HeapTuple 的关键 API
 
 | API | 位置 | 作用 |
-|---|---|---|
+| --- | --- | --- |
 | `heap_form_tuple(...)` | `access/heap/heapam.c` | Datum[] → HeapTuple |
 | `heap_deform_tuple(...)` | 同上 | HeapTuple → Datum[] |
 | `heap_freetuple(...)` | 同上 | 释放 HeapTuple |
@@ -1179,7 +1179,7 @@ graph TB
 ### 12.3 Snapshot 的关键概念：`xmin / xmax / xip`
 
 | 字段 | 含义 | 怎么用 |
-|---|---|---|
+| --- | --- | --- |
 | `xmin` | 小于此 XID 的都已提交 | `< xmin` → 可见 |
 | `xmax` | 大于等于此 XID 的都未开始 | `>= xmax` → 不可见 |
 | `xip[]` | 在 xmin..xmax 之间未提交的事务 | 在此 → 不可见 |
@@ -1212,7 +1212,7 @@ bool HeapTupleSatisfiesMVCC(HeapTuple tup, Snapshot snap, Buffer buf)
 ### 12.4 Snapshot 的获取
 
 | API | 位置 | 场景 |
-|---|---|---|
+| --- | --- | --- |
 | `GetActiveSnapshot()` | `snapmgr.c` | 当前事务的活动 snapshot |
 | `GetTransactionSnapshot()` | 同上 | 事务级 snapshot（首次 SELECT 时建立） |
 | `RegisterSnapshot(snap)` | 同上 | 注册（多语句用） |
@@ -1364,7 +1364,7 @@ typedef struct SeqScanState
 ### 13.5 全景对比
 
 | 阶段 | 结构 | 用途 | 生命周期 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 语义分析 | `Query` | SQL 已分析 | parser 输出 |
 | 规划（逻辑） | `RelOptInfo` + `Path` | 候选路径 | planner 内部 |
 | 规划（物理） | `Plan` | 选定路径 | PlannedStmt 内 |
@@ -1373,7 +1373,7 @@ typedef struct SeqScanState
 ### 13.6 Planner 的关键函数
 
 | 函数 | 位置 | 作用 |
-|---|---|---|
+| --- | --- | --- |
 | `planner(Query)` | `optimizer/plan/planner.c` | 入口 |
 | `query_planner(...)` | 同上 | 拆解为 RelOptInfo |
 | `make_one_rel(...)` | 同上 | 为基表找最优路径 |
@@ -1458,7 +1458,7 @@ typedef struct LOCK
 ### 14.4 锁的 8 种模式
 
 | Mode | 兼容性 | 场景 |
-|---|---|---|
+| --- | --- | --- |
 | `AccessShareLock` | 几乎一切 | SELECT |
 | `RowShareLock` | SELECT 不冲突 | SELECT FOR UPDATE |
 | `RowExclusiveLock` | 与 EXCLUSIVE 冲突 | INSERT/UPDATE/DELETE |
@@ -1503,7 +1503,7 @@ while (check deadlock in graph)
 ### 14.7 锁的快速 API
 
 | API | 作用 |
-|---|---|
+| --- | --- |
 | `LockRelationOid(relOid, mode)` | 锁表（按 OID） |
 | `LockRelation(rel, mode)` | 锁表（按 Relation） |
 | `UnlockRelationOid(...)` | 解锁 |
@@ -1751,7 +1751,7 @@ graph TB
 ### 17.3 dsa_pointer 与普通指针的对比
 
 | 特性 | 普通指针 | dsa_pointer |
-|---|---|---|
+| --- | --- | --- |
 | 大小 | 8 字节 | 4 字节（uint32） |
 | 语义 | 进程虚拟地址 | dsa 内部的 slot index |
 | 跨进程 | ❌（每个进程不同） | ✅（所有 dsa 进程都可解析） |
@@ -1794,7 +1794,7 @@ MyStruct *ws = dsa_get_address(w_area, p);
 ### 17.5 dsa 的典型场景
 
 | 场景 | dsa 用途 |
-|---|---|
+| --- | --- |
 | **Parallel Hash** | shared hash table |
 | **Parallel Bitmap Heap Scan** | shared bitmap |
 | **Parallel Append** | 共享 partial 计划 |
@@ -1803,7 +1803,7 @@ MyStruct *ws = dsa_get_address(w_area, p);
 ### 17.6 dsa vs 普通共享内存
 
 | 维度 | 普通 shm | dsa |
-| -------- | --- | --- |
+| --- | --- | --- |
 | 大小固定 | ✅ | ❌ 动态 |
 | 跨进程指针 | ✅ (固定 shm) | ✅ (dsa_pointer) |
 | 释放复杂度 | 需手动 free | 自动（段池） |
@@ -1904,7 +1904,7 @@ graph TB
 ### 19.1 5 大决策维度
 
 | 维度 | 选项 |
-|---|---|
+| --- | --- |
 | **作用域** | 进程内 / 共享内存 / 跨进程（dsa） |
 | **大小** | 固定 / 动态 |
 | **生命周期** | 一次性 / 事务级 / 长生命周期 |
@@ -1940,7 +1940,7 @@ graph TB
 ### 19.3 按子系统的数据结构使用对照表
 
 | 子系统 | 主要数据结构 | 跨进程？ |
-|---|---|---|
+| --- | --- | --- |
 | **Parser** | `List`, `Query`, `RangeVar`, `Expr` | 否 |
 | **Analyzer** | `List`, `RTE`, `Expr`, `HeapTuple` | 否 |
 | **Planner** | `List`, `RelOptInfo`, `Path`, `Plan` | 否 |
@@ -1954,7 +1954,7 @@ graph TB
 ### 19.4 性能特征对比
 
 | 数据结构 | 创建/插入 | 查找 | 删除 | 内存 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `List` | O(1) | O(N) | O(N) | 多 1 层 indirection |
 | `dlist` | O(1) | O(N) | O(1) | 紧凑，嵌入 |
 | `HTAB` | O(1) | O(1) | O(1) | 预分配 + 链表 |
@@ -1967,39 +1967,39 @@ graph TB
 ### 20.1 主要头文件路径
 
 | 数据结构 | 头文件（定义行） |
-|---|---|
-| `Node` | `src/include/nodes/nodes.h:134` |
-| `RangeVar` | `src/include/nodes/primnodes.h:72` |
-| `Query` | `src/include/nodes/parsenodes.h:117` |
-| `RangeTblEntry` | `src/include/nodes/parsenodes.h:1055` |
-| `Expr` | `src/include/nodes/primnodes.h:188` |
-| `Var` | `src/include/nodes/primnodes.h:265` |
-| `Const` | `src/include/nodes/primnodes.h:327` |
-| `List` | `src/include/nodes/pg_list.h:53` |
-| `ListCell` | `src/include/nodes/pg_list.h:45` |
-| `dlist_head` | `src/include/lib/ilist.h:151` |
-| `slist_head` | `src/include/lib/ilist.h:236` |
-| `HTAB` | `src/include/utils/hsearch.h:61` |
-| `HeapTupleData` | `src/include/access/htup.h:62` |
-| `HeapTupleHeader` | `src/include/access/htup.h:23` |
-| `MinimalTupleData` | `src/include/access/htup.h:25` |
-| `SnapshotData` | `src/include/utils/snapshot.h:138` |
-| `RelOptInfo` | `src/include/nodes/pathnodes.h:883` |
-| `Path` | `src/include/nodes/pathnodes.h:1772` |
-| `Plan` | `src/include/nodes/plannodes.h:158` |
-| `PlanState` | `src/include/nodes/execnodes.h:1150` |
-| `LOCK` | `src/include/storage/lock.h:309` |
-| `LOCKTAG` | `src/include/storage/lock.h:165` |
-| `PROCLOCK` | `src/include/storage/lock.h:370` |
-| `BufferDesc` | `src/include/storage/buf_internals.h:258` |
-| `BufferTag` | `src/include/storage/buf_internals.h:106` |
-| `PageHeaderData` | `src/include/storage/bufpage.h:159` |
-| `XLogRecord` | `src/include/access/xlogrecord.h:41` |
-| `ReorderBufferTXN` | `src/include/replication/reorderbuffer.h:298` |
-| `ReorderBuffer` | `src/include/replication/reorderbuffer.h:476` |
-| `dsa_area` | `src/include/utils/dsa.h:22` |
-| `dsa_pointer` | `src/include/utils/dsa.h:53` |
-| `FormData_pg_class` | `src/include/catalog/pg_class.h:32` |
+| --- | --- |
+| `Node` | `src/include/nodes/nodes.h:Node` |
+| `RangeVar` | `src/include/nodes/primnodes.h:RangeVar` |
+| `Query` | `src/include/nodes/parsenodes.h:Query` |
+| `RangeTblEntry` | `src/include/nodes/parsenodes.h:RangeTblEntry` |
+| `Expr` | `src/include/nodes/primnodes.h:Expr` |
+| `Var` | `src/include/nodes/primnodes.h:Var` |
+| `Const` | `src/include/nodes/primnodes.h:Const` |
+| `List` | `src/include/nodes/pg_list.h:List` |
+| `ListCell` | `src/include/nodes/pg_list.h:ListCell` |
+| `dlist_head` | `src/include/lib/ilist.h:dlist_head` |
+| `slist_head` | `src/include/lib/ilist.h:slist_head` |
+| `HTAB` | `src/include/utils/hsearch.h:HTAB` |
+| `HeapTupleData` | `src/include/access/htup.h:HeapTupleData` |
+| `HeapTupleHeader` | `src/include/access/htup.h:HeapTupleHeader` |
+| `MinimalTupleData` | `src/include/access/htup.h:MinimalTupleData` |
+| `SnapshotData` | `src/include/utils/snapshot.h:SnapshotData` |
+| `RelOptInfo` | `src/include/nodes/pathnodes.h:RelOptInfo` |
+| `Path` | `src/include/nodes/pathnodes.h:Path` |
+| `Plan` | `src/include/nodes/plannodes.h:Plan` |
+| `PlanState` | `src/include/nodes/execnodes.h:PlanState` |
+| `LOCK` | `src/include/storage/lock.h:LOCK` |
+| `LOCKTAG` | `src/include/storage/lock.h:LOCKTAG` |
+| `PROCLOCK` | `src/include/storage/lock.h:PROCLOCK` |
+| `BufferDesc` | `src/include/storage/buf_internals.h:BufferDesc` |
+| `BufferTag` | `src/include/storage/buf_internals.h:buftag` |
+| `PageHeaderData` | `src/include/storage/bufpage.h:PageHeaderData` |
+| `XLogRecord` | `src/include/access/xlogrecord.h:XLogRecord` |
+| `ReorderBufferTXN` | `src/include/replication/reorderbuffer.h:ReorderBufferTXN` |
+| `ReorderBuffer` | `src/include/replication/reorderbuffer.h:ReorderBuffer` |
+| `dsa_area` | `src/include/utils/dsa.h:dsa_area` |
+| `dsa_pointer` | `src/include/utils/dsa.h:dsa_pointer` |
+| `FormData_pg_class` | `src/include/catalog/pg_class.h:CATALOG` |
 
 > **PG 18 搬家提醒**：`RelOptInfo` / `Path` 已从 `nodes/relation.h` 挪到
 > `nodes/pathnodes.h`，`Plan` 在 `nodes/plannodes.h`，`PlanState` 在
@@ -2009,20 +2009,20 @@ graph TB
 ### 20.2 主要实现文件路径
 
 | 模块 | 实现文件（入口行） |
-|---|---|
-| RangeVar 解析 | `src/backend/catalog/namespace.c:441` |
-| Parser | `src/backend/parser/gram.y`、`src/backend/parser/parse_clause.c:1054` |
-| Parser 分析 | `src/backend/parser/parse_relation.c:1519` |
-| Analyzer | `src/backend/parser/analyze.c:312` |
-| Planner | `src/backend/optimizer/plan/planner.c:327` |
-| Optimizer path | `src/backend/optimizer/util/pathnode.c:464` |
-| Executor | `src/backend/executor/execMain.c:297` |
-| Heap access | `src/backend/access/heap/heapam.c:1106` |
-| Buffer pool | `src/backend/storage/buffer/bufmgr.c:758` |
-| WAL | `src/backend/access/transam/xloginsert.c:474` |
-| LockManager | `src/backend/storage/lmgr/lock.c:808` |
-| ReorderBuffer | `src/backend/replication/logical/reorderbuffer.c:3445` |
-| DSA | `src/backend/utils/mmgr/dsa.c:421` |
+| --- | --- |
+| RangeVar 解析 | `src/backend/catalog/namespace.c:RangeVarGetRelidExtended` |
+| Parser | `src/backend/parser/gram.y`、`src/backend/parser/parse_clause.c:transformFromClauseItem` |
+| Parser 分析 | `src/backend/parser/parse_relation.c:addRangeTableEntry` |
+| Analyzer | `src/backend/parser/analyze.c:transformStmt` |
+| Planner | `src/backend/optimizer/plan/planner.c:standard_planner` |
+| Optimizer path | `src/backend/optimizer/util/pathnode.c:add_path` |
+| Executor | `src/backend/executor/execMain.c:ExecutorRun` |
+| Heap access | `src/backend/access/heap/heapam.c:heap_beginscan` |
+| Buffer pool | `src/backend/storage/buffer/bufmgr.c:ReadBuffer` |
+| WAL | `src/backend/access/transam/xloginsert.c:XLogInsert` |
+| LockManager | `src/backend/storage/lmgr/lock.c:LockAcquire` |
+| ReorderBuffer | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetBaseSnapshot` |
+| DSA | `src/backend/utils/mmgr/dsa.c:dsa_create_ext` |
 
 ### 20.3 进阶学习路线
 
@@ -2042,7 +2042,7 @@ graph TB
 ## 附录 A：RangeVar 与上下游的完整对照表
 
 | RangeVar 字段 | Bison 产生位置 | 解析后去向 |
-|---|---|---|
+| --- | --- | --- |
 | `catalogname` | `qualified_name` 语法 | 跨库检查 → 大多 NULL |
 | `schemaname` | 同上 | `RTE.schemaname` |
 | `relname` | 同上 | `RTE.eref->aliasname` |
@@ -2056,7 +2056,7 @@ graph TB
 ## 附录 B：3 套链表的对比
 
 | 维度 | List | dlist | slist |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 位置 | `nodes/pg_list.h` | `lib/ilist.h` | `lib/ilist.h` |
 | 类型 | 通用 T（Node/palloc） | 嵌入 | 嵌入 |
 | 删除 | O(N) | O(1) | O(1) |
@@ -2068,7 +2068,7 @@ graph TB
 ## 附录 C：HeapTuple 的 5 种状态
 
 | 状态 | `t_infomask` flag | 含义 |
-|---|---|---|
+| --- | --- | --- |
 | HeapTupleHeaderXminCommitted | 0x0100 | xmin 已提交 |
 | HeapTupleHeaderXminInvalid | 0x0080 | xmin 无效（被 abort） |
 | HeapTupleHeaderXmaxCommitted | 0x0800 | xmax 已提交 |
@@ -2087,7 +2087,7 @@ if (tupdata->inm_committed && !tupdata->inx_committed)
 ## 附录 D：扩展阅读
 
 | 主题 | 推荐文档 |
-|---|---|
+| --- | --- |
 | RangeVar 与解析 | 本博客《PostgreSQL WAL 记录类型完全指南》 |
 | RangeVar → OID | 本博客《PostgreSQL 逻辑复制全链路》 |
 | LockManager | 官方 `src/backend/storage/lmgr/README` |

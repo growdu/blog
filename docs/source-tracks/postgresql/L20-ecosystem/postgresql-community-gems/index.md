@@ -82,7 +82,7 @@ PostgreSQL 社区经过 **30+ 年沉淀** 留下来的精华资源:**每一个�
 把 `/docs/current/` 进一步切片,按"使用频率 / 重要性"排序:
 
 | 章节 | 直达链接 | 一句话定位 |
-|------|----------|------------|
+| --- | --- | --- |
 | Tutorial | <https://www.postgresql.org/docs/current/tutorial.html> | 入门第一步,30 分钟过 SQL 语法 |
 | Server Administration | <https://www.postgresql.org/docs/current/admin.html> | 运维日常:配置、备份、监控 |
 | Reference(SQL) | <https://www.postgresql.org/docs/current/sql-commands.html> | 所有 SQL 命令索引 |
@@ -222,7 +222,7 @@ PostgreSQL 社区经过 **30+ 年沉淀** 留下来的精华资源:**每一个�
 ### 2.12 其它高频 Wiki 页(经典)
 
 | Wiki 页 | 定位 | 直达链接 |
-|---------|------|----------|
+| --- | --- | --- |
 | Managing Historical Time | 时间敏感数据(时区 / timestamp) | <https://wiki.postgresql.org/wiki/Managing_Historical_Time_Data> |
 | Partitioning | 表分区实战 | <https://wiki.postgresql.org/wiki/Partitioning> |
 | VACUUM Full | VACUUM 全景 | <https://wiki.postgresql.org/wiki/VACUUM_FULL> |
@@ -341,7 +341,7 @@ PostgreSQL 社区经过 **30+ 年沉淀** 留下来的精华资源:**每一个�
 ### 3.13 其它值得关注的博客
 
 | 博客 | 定位 | 直达链接 |
-|------|------|----------|
+| --- | --- | --- |
 | Hubert Lubaczewski | wait_events / EXPLAIN | <https://www.depesz.com/> |
 | 2ndQuadrant(now EDB) | 内核深度 | <https://www.enterprisedb.com/blog> |
 | HighGo | EDB 中文社区 | <https://www.highgo.ca/> |
@@ -612,7 +612,7 @@ PostgreSQL 社区经过 **30+ 年沉淀** 留下来的精华资源:**每一个�
 ### 8.6 其它中文资源
 
 | 资源 | 定位 | 直达链接 |
-|------|------|----------|
+| --- | --- | --- |
 | 开源中国 OSChina | 综合开源社区 | <https://www.oschina.net/> |
 | 电鸭社区 | 远程工作社区 | <https://eleduck.com/> |
 | 掘金 | 技术博客平台 | <https://juejin.cn/> |

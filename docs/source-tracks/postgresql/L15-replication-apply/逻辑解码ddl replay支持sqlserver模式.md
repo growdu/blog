@@ -130,7 +130,7 @@ schema mapping
 
 ## 3.1 捕获点：源库后端的 utility 钩子
 
-DDL 是在**源库执行 DDL 的那个后端进程**里被捕获的。PG 18 里最直接的挂钩点是 `ProcessUtility()`（`src/backend/tcop/utility.c:499`）留出来的扩展钩子：
+DDL 是在**源库执行 DDL 的那个后端进程**里被捕获的。PG 18 里最直接的挂钩点是 `ProcessUtility()`（`src/backend/tcop/utility.c:ProcessUtility`）留出来的扩展钩子：
 
 ```c
 // src/backend/tcop/utility.c:69-70
@@ -154,7 +154,7 @@ ProcessUtility_hook_type ProcessUtility_hook = NULL;
 
 也就是说 DDL **还没执行**，捕获就已经发生了。这一点直接决定了正确性：捕获动作（往队列表写一行、或发一条事务性 logical message）发生在同一个事务里，那么 **DDL 失败 → 整个事务回滚 → 捕获记录一起消失**，订阅端永远不会看到一条「源端从未生效」的 DDL。
 
-另一条捕获路是事件触发器 `EventTriggerDDLCommandEnd()`（`src/backend/commands/event_trigger.c:776`），拿到的是结构化的 `CollectedCommand` 列表。两条路的取舍：
+另一条捕获路是事件触发器 `EventTriggerDDLCommandEnd()`（`src/backend/commands/event_trigger.c:EventTriggerDDLCommandEnd`），拿到的是结构化的 `CollectedCommand` 列表。两条路的取舍：
 
 | 捕获方式 | 拿到什么 | 优点 | 代价 |
 | --- | --- | --- | --- |
@@ -169,7 +169,7 @@ SQL Server 模式选前者更合适：客户端从 TDS 端口发来的是 **TSQL
 
 **通道一：逻辑消息旁路。**
 
-`pg_logical_emit_message()` → `LogLogicalMessage()`（`src/backend/replication/logical/message.c:43`）写一条独立的 WAL 记录：
+`pg_logical_emit_message()` → `LogLogicalMessage()`（`src/backend/replication/logical/message.c:LogLogicalMessage`）写一条独立的 WAL 记录：
 
 ```c
 // src/backend/replication/logical/message.c:42-56
@@ -225,9 +225,9 @@ DDL 的执行可以交给订阅端队列表上的一个 BEFORE ROW INSERT 触发
 	}
 ```
 
-`apply_handle_insert()`（`src/backend/replication/logical/worker.c:2405`）最终调用的就是 `ExecSimpleRelationInsert()`（`src/backend/executor/execReplication.c:638`）。
+`apply_handle_insert()`（`src/backend/replication/logical/worker.c:apply_handle_insert`）最终调用的就是 `ExecSimpleRelationInsert()`（`src/backend/executor/execReplication.c:ExecSimpleRelationInsert`）。
 
-`InitResultRelInfo()` 则把关系上的触发器描述符复制进 `ri_TrigDesc`（`src/backend/executor/execMain.c:1263`）。
+`InitResultRelInfo()` 则把关系上的触发器描述符复制进 `ri_TrigDesc`（`src/backend/executor/execMain.c:InitResultRelInfo`）。
 
 触发器返回 NULL 时 `skip_tuple` 为真，**那一行不会被插入**——DDL 文本执行完就「消失」在队列表里，不会残留脏数据。
 
@@ -485,7 +485,7 @@ CREATE TABLE t(id int primary key);
 ERROR:  relation "t" already exists
 ```
 
-对应的 SQLSTATE 是 `42P07`（`ERRCODE_DUPLICATE_TABLE`，源码在 `src/backend/catalog/heap.c:1489`）。
+对应的 SQLSTATE 是 `42P07`（`ERRCODE_DUPLICATE_TABLE`，源码在 `src/backend/catalog/heap.c:heap_create_with_catalog`）。
 
 所以「已存在 → 跳过」这层判定**必须由 replay 框架自己做**。三条路：
 
@@ -529,7 +529,7 @@ PG 18 的 `ReorderBuffer` 负责这件事——它把所有 change 按 LSN 多�
 			Assert(prev_lsn == InvalidXLogRecPtr || prev_lsn <= change->lsn);
 ```
 
-**对框架的含义**：只要 DDL 消息以 `REORDER_BUFFER_CHANGE_MESSAGE`（`src/include/replication/reorderbuffer.h:55`）的形式进 ReorderBuffer，它就自动获得和 DML 一样的 LSN 序保证。**框架不需要自己实现排序**——这是不要重复造轮子的关键收益。
+**对框架的含义**：只要 DDL 消息以 `REORDER_BUFFER_CHANGE_MESSAGE` 的形式进 ReorderBuffer，它就自动获得和 DML 一样的 LSN 序保证。**框架不需要自己实现排序**——这是不要重复造轮子的关键收益。
 
 跨事务的依赖顺序（`CREATE INDEX` 依赖表、`ADD CONSTRAINT` 依赖列）同理：源端按提交顺序产生，订阅端保序重放就自然满足。
 
@@ -539,7 +539,7 @@ PG 18 的 `ReorderBuffer` 负责这件事——它把所有 change 按 LSN 多�
 
 三条边界要同时成立。
 
-**源端**：DDL 消息必须用**事务性**逻辑消息。`transactional = true` 时 `LogLogicalMessage()` 强制分配 xid（`src/backend/replication/logical/message.c:52-56`），消息随事务提交或回滚。
+**源端**：DDL 消息必须用**事务性**逻辑消息。`transactional = true` 时 `LogLogicalMessage()` 强制分配 xid（`src/backend/replication/logical/message.c:LogLogicalMessage`），消息随事务提交或回滚。
 
 **非事务性消息是陷阱**。`pgoutput_message()` 对非事务性消息单独处理，它不带 BEGIN/COMMIT 包裹：
 
@@ -576,7 +576,7 @@ PG 18 的 `ReorderBuffer` 负责这件事——它把所有 change 按 LSN 多�
 		}
 ```
 
-事务在 `apply_handle_commit_internal()`（`src/backend/replication/logical/worker.c:2275`）里提交。所以 DDL 与同一事务里的 DML **一起提交、一起回滚**。
+事务在 `apply_handle_commit_internal()`（`src/backend/replication/logical/worker.c:apply_handle_commit_internal`）里提交。所以 DDL 与同一事务里的 DML **一起提交、一起回滚**。
 
 通道二在这条上天然占优：队列表的 INSERT 就是 apply 事务里的一条 DML，触发器里的 DDL 在同一个事务里，不存在「消息先到、事务后到」的问题。
 
@@ -586,7 +586,7 @@ PG 18 的 `ReorderBuffer` 负责这件事——它把所有 change 按 LSN 多�
 
 ## 5.1 apply worker 认识的消息就那几类
 
-`apply_dispatch()`（`src/backend/replication/logical/worker.c:3406`）是订阅端的消息分发表：
+`apply_dispatch()`（`src/backend/replication/logical/worker.c:apply_dispatch`）是订阅端的消息分发表：
 
 ```c
 // src/backend/replication/logical/worker.c:3429-3464
@@ -647,11 +647,11 @@ pgoutput 的消息回调开头就有一道门闸：
 		return;
 ```
 
-`data->messages` 默认是 false（`src/backend/replication/pgoutput/pgoutput.c:303`），要靠插件参数打开。
+`data->messages` 默认是 false（`src/backend/replication/pgoutput/pgoutput.c:parse_output_parameters`），要靠插件参数打开。
 
 关键问题：**`messages` 是客户端传的插件参数，不是 publication 选项**。
 
-`parse_output_parameters()`（`src/backend/replication/pgoutput/pgoutput.c:290`）从 `ctx->output_plugin_options` 里解析，而这份参数来自订阅端在 `START_REPLICATION` 里附带的选项串。
+`parse_output_parameters()`（`src/backend/replication/pgoutput/pgoutput.c:parse_output_parameters`）从 `ctx->output_plugin_options` 里解析，而这份参数来自订阅端在 `START_REPLICATION` 里附带的选项串。
 
 原生订阅端附带的选项只有这几样：
 
@@ -685,7 +685,7 @@ pgoutput 的消息回调开头就有一道门闸：
 			appendStringInfoString(&cmd, ", binary 'true'");
 ```
 
-**没有 `messages`。** `WalRcvStreamOptions`（`src/include/replication/walreceiver.h:189-196`）里也没有 `messages` 字段：
+**没有 `messages`。** `WalRcvStreamOptions`（`src/include/replication/walreceiver.h:proto_version`）里也没有 `messages` 字段：
 
 ```c
 // src/include/replication/walreceiver.h:189-196
@@ -795,7 +795,7 @@ REPLAY_FATAL_ERROR
 
 ## 6.4 重试的语义
 
-重试语义由 PG 的复制槽机制托底：apply worker 出错时不推进 flush 位置，`store_flush_position()`（`src/backend/replication/logical/worker.c:3570`）只在成功提交时调用。重启后 worker 从上次确认的位置重放。
+重试语义由 PG 的复制槽机制托底：apply worker 出错时不推进 flush 位置，`store_flush_position()`（`src/backend/replication/logical/worker.c:store_flush_position`）只在成功提交时调用。重启后 worker 从上次确认的位置重放。
 
 **这让「重试」成为幂等的前提条件**：不幂等的重放会把「已存在」变成硬错误，重试多少次都过不去。
 
@@ -805,9 +805,9 @@ REPLAY_FATAL_ERROR
 
 ## 6.5 权限
 
-apply worker 默认以表的属主身份执行（`run_as_owner = MySubscription->runasowner`，`src/backend/replication/logical/worker.c:2444`）。DDL 的权限要求比 DML 高得多——`CREATE TABLE` 需要 schema 上的 CREATE 权限，`ALTER TABLE` 需要属主身份。
+apply worker 默认以表属主身份执行（`run_as_owner = MySubscription->runasowner`）。DDL 的权限要求比 DML 高得多——`CREATE TABLE` 需要 schema 上的 CREATE 权限，`ALTER TABLE` 需要属主身份。
 
-通道二多一层：apply 的 INSERT 路径会做 `TargetPrivilegesCheck(relinfo->ri_RelationDesc, ACL_INSERT)`（`src/backend/replication/logical/worker.c:2512`），订阅角色需要对队列表有 INSERT 权限；触发器函数的执行权限又是另一套。
+通道二多一层：apply 的 INSERT 路径会做 `TargetPrivilegesCheck(relinfo->ri_RelationDesc, ACL_INSERT)`（`src/backend/replication/logical/worker.c:apply_handle_insert_internal`），订阅角色需要对队列表有 INSERT 权限；触发器函数的执行权限又是另一套。
 
 **建议**：队列表和触发器都由超级用户或专用属主创建，把 DDL 执行权限显式授给订阅角色，不要依赖默认。
 
@@ -1024,9 +1024,9 @@ parser_entry.c
 
 # 10. 坑与校验清单
 
-1. **别以为 `LOGICAL_REP_MSG_MESSAGE` 能直接用。** apply worker 直接 break（`src/backend/replication/logical/worker.c:3457`）。
+1. **别以为 `LOGICAL_REP_MSG_MESSAGE` 能直接用。** apply worker 直接 break（`src/backend/replication/logical/worker.c:apply_dispatch`）。
 
-   **而且发布端默认也不发**（`messages` 默认关，`src/backend/replication/pgoutput/pgoutput.c:1729`）。**两道断点都要补。**
+   **而且发布端默认也不发**（`messages` 默认关，`src/backend/replication/pgoutput/pgoutput.c:pgoutput_message`）。**两道断点都要补。**
 
 2. **别用非事务性消息传 DDL。** 非事务性消息没有 BEGIN/COMMIT 包裹，在订阅端脱离事务上下文，失败时无法回滚。
 
@@ -1038,7 +1038,7 @@ parser_entry.c
 
 6. **别忘了过滤。** utility 钩子看到的是**所有** utility 命令，包括 `CREATE EXTENSION` 触发的系统对象变更。必须按命令类型过滤。
 
-7. **注意 origin 过滤。** pgoutput 的 origin 过滤会丢掉来自特定 origin 的变更（`src/backend/replication/pgoutput/pgoutput.c:1772`）。如果 DDL 复制链路本身走 origin 机制，DDL 消息也可能被过滤掉。
+7. **注意 origin 过滤。** pgoutput 的 origin 过滤会丢掉来自特定 origin 的变更（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_origin_filter`）。如果 DDL 复制链路本身走 origin 机制，DDL 消息也可能被过滤掉。
 
 8. **注意权限。** apply worker 默认以表的属主身份执行，DDL 需要的权限比 DML 高。队列表的 INSERT 权限、触发器函数的执行权限都要显式配。
 
@@ -1073,10 +1073,10 @@ WHERE table_name = 't' ORDER BY ordinal_position;
 
 **第三，原生 apply worker 接不住，原因有两层。**
 
-表层是 `apply_dispatch()` 对 `LOGICAL_REP_MSG_MESSAGE` 直接 break（`src/backend/replication/logical/worker.c:3457`），而且发布端默认压根不发（`messages` 默认关、`src/backend/replication/pgoutput/pgoutput.c:1729`）。
+表层是 `apply_dispatch()` 对 `LOGICAL_REP_MSG_MESSAGE` 直接 break（`src/backend/replication/logical/worker.c:apply_dispatch`），而且发布端默认压根不发（`messages` 默认关、`pgoutput.c:pgoutput_message`）。
 
-深层是输出插件的回调表里没有 DDL 入口（`src/include/replication/output_plugin.h:216`）。
+深层是输出插件的回调表里没有 DDL 入口（`src/include/replication/output_plugin.h:OutputPluginCallbacks`）。
 
-所以走逻辑消息旁路，订阅端必须自己实现一条执行路径；而走落表成 DML，原生 apply 的插入路径就能承接，DDL 由订阅端队列表上的 BEFORE ROW INSERT 触发器执行（`src/backend/executor/execReplication.c:649`）。
+所以走逻辑消息旁路，订阅端必须自己实现一条执行路径；而走落表成 DML，原生 apply 的插入路径就能承接，DDL 由订阅端队列表上的 BEFORE ROW INSERT 触发器执行（`src/backend/executor/execReplication.c:ExecSimpleRelationInsert`）。
 
 **最后一个容易被低估的点**：SQL Server 模式的额外困难不在 DDL 本身，而在**上下文**。apply worker 没有客户端连接，必须在进程内构造一个等价的 TSQL 会话上下文——这才是 `init_context` / `cleanup_context` 存在的理由，也是 simple 与 full 两种实现的分水岭。

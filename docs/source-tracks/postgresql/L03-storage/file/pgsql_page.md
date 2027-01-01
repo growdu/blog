@@ -47,12 +47,12 @@ page，就是管理8K大小的一亩三分地，他要把多条记录（Tuple）
 
 `BLCKSZ` 上限 2^15 不是随便定的：`ItemIdData` 里 `lp_off` 和 `lp_len` 各只有 15 位
 （见下文），所以一条 tuple 的偏移量和长度都被卡在 32KB 以内。
-源码在 `src/include/storage/bufpage.h:88-89` 把这条约束写死了
+源码在 `bufpage.h:LocationIndex` 把这条约束写死了
 （`LocationIndex` 那个类型紧跟其后，同样被卡在 2^15）。
 
 ## 页的骨架：三个边界加一个数组
 
-PG 的页是**槽页（slotted page）**。源码 `src/include/storage/bufpage.h:32-48` 画了这张图：
+PG 的页是**槽页（slotted page）**。源码 `src/include/storage/bufpage.h` 画了这张图：
 
 ```c
 // src/include/storage/bufpage.h:32-48
@@ -82,7 +82,7 @@ PG 的页是**槽页（slotted page）**。源码 `src/include/storage/bufpage.h
 - `pd_special` —— 特殊区（access method 私有）的起点；
 - `pd_linp[]` —— 行指针数组，紧跟在页头后面。
 
-页头本身长这样（`src/include/storage/bufpage.h:159-172`）：
+页头本身长这样（`src/include/storage/bufpage.h:PageHeaderData`）：
 
 ```c
 // src/include/storage/bufpage.h:159-172
@@ -102,7 +102,7 @@ typedef struct PageHeaderData
 } PageHeaderData;
 ```
 
-页头有多大？源码没有写死 24，而是用一个偏移量算出来（`src/include/storage/bufpage.h:218-218`）：
+页头有多大？源码没有写死 24，而是用一个偏移量算出来（`src/include/storage/bufpage.h:SizeOfPageHeaderData`）：
 
 ```c
 // src/include/storage/bufpage.h:218-218
@@ -113,14 +113,14 @@ typedef struct PageHeaderData
 + `pd_lower`(2) + `pd_upper`(2) + `pd_special`(2) + `pd_pagesize_version`(2)
 + `pd_prune_xid`(4) = **24 字节**。这个 24 字节的下文会被实测数据再次验一遍。
 
-注意 `pd_lsn` 是 `PageXLogRecPtr`（`src/include/storage/bufpage.h:98-102`），
+注意 `pd_lsn` 是 `PageXLogRecPtr`（`src/include/storage/bufpage.h:xlogid`），
 历史上为了对齐把它拆成两个 32 位（`xlogid` 高位、`xrecoff` 低位），
 取的时候再拼回 64 位 —— 别把它当成普通的 `XLogRecPtr` 指针来解引用。
 
 ## 行指针：tuple 的地址簿
 
 tuple 数据本身在页里是不定长的，怎么找到它？靠**行指针（line pointer）**。
-每个行指针是一个 `ItemIdData`（`src/include/storage/itemid.h:25-30`）：
+每个行指针是一个 `ItemIdData`（`src/include/storage/itemid.h:ItemIdData`）：
 
 ```c
 // src/include/storage/itemid.h:25-30
@@ -138,7 +138,7 @@ typedef struct ItemIdData
 - `lp_len` —— tuple 的字节长度；
 - `lp_flags` —— 这条行指针处于什么状态。
 
-状态一共四种（`src/include/storage/itemid.h:38-41`）：
+状态一共四种（`src/include/storage/itemid.h:LP_UNUSED`）：
 
 ```c
 // src/include/storage/itemid.h:38-41
@@ -158,7 +158,7 @@ typedef struct ItemIdData
 ## 往页里放一条 tuple：PageAddItemExtended 的算术
 
 写入路径的入口是 `PageAddItem` 宏，它转手调 `PageAddItemExtended`
-（`src/include/storage/bufpage.h:473-476`）：
+（`src/include/storage/bufpage.h:PageAddItem`）：
 
 ```c
 // src/include/storage/bufpage.h:473-476
@@ -168,10 +168,10 @@ typedef struct ItemIdData
 						((is_heap) ? PAI_IS_HEAP : 0))
 ```
 
-`PageAddItemExtended` 的实现在 `src/backend/storage/page/bufpage.c:193`。
+`PageAddItemExtended` 的实现在 `src/backend/storage/page/bufpage.c:PageAddItemExtended`。
 它开篇先怀疑页指针被写坏了（`pd_lower`/`pd_upper`/`pd_special` 越界就直接 PANIC），然后决定行指针放哪、tuple 放哪。
 
-核心的字节算术在 `src/backend/storage/page/bufpage.c:303-319`：
+核心的字节算术在 `src/backend/storage/page/bufpage.c:PageAddItemExtended`：
 
 ```c
 // src/backend/storage/page/bufpage.c:303-319
@@ -204,7 +204,7 @@ typedef struct ItemIdData
 4. `lower > upper` 就说明**塞不下了**，返回 `InvalidOffsetNumber`，
    调用方（堆的插入路径）据此去申请新页。
 
-真正落地的那一段在 `src/backend/storage/page/bufpage.c:321-352`：
+真正落地的那一段在 `src/backend/storage/page/bufpage.c:PageAddItemExtended`：
 
 ```c
 // src/backend/storage/page/bufpage.c:321-352
@@ -248,7 +248,7 @@ typedef struct ItemIdData
 
 **调用链**：`heap_insert` → `PageAddItemExtended` → 行指针数组记账 → tuple 数据落位。
 `PAI_IS_HEAP` 标志还会卡上限 —— 堆页的行指针数不超过 `MaxHeapTuplesPerPage`
-（`src/include/access/htup_details.h:783-785`）：
+（`src/include/access/htup_details.h`）：
 
 ```c
 // src/include/access/htup_details.h:783-785
@@ -264,10 +264,10 @@ typedef struct ItemIdData
 
 这是最容易讲错的一段：**索引页删一条，行指针立刻就没了；堆页删一条，行指针还在。**
 
-索引页走 `PageIndexTupleDelete`（`src/backend/storage/page/bufpage.c:1051`）。
+索引页走 `PageIndexTupleDelete`（`src/backend/storage/page/bufpage.c:PageIndexTupleDelete`）。
 它的注释写得很直白：「Unlike heap pages, we compact out the line pointer for the removed tuple.」
 
-核心动作在 `src/backend/storage/page/bufpage.c:1103-1126`：
+核心动作在 `src/backend/storage/page/bufpage.c:PageIndexTupleDelete`：
 
 ```c
 // src/backend/storage/page/bufpage.c:1103-1126
@@ -301,7 +301,7 @@ typedef struct ItemIdData
 把 tuple 数据在**字节上**压紧（后面的往上挪）。最后 `pd_lower -= 4`、
 `pd_upper += size`，行指针确实少了一个。
 
-堆页走的是 `PageRepairFragmentation`（`src/backend/storage/page/bufpage.c:682-696`）：
+堆页走的是 `PageRepairFragmentation`（`src/backend/storage/page/bufpage.c`）：
 
 ```c
 // src/backend/storage/page/bufpage.c:682-696
@@ -323,21 +323,21 @@ typedef struct ItemIdData
 ```
 
 注意「removes unused line pointers **from the end of** the line pointer array」。
-它把 `LP_DEAD` 改写成 `LP_UNUSED`（`src/backend/storage/page/bufpage.c:771`），但**行指针数组本身不缩**。
+它把 `LP_DEAD` 改写成 `LP_UNUSED`（`src/backend/storage/page/bufpage.c:PageRepairFragmentation`），但**行指针数组本身不缩**。
 
-只有末尾**连续**的那一串 `LP_UNUSED` 才会被截掉（`src/backend/storage/page/bufpage.c:794-805`）。
+只有末尾**连续**的那一串 `LP_UNUSED` 才会被截掉（`src/backend/storage/page/bufpage.c:PageRepairFragmentation`）。
 
 数组中间那些空洞，要等 VACUUM 第二遍调 `PageTruncateLinePointerArray`
-（`src/backend/storage/page/bufpage.c:834`）才会被清掉 —— 而那也只截**末尾连续段**。
+（`src/backend/storage/page/bufpage.c:PageTruncateLinePointerArray`）才会被清掉 —— 而那也只截**末尾连续段**。
 
 **所以「删了行之后 item 数没降」是正常现象**，不是因为没删干净。
-索引页由 `PageIndexMultiDelete` 一次性压紧（`src/backend/access/nbtree/nbtpage.c:1205`），
+索引页由 `PageIndexMultiDelete` 一次性压紧（`src/backend/access/nbtree/nbtpage.c:_bt_delitems_vacuum`），
 堆页则要靠 VACUUM 一轮轮收拾。
 
 ## 空闲空间怎么算
 
 写路径自己算：`pd_upper - pd_lower`，再扣掉即将新增的那 4 字节行指针。
-源码在 `src/backend/storage/page/bufpage.c:905-922`：
+源码在 `src/backend/storage/page/bufpage.c:PageGetFreeSpace`：
 
 ```c
 // src/backend/storage/page/bufpage.c:905-922
@@ -377,7 +377,7 @@ docker run --name pg187 -e POSTGRES_PASSWORD=postgres -d postgres:18.7
 docker exec -it pg187 psql -U postgres -c "CREATE EXTENSION pageinspect;"
 ```
 
-`postgres:18.7` 与 `postgres:18` 是同一个镜像（digest 相同），官方镜像默认开着
+`postgres` .7 与 `postgres` 是同一个镜像（digest 相同），官方镜像默认开着
 `data_checksums`，所以校验和那节能直接测。
 
 pageinspect 1.13 里跟页有关的几个函数各管一段：
@@ -400,7 +400,7 @@ FROM heap_page_items(get_raw_page('t', 0));
 SELECT * FROM page_header(get_raw_page('t', 0));
 ```
 
-`page_header` 的实现见 `contrib/pageinspect/rawpage.c:241`，
+`page_header` 的实现见 `contrib/pageinspect/rawpage.c`，
 它依次吐 `lsn`、`checksum`、`flags`、`lower`、`upper`、`special`、`page_size`、
 `layout_version`、`prune_xid` 九个字段。
 
@@ -425,7 +425,7 @@ SELECT * FROM page_header(get_raw_page('t', 0));
 同一个页的磁盘文件上，**`pd_checksum` 是 16459**。
 两个都对，因为它们看的根本不是同一份东西。
 
-下面这组查询是我自己在 `postgres:18.7` 容器里跑出来的（`data_checksums = on`）：
+下面这组查询是我自己在 `postgres` .7 容器里跑出来的（`data_checksums = on`）：
 
 ```sql
 -- 建一张刚写过、刚 CHECKPOINT 过的表
@@ -451,7 +451,7 @@ SELECT page_checksum(get_raw_page('tc', 0), 0);
 三行连起来读，结论很清楚：**缓冲区副本和磁盘上的页内容完全一样**
 （重算值 == 磁盘上存的值），但缓冲区副本里那个 `pd_checksum` 字段**是过期的 0**。
 
-`get_raw_page` 的内部实现在 `contrib/pageinspect/rawpage.c:145`，
+`get_raw_page` 的内部实现在 `contrib/pageinspect/rawpage.c:get_raw_page_internal`，
 关键是它走的是 `ReadBufferExtended` —— **从共享缓冲区里拷一份**，
 不是直接读磁盘文件：
 
@@ -471,11 +471,11 @@ SELECT page_checksum(get_raw_page('tc', 0), 0);
 ```
 
 而校验和是在**刷盘那一刻**才算的。`FlushBuffer` 在写盘前调用
-`PageSetChecksumCopy`（`src/backend/storage/buffer/bufmgr.c:4386`），
-它把页拷到私有内存、算好校验和再写出去（`src/backend/storage/page/bufpage.c:1509-1531`）。
+`PageSetChecksumCopy`（`src/backend/storage/buffer/bufmgr.c:FlushBuffer`），
+它把页拷到私有内存、算好校验和再写出去（`src/backend/storage/page/bufpage.c:PageSetChecksumCopy`）。
 
 反过来，页**从磁盘读进共享缓冲区**时，`PageIsVerified` 才拿
-`pg_checksum_page` 重算一遍并比对（`src/backend/storage/page/bufpage.c:108-120`）：
+`pg_checksum_page` 重算一遍并比对（`src/backend/storage/page/bufpage.c:PageIsVerified`）：
 
 ```c
 // src/backend/storage/page/bufpage.c:108-120
@@ -498,7 +498,7 @@ SELECT page_checksum(get_raw_page('tc', 0), 0);
 「The checksum is not valid at all times on a data page!!」
 页被改过（包括只改 hint bit）之后，缓冲区里那份的 `pd_checksum` 就是**过期的**。
 
-还有两个算法细节值得记一下（`src/include/storage/checksum_impl.h:207-214`）：
+还有两个算法细节值得记一下（`src/include/storage/checksum_impl.h:pg_checksum_page`）：
 
 ```c
 // src/include/storage/checksum_impl.h:207-214
@@ -539,9 +539,9 @@ SELECT page_checksum(get_raw_page('tc', 0), 0);
 索引页上的 item 数**没有立刻减少**，跑完 `VACUUM` 才降下来。
 
 这不是 bug，是上面那条「堆页和索引页走两条路」的直接后果，再加上 btree 自己的策略：
-btree 的删除走 `_bt_killitems`（`src/backend/access/nbtree/nbtutils.c:3294`），先把行指针标成 `LP_DEAD`。
+btree 的删除走 `_bt_killitems`（`src/backend/access/nbtree/nbtutils.c:_bt_killitems`），先把行指针标成 `LP_DEAD`。
 
-**物理压紧要等到 VACUUM**（`src/backend/access/nbtree/nbtpage.c:1205` 的 `PageIndexMultiDelete`）。
+**物理压紧要等到 VACUUM**（`src/backend/access/nbtree/nbtpage.c:_bt_delitems_vacuum` 的 `PageIndexMultiDelete`）。
 
 顺带说一句：`PageIndexTupleDelete` 和 `PageIndexMultiDelete` 是**索引页专用**的
 （堆页用 `PageRepairFragmentation`），源码注释里明确写了

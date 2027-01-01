@@ -17,15 +17,15 @@ description: "我先给你看一个会让你半夜被报警叫醒的场景："
 
 主要源码路径：
 
-- `~/cwork/postgresql/src/backend/tcop/utility.c`
-- `~/cwork/postgresql/src/backend/replication/logical/logicalddl.c`
-- `~/cwork/postgresql/src/include/replication/logicalddl.h`
-- `~/cwork/postgresql/src/backend/replication/logical/worker.c`
-- `~/cwork/postgresql/src/backend/replication/pgoutput/pgoutput.c`
-- `~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c`
-- `~/cwork/postgresql/src/backend/commands/tablecmds.c`
-- `~/cwork/postgresql/src/include/nodes/parsenodes.h`
-- `~/cwork/postgresql/src/include/catalog/pg_publication_sync.h`
+- `src/backend/tcop/utility.c`
+- `src/backend/replication/logical/logicalddl.c`
+- `src/include/replication/logicalddl.h`
+- `src/backend/replication/logical/worker.c`
+- `src/backend/replication/pgoutput/pgoutput.c`
+- `src/backend/replication/logical/reorderbuffer.c`
+- `src/backend/commands/tablecmds.c`
+- `src/include/nodes/parsenodes.h`
+- `src/include/catalog/pg_publication_sync.h`
 - `~/cwork/babelfish_extensions/contrib/babelfishpg_tsql/src/pltsql_partition.c`
 
 > **⚠️ 源码版本坐标**：本文写的是 `feat(logical-ddl)` **特性分支**上的实现，**不是** REL_18_7 发行版。分支上的 `logicalddl.c` / `logicalddl.h` / `pg_publication_sync.h` 在 REL_18_7 里**不存在**，本文因此**不给这三个文件标行号**——那个分支演化很快，行号随时会漂，标了反而误导。
@@ -233,7 +233,7 @@ CATALOG(pg_publication_sync,6120,PublicationSyncRelationId) BKI_SHARED_RELATION
 
 ## 四、自动捕获：`MaybeCaptureLogicalDDL` 的挂点
 
-`src/backend/tcop/utility.c:84`：
+`src/backend/tcop/utility.c:ProcessUtility_hook`：
 
 ```c
 static void MaybeCaptureLogicalDDL(PlannedStmt *pstmt,
@@ -245,7 +245,7 @@ static void MaybeCaptureLogicalDDL(PlannedStmt *pstmt,
 
 调用点在 `ProcessUtilitySlow` 里散落各处。举三个典型：
 
-`src/backend/tcop/utility.c:1177`：
+`src/backend/tcop/utility.c:ProcessUtilitySlow`：
 
 ```c
 /* CREATE TABLE / CREATE TABLE AS 完成后的位置 */
@@ -260,14 +260,14 @@ static void MaybeCaptureLogicalDDL(PlannedStmt *pstmt,
 }
 ```
 
-`src/backend/tcop/utility.c:1347`（`ALTER TABLE` 主路径）：
+`src/backend/tcop/utility.c:ProcessUtilitySlow`（`ALTER TABLE` 主路径）：
 
 ```c
 AlterTable(atstmt, lockmode, &atcontext);
 MaybeCaptureLogicalDDL(pstmt, queryString, context, NULL, relid);
 ```
 
-`src/backend/tcop/utility.c:1583`（CREATE INDEX 主路径）：
+`src/backend/tcop/utility.c:ProcessUtilitySlow`（CREATE INDEX 主路径）：
 
 ```c
 DefineIndex(...);
@@ -281,7 +281,7 @@ DefineIndex(...);
 }
 ```
 
-`src/backend/tcop/utility.c:1717`（CREATE TABLE AS）：
+`src/backend/tcop/utility.c:ProcessUtilitySlow`（CREATE TABLE AS）：
 
 ```c
 address = ExecCreateTableAs(pstate, (CreateTableAsStmt *) parsetree, params, queryEnv, qc);
@@ -330,7 +330,7 @@ foreach(lc, raw_parsetree_list)
 
 ## 五、写入层：`LogLogicalDDLMessage` → transactional logical message
 
-逻辑消息的承载结构是 `LogicalDecodingContext`（`src/backend/replication/logical/logical.c:593` 的 `CreateDecodingContext` 创建），它同时装着 reorder buffer 与事务快照。
+逻辑消息的承载结构是 `LogicalDecodingContext`（`src/backend/replication/logical/logical.c:CreateDecodingContext` 的 `CreateDecodingContext` 创建），它同时装着 reorder buffer 与事务快照。
 
 `src/backend/replication/logical/logicalddl.c` 中的 `LogLogicalDDLMessage`（commit `444416efeaa` 起的系列实现）干的就是这件事：
 
@@ -384,21 +384,21 @@ transactional message 把 message **绑到事务**上，事务不 commit，messa
 
 ### 6.2 跨事务顺序：来自 commit LSN
 
-`ReorderBufferCommit`（`src/backend/replication/logical/reorderbuffer.c:2887`）按 `commit_lsn` 排序多个事务的输出。DDL/DML 在跨事务层面的"谁先 commit 谁先 apply"，由这个 `commit_lsn` 决定。
+`ReorderBufferCommit`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommit`）按 `commit_lsn` 排序多个事务的输出。DDL/DML 在跨事务层面的"谁先 commit 谁先 apply"，由这个 `commit_lsn` 决定。
 
 这是**第一版方案"DDL 写普通表"的乱序来源**——它把 DDL message 的写入（`INSERT INTO pg_publication_sync`）当成普通 DML change 进 WAL，而 DML change 的 commit LSN 与原始 DDL 的 commit LSN **并不一致**（因为 DDL 已经 commit 之后，DDL 写 `pg_publication_sync` 的 WAL 是后来的事务）。所以"DDL 已 commit / DML 还没 commit"的场景被第一版方案错误表达为"DML 的 commit LSN < DDL message 的 commit LSN"——apply worker 按后者排序，反而把 DML 排在了 DDL 之前。
 
 > transactional logical message 之所以能解决，就是因为它**绑在 DDL 自己的事务上**——message 的 commit LSN 就是 DDL 所在事务的 commit LSN，与同事务 DML 的 commit LSN 是同一个。
 
-事务快照由 `ReorderBufferSetBaseSnapshot`（`src/backend/replication/logical/reorderbuffer.c:3445`）建立——**DDL 与 DML 共享同一个快照**，这是同事务内两者可见性一致的前提。
+事务快照由 `ReorderBufferSetBaseSnapshot`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetBaseSnapshot`）建立——**DDL 与 DML 共享同一个快照**，这是同事务内两者可见性一致的前提。
 
 ---
 
 ## 七、pgoutput 层：消息分发
 
-pgoutput 把 change 写成 wire format，入口分别是 `logicalrep_write_insert`（`src/backend/replication/logical/proto.c:403`）与 `logicalrep_write_update`（`src/backend/replication/logical/proto.c:450`）。
+pgoutput 把 change 写成 wire format，入口分别是 `logicalrep_write_insert`（`src/backend/replication/logical/proto.c:logicalrep_write_insert`）与 `logicalrep_write_update`（`src/backend/replication/logical/proto.c:logicalrep_write_update`）。
 
-`src/backend/replication/pgoutput/pgoutput.c:1728`：
+`src/backend/replication/pgoutput/pgoutput.c:pgoutput_message`：
 
 ```c
 pgoutput_message(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
@@ -427,7 +427,7 @@ pgoutput_message(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 
 为什么不用新的 message 类型（比如 'D'）？因为协议层 message kind 已经在协议版本里固化——增加一种新 kind 必须 bump 协议版本，并且所有现有的 pgoutput/subscription 都得跟着改。复用 `LOGICAL_REP_MSG_MESSAGE` 加上自定义 `prefix`，是改动最小、对存量兼容最好的选择。
 
-`src/backend/replication/pgoutput/pgoutput.c:2262` 处理 DML 那侧的 partition 判定：
+`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry` 处理 DML 那侧的 partition 判定：
 
 ```c
 if (publish &&
@@ -446,9 +446,9 @@ if (publish &&
 
 ## 八、apply worker：`apply_handle_message`
 
-apply worker 的主循环在 `ApplyWorkerMain`（`src/backend/replication/logical/worker.c:4852`），它从 decoding context 取 change 再交给下面的消息处理。
+apply worker 的主循环在 `ApplyWorkerMain`（`src/backend/replication/logical/worker.c:ApplyWorkerMain`），它从 decoding context 取 change 再交给下面的消息处理。
 
-`src/backend/replication/logical/worker.c:2362`：
+`src/backend/replication/logical/worker.c:apply_handle_type`：
 
 ```c
 static void
@@ -538,7 +538,7 @@ apply_handle_message(StringInfo s)
 2. **`search_path` 被强制设成 `public, pg_catalog`**。这是为了规避 `normalized_sql` 里万一漏掉 schema 限定的问题——`pg_catalog` 是 PG 系统表，至少不会让系统函数失效。但**这也意味着 subscriber 上用户 DDL 里如果想引用非 public schema，必须靠 `normalized_sql` 自己写全**。
 3. **没有 catalog cache 强制刷新**。`SPI_execute` 内部触发的 `sinval` 只会更新 **apply worker 自己 backend 的** `SInvalBackend` 队列。其他订阅端 backend（如果并行 apply worker / 业务后端）的 catalog cache 不会立即失效——这是跨 backend 的可见性窗口，第十三节会专门讲。
 
-`src/backend/replication/logical/worker.c:2405` 还对 DML 路径补了一个**状态兜底**——这是 `apply_handle_insert` 的补丁：
+`src/backend/replication/logical/worker.c:apply_handle_insert` 还对 DML 路径补了一个**状态兜底**——这是 `apply_handle_insert` 的补丁：
 
 ```c
 /* For DDL-replicated tables, relation state may be absent from
@@ -839,7 +839,7 @@ T4: HEAP_UPDATE 失败 → 无 WAL
 
 **为什么分区表比普通表难 N 倍？** 因为普通表的 DDL 只改 1 张表的 catalog，分区表的 DDL **同时改多张表的 catalog + 改 pg_inherits + 触发 pg_constraint 重新生成 + 改 partition descriptor 缓存**——这是**跨表、跨 catalog、跨 backend 缓存**的操作。
 
-建表本身走 `DefineRelation`（`src/backend/commands/tablecmds.c:778`），它一次事务里要落好几张 catalog 表的改动——**这正是 DDL 与 DML 抢锁的高发区**。发布侧枚举分区表用 `GetPublicationRelations`（`src/backend/catalog/pg_publication.c:784`），它按 `PublicationPartOpt` 决定要不要把分区一并发布。
+建表本身走 `DefineRelation`（`src/backend/commands/tablecmds.c:DefineRelation`），它一次事务里要落好几张 catalog 表的改动——**这正是 DDL 与 DML 抢锁的高发区**。发布侧枚举分区表用 `GetPublicationRelations`（`src/backend/catalog/pg_publication.c:GetPublicationRelations`），它按 `PublicationPartOpt` 决定要不要把分区一并发布。
 
 ### 11.1 `CREATE TABLE parent PARTITION BY ...` 与 leaf
 
@@ -959,7 +959,7 @@ T3: XLOG_LOGICAL_MESSAGE "pg_ddl_table"  (ALTER TABLE orders ATTACH PARTITION)
 
 Subscriber 端**唯一**收到的就是 `ALTER TABLE orders ATTACH PARTITION orders_jp FOR VALUES IN ('JP')` 这一条 DDL message。`apply_handle_message` 调 `SPI_execute` 执行这条 SQL——**SPI 自己重做 1/2/3/4/5 的全部 catalog 变更**。
 
-但是——`ALTER TABLE ... ATTACH PARTITION` 在 PG 内核里走 `AT_AttachPartition` 分支（`src/backend/commands/tablecmds.c:5654`）：
+但是——`ALTER TABLE ... ATTACH PARTITION` 在 PG 内核里走 `AT_AttachPartition` 分支（`src/backend/commands/tablecmds.c:ATExecCmd`）：
 
 ```c
 case AT_AttachPartition:
@@ -975,7 +975,7 @@ case AT_AttachPartition:
     break;
 ```
 
-进入 `ATExecAttachPartition`（`src/backend/commands/tablecmds.c:21000`），它会做一堆验证：
+进入 `ATExecAttachPartition`（`src/backend/commands/tablecmds.c:ATExecAttachPartition`），它会做一堆验证：
 
 ```c
 /* A partition can only have one parent */
@@ -1026,7 +1026,7 @@ T1 LSN 100, T2 LSN 110, T3 LSN 120
 ```
 
 `pubviaroot=false`：pgoutput 发 [2] 时 `relid = orders_cn` 的 OID。
-`pubviaroot=true`：pgoutput 发 [2] 时 `relid = orders` 的 OID，subscriber 端 `apply_handle_insert` 走 `apply_handle_tuple_routing`（`src/backend/replication/logical/worker.c:3004`），重新在 subscriber 上跑 `ExecFindPartition`——subscriber 上 `orders_cn` 还没 ATTACH 进 `orders` 的 partdesc（如果 [1] 还没 apply），`ExecFindPartition` 会失败。
+`pubviaroot=true`：pgoutput 发 [2] 时 `relid = orders` 的 OID，subscriber 端 `apply_handle_insert` 走 `apply_handle_tuple_routing`（`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`），重新在 subscriber 上跑 `ExecFindPartition`——subscriber 上 `orders_cn` 还没 ATTACH 进 `orders` 的 partdesc（如果 [1] 还没 apply），`ExecFindPartition` 会失败。
 
 **所以对 `pubviaroot=true` 模式，时序更严**——必须保证 [1] 已经 apply 之后才能 apply [2]。
 

@@ -100,7 +100,7 @@ timeline
 ### 2.2 关键人物
 
 | 人物 | 角色 |
-|---|---|
+| --- | --- |
 | **Mike Freedman** | Co-founder, 普林斯顿 / NYU 教授 |
 | **Ajay Khanna** | Co-founder |
 | **David Kohn** | Database engineer, compression |
@@ -318,7 +318,7 @@ ALTER TABLE metrics SET (
 ### 5.5 压缩率基准
 
 | 数据类型 | 压缩率 | 原因 |
-|---|---|---|
+| --- | --- | --- |
 | **CPU 整型** | 95%+ | delta encoding |
 | **温度浮点** | 90%+ | Gorilla XOR |
 | **HTTP status** | 99%+ | 字典编码 |
@@ -490,7 +490,7 @@ flowchart TB
 ### 9.2 性能基准（1 亿条数据）
 
 | 查询 | 无优化 | 优化后 |
-|---|---|---|
+| --- | --- | --- |
 | 1 小时范围 | 50 ms | 5 ms |
 | 1 天聚合 | 5 s | 50 ms |
 | 1 周压缩后 | 1 s | 100 ms |
@@ -503,7 +503,7 @@ flowchart TB
 ### 10.1 对比矩阵
 
 | 维度 | TimescaleDB | InfluxDB | QuestDB | TDengine |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | SQL 兼容 | ✅ 95% | ❌ InfluxQL/Flux | ⚠️ 部分 | ⚠️ 部分 |
 | 部署 | PG 一份 | 独立集群 | 独立集群 | 独立集群 |
 | 压缩率 | 90%+ | 80% | 70% | 85% |

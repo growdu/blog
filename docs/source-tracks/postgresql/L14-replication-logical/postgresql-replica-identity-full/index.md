@@ -29,7 +29,7 @@ difficulty: 3
 
 ## 1. 身份住在一个字节里:从 DDL 到 pg_class
 
-行身份是表级属性,住在 `pg_class.relreplident`,一个 char(`src/include/catalog/pg_class.h:118-121`)。有个容易看错的细节:目录声明里它的默认值是 `'n'`,而普通表实际拿到的是 `'d'`。
+行身份是表级属性,住在 `pg_class.relreplident`,一个 char(`src/include/catalog/pg_class.h:CATALOG`)。有个容易看错的细节:目录声明里它的默认值是 `'n'`,而普通表实际拿到的是 `'d'`。
 
 `relcache` 在建缓存项时按 relkind 重新分派——普通表、物化视图、分区表给 DEFAULT,系统目录与其他类型给 NOTHING:
 
@@ -70,19 +70,19 @@ difficulty: 3
 
 ### 1.1 DDL 怎么落库
 
-`ALTER TABLE ... REPLICA IDENTITY` 从语法进 `ATExecReplicaIdentity()`,四种档位在这里分岔(`src/backend/commands/tablecmds.c:19224-19242`)。
+`ALTER TABLE ... REPLICA IDENTITY` 从语法进 `ATExecReplicaIdentity()`,四种档位在这里分岔(`src/backend/commands/tablecmds.c:ATExecReplicaIdentity`)。
 
 DEFAULT/FULL/NOTHING 三档不做任何检查,各自带 `InvalidOid` 直接调 `relation_mark_replica_identity()` 返回;INDEX 档 fallthrough 去验索引。
 
-INDEX 档的资格检查比 FULL 档(第 5.3 节)严得多,每条资格一个 ereport(`src/backend/commands/tablecmds.c:19265-19294`)。
+INDEX 档的资格检查比 FULL 档(第 5.3 节)严得多,每条资格一个 ereport(`src/backend/commands/tablecmds.c:ATExecReplicaIdentity`)。
 
 必须唯一(AM 支持 `amcanunique` 且 `indisunique`,或 uniqueness + exclusion 的 WITHOUT OVERLAPS 约束);必须 immediate——注释说「Deferred indexes are not guaranteed to be always unique」。剩下两条:不许表达式索引,不许谓词(部分)索引。
 
-键列还必须逐列 NOT NULL,而且 not-null 约束要是已验证的——NOT VALID 的约束过不去,错误里会提示先 `VALIDATE CONSTRAINT`(`src/backend/commands/tablecmds.c:19312-19321`)。
+键列还必须逐列 NOT NULL,而且 not-null 约束要是已验证的——NOT VALID 的约束过不去,错误里会提示先 `VALIDATE CONSTRAINT`(`src/backend/commands/tablecmds.c:ATExecReplicaIdentity`)。
 
 这组要求与后面 FULL 档的索引资格(不要求唯一、不要求 NOT NULL)形成对照:INDEX 档的身份要凭唯一性担保「索引键相等即同一行」,FULL 档的辅助索引只当缩小候选集的过滤器。两套资格清单是两种语义的直接产物。
 
-真正的落库动作在 `relation_mark_replica_identity()`:`pg_class` 的 relreplident 改一次,`pg_index` 的 indisreplident 翻一遍——指定的那把索引置 true,其余全清(`src/backend/commands/tablecmds.c:19144-19156`):
+真正的落库动作在 `relation_mark_replica_identity()`:`pg_class` 的 relreplident 改一次,`pg_index` 的 indisreplident 翻一遍——指定的那把索引置 true,其余全清(`src/backend/commands/tablecmds.c:relation_mark_replica_identity`):
 
 ```c
 // src/backend/commands/tablecmds.c:19144-19156
@@ -127,11 +127,11 @@ flowchart TB
 
 ## 2. 发布端:ExtractReplicaIdentity 的三个分支
 
-四种取值最终都汇进同一个函数——`ExtractReplicaIdentity()`(`src/backend/access/heap/heapam.c:9440`)。
+四种取值最终都汇进同一个函数——`ExtractReplicaIdentity()`(`src/backend/access/heap/heapam.c:ExtractReplicaIdentity`)。
 
 它的注释把契约说得很直白:「Build a heap tuple representing the configured REPLICA IDENTITY to represent the old tuple in an UPDATE or DELETE」。
 
-入口先过一道 `RelationIsLogicallyLogged` 闸:unlogged 表、foreign 表、系统目录直接返回 NULL,连身份检查都不做(`src/include/utils/rel.h:721-725`)。
+入口先过一道 `RelationIsLogicallyLogged` 闸:unlogged 表、foreign 表、系统目录直接返回 NULL,连身份检查都不做(`src/include/utils/rel.h:RelationIsLogicallyLogged`)。
 
 ```c
 // src/backend/access/heap/heapam.c:9455-9477
@@ -166,7 +166,7 @@ flowchart TB
 - **FULL**:整行照记,唯一的前置工序是 TOAST 打平(第 4 节);
 - **DEFAULT/INDEX**:只记键。要记的话把整行 deform 一遍,键列以外的列全置 NULL,重新 form 出投影元组。
 
-DEFAULT/INDEX 的投影代码里还有一道保险:身份列位图为空时按「不记」处理,注释点明这个场景只可能出现在 DELETE——heap_update 会把 key_required 算准,heap_delete 却恒传 true(`src/backend/access/heap/heapam.c:9484-9491`):
+DEFAULT/INDEX 的投影代码里还有一道保险:身份列位图为空时按「不记」处理,注释点明这个场景只可能出现在 DELETE——heap_update 会把 key_required 算准,heap_delete 却恒传 true(`src/backend/access/heap/heapam.c:ExtractReplicaIdentity`):
 
 ```c
 // src/backend/access/heap/heapam.c:9483-9490
@@ -180,13 +180,13 @@ DEFAULT/INDEX 的投影代码里还有一道保险:身份列位图为空时按�
 		return NULL;
 ```
 
-要记的话,投影是三步:`heap_deform_tuple` 拆开整行,身份位图之外的列全置 NULL(身份列顺手断言非空),再 `heap_form_tuple` 重组(`src/backend/access/heap/heapam.c:9493-9508`)。
+要记的话,投影是三步:`heap_deform_tuple` 拆开整行,身份位图之外的列全置 NULL(身份列顺手断言非空),再 `heap_form_tuple` 重组(`src/backend/access/heap/heapam.c:ExtractReplicaIdentity`)。
 
-投影完成后还有一次收尾:键列自己若带外部 TOAST 引用,照样打平——注释说这不太常见,因为索引列的尺寸有上限(`src/backend/access/heap/heapam.c:9513-9527`)。
+投影完成后还有一次收尾:键列自己若带外部 TOAST 引用,照样打平——注释说这不太常见,因为索引列的尺寸有上限(`src/backend/access/heap/heapam.c:ExtractReplicaIdentity`)。
 
 ### 2.1 key_required 的两处取法
 
-`key_required` 在两个调用点的取法不同。DELETE 恒传 true,因为删除必须带定位依据(`src/backend/access/heap/heapam.c:3082`)。UPDATE 传的是精确计算——键列被改了,或键列里有外部存储,才记旧键(`src/backend/access/heap/heapam.c:4161-4171`):
+`key_required` 在两个调用点的取法不同。DELETE 恒传 true,因为删除必须带定位依据(`src/backend/access/heap/heapam.c:heap_delete`)。UPDATE 传的是精确计算——键列被改了,或键列里有外部存储,才记旧键(`src/backend/access/heap/heapam.c:heap_update`):
 
 ```c
 // src/backend/access/heap/heapam.c:4161-4171
@@ -205,13 +205,13 @@ DEFAULT/INDEX 的投影代码里还有一道保险:身份列位图为空时按�
 
 注意 **FULL 档完全无视 `key_required`**——FULL 分支在它之前就 `return` 了。哪怕一条 UPDATE 只改了个备注字段、键一个字节没动,`REPLICA IDENTITY FULL` 表也照样把整行旧值写进 WAL。这是第 8 节对比 Oracle 时「代价」一侧的根源。
 
-顺带一层执行语义:「键列有没有被改」还决定行锁的强度。没动键列拿 `LockTupleNoKeyExclusive`(允许外键检查并发),动了才升 `LockTupleExclusive`(`src/backend/access/heap/heapam.c:3524-3546`)。同一个问题在写入路径上就要回答,不只是复制的事。
+顺带一层执行语义:「键列有没有被改」还决定行锁的强度。没动键列拿 `LockTupleNoKeyExclusive`(允许外键检查并发),动了才升 `LockTupleExclusive`(`src/backend/access/heap/heapam.c:heap_update`)。同一个问题在写入路径上就要回答,不只是复制的事。
 
 ## 3. WAL 与协议:旧值的编码与传送
 
 ### 3.1 WAL flag:全行与键是两种记录
 
-旧值以 `old_key_tuple` 的身份注册进 WAL 记录。DELETE 的 flag 按档位二选一(`src/backend/access/heap/heapam.c:3173-3179`):
+旧值以 `old_key_tuple` 的身份注册进 WAL 记录。DELETE 的 flag 按档位二选一(`src/backend/access/heap/heapam.c:heap_delete`):
 
 ```c
 // src/backend/access/heap/heapam.c:3173-3179
@@ -224,11 +224,11 @@ DEFAULT/INDEX 的投影代码里还有一道保险:身份列位图为空时按�
 		}
 ```
 
-`CONTAINS_OLD_TUPLE`(整行)与 `CONTAINS_OLD_KEY`(键投影)是两种不同的 flag,UPDATE 侧同构(`src/include/access/heapam_xlog.h:88-110`,UPDATE 置位在 `src/backend/access/heap/heapam.c:9212-9218`)。
+`CONTAINS_OLD_TUPLE`(整行)与 `CONTAINS_OLD_KEY`(键投影)是两种不同的 flag,UPDATE 侧同构(`src/include/access/heapam_xlog.h:XLH_UPDATE_CONTAINS_OLD_TUPLE`,UPDATE 置位在 `src/backend/access/heap/heapam.c:log_heap_update`)。
 
-flag 之后跟着元组本体——去掉元组头的其余字节原样注册(`src/backend/access/heap/heapam.c:3189-3199`)。
+flag 之后跟着元组本体——去掉元组头的其余字节原样注册(`src/backend/access/heap/heapam.c:heap_delete`)。
 
-UPDATE 还有一笔容易被忽略的账:同页更新的 WAL 本可以只记新旧元组的公共前缀与后缀,把没变的字节省掉。但 `wal_level = logical` 时这个优化被强制关闭,因为逻辑解码要从 WAL 记录里完整读出新元组(`src/backend/access/heap/heapam.c:9162-9168`):
+UPDATE 还有一笔容易被忽略的账:同页更新的 WAL 本可以只记新旧元组的公共前缀与后缀,把没变的字节省掉。但 `wal_level = logical` 时这个优化被强制关闭,因为逻辑解码要从 WAL 记录里完整读出新元组(`src/backend/access/heap/heapam.c:log_heap_update`):
 
 ```c
 // src/backend/access/heap/heapam.c:9162-9168
@@ -245,7 +245,7 @@ UPDATE 还有一笔容易被忽略的账:同页更新的 WAL 本可以只记新�
 
 ### 3.2 解码层:FULL 不需要任何特殊处理
 
-`DecodeUpdate()` 按两个 flag 分别取新元组与旧元组(`src/backend/replication/logical/decode.c:999-1013`)。旧元组从记录数据里解出,「caution, remaining data in record is not aligned」这行注释提醒数据不是对齐的:
+`DecodeUpdate()` 按两个 flag 分别取新元组与旧元组(`src/backend/replication/logical/decode.c:DecodeUpdate`)。旧元组从记录数据里解出,「caution, remaining data in record is not aligned」这行注释提醒数据不是对齐的:
 
 ```c
 // src/backend/replication/logical/decode.c:999-1013
@@ -266,11 +266,11 @@ UPDATE 还有一笔容易被忽略的账:同页更新的 WAL 本可以只记新�
 	}
 ```
 
-DELETE 同构:`XLH_DELETE_CONTAINS_OLD` 命中就解出旧元组(`src/backend/replication/logical/decode.c:1057-1069`)。解码层对 FULL 档没有任何特殊处理——不需要:发布端已经打平,旧元组里没有悬空的 TOAST 指针,不像新元组还要靠 `ReorderBufferToastReplace` 重组 TOAST 分块。
+DELETE 同构:`XLH_DELETE_CONTAINS_OLD` 命中就解出旧元组(`decode.c:DecodeDelete`)。解码层对 FULL 档没有任何特殊处理——不需要:发布端已经打平,旧元组里没有悬空的 TOAST 指针,不像新元组还要靠 `ReorderBufferToastReplace` 重组 TOAST 分块。
 
 ### 3.3 输出插件层:DELETE 的前置闸门
 
-`pgoutput_change()` 里旧元组存在就装进 `old_slot`(`src/backend/replication/pgoutput/pgoutput.c:1551-1564`)。DELETE 通道有个前置闸门——旧元组不存在就直接不发(`src/backend/replication/pgoutput/pgoutput.c:1525-1535`):
+`pgoutput_change()` 里旧元组存在就装进 `old_slot`(`pgoutput_change()`)。DELETE 通道有个前置闸门——旧元组不存在就直接不发(`src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`):
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1525-1535
@@ -291,11 +291,11 @@ DELETE 同构:`XLH_DELETE_CONTAINS_OLD` 命中就解出旧元组(`src/backend/re
 
 发布端的执行层还有一道更早的闸:`CheckCmdReplicaIdentity()` 在 executor 里拦 UPDATE/DELETE——表发布了这个动作却没有身份,SQL 直接报错。
 
-错误提示 `set REPLICA IDENTITY using ALTER TABLE`(`src/backend/executor/execReplication.c:932-950`,调用点在 `src/backend/executor/execMain.c:1075-1084`)。发布端「写不进去」与订阅端「收不到消息」是同一件事的两道闸门。
+错误提示 `set REPLICA IDENTITY using ALTER TABLE`(`execReplication.c:CheckCmdReplicaIdentity`,调用点在 `src/backend/executor/execMain.c:CheckValidResultRel`)。发布端「写不进去」与订阅端「收不到消息」是同一件事的两道闸门。
 
 ### 3.4 协议字节:'K' 与 'O' 与身份字节
 
-UPDATE/DELETE 消息用单字节区分旧值形态,FULL 档发 `'O'`(old tuple),其余发 `'K'`(old key),新值恒为 `'N'`(`src/backend/replication/logical/proto.c:457-478`):
+UPDATE/DELETE 消息用单字节区分旧值形态,FULL 档发 `'O'`(old tuple),其余发 `'K'`(old key),新值恒为 `'N'`(`src/backend/replication/logical/proto.c:logicalrep_write_update`):
 
 ```c
 // src/backend/replication/logical/proto.c:457-478
@@ -323,9 +323,9 @@ UPDATE/DELETE 消息用单字节区分旧值形态,FULL 档发 `'O'`(old tuple),
 	pq_sendbyte(out, 'N');		/* new tuple follows */
 ```
 
-协议文档对 `'O'` 的措辞是「仅在表设置了 REPLICA IDENTITY FULL 时出现」(`doc/src/sgml/protocol.sgml:6699-6706`)。DELETE 同构,只发 `'O'` 或 `'K'` 一种旧值(`src/backend/replication/logical/proto.c:546-552`)。
+协议文档对 `'O'` 的措辞是「仅在表设置了 REPLICA IDENTITY FULL 时出现」(`doc/src/sgml/protocol.sgml`)。DELETE 同构,只发 `'O'` 或 `'K'` 一种旧值(`src/backend/replication/logical/proto.c:logicalrep_write_delete`)。
 
-身份本身也过协议:relation 消息里带一个 relreplident 字节,订阅端由此知道远端是什么档(`src/backend/replication/logical/proto.c:686-709`)。FULL 档还有个专门的副作用——属性描述里**所有列都打上 replica identity 标记**:
+身份本身也过协议:relation 消息里带一个 relreplident 字节,订阅端由此知道远端是什么档(`src/backend/replication/logical/proto.c:logicalrep_read_rel`)。FULL 档还有个专门的副作用——属性描述里**所有列都打上 replica identity 标记**:
 
 ```c
 // src/backend/replication/logical/proto.c:945-964
@@ -378,7 +378,7 @@ sequenceDiagram
 
 ## 4. TOAST:FULL 档把旧值补成自足的载荷
 
-`REPLICA IDENTITY FULL` 最容易被误解的地方:「旧值进 WAL」听起来只是多写几百字节。真正的代价在 TOAST。FULL 分支调用的 `toast_flatten_tuple()`(`src/backend/access/heap/heaptoast.c:343-354`)的注释第一句就是定义:
+`REPLICA IDENTITY FULL` 最容易被误解的地方:「旧值进 WAL」听起来只是多写几百字节。真正的代价在 TOAST。FULL 分支调用的 `toast_flatten_tuple()`(`src/backend/access/heap/heaptoast.c:toast_flatten_tuple`)的注释第一句就是定义:
 
 ```c
 // src/backend/access/heap/heaptoast.c:343-352
@@ -396,7 +396,7 @@ sequenceDiagram
 
 「打平」的三个动作:deform 全行,对每个 `VARATT_IS_EXTERNAL` 的 varlena 列调 `detoast_external_attr` 把 TOAST 表里的分块读回来,再 `heap_form_tuple` 重组。压缩与短头不动,只动外部引用。
 
-旧元组的 `t_self`、事务信息、可见性位都原样搬到新元组上(`src/backend/access/heap/heaptoast.c:354-402`):
+旧元组的 `t_self`、事务信息、可见性位都原样搬到新元组上(`src/backend/access/heap/heaptoast.c:toast_flatten_tuple`):
 
 ```c
 // src/backend/access/heap/heaptoast.c:371-393
@@ -429,7 +429,7 @@ sequenceDiagram
 
 ### 4.1 新元组一侧:'u' 传语义
 
-对照组是新元组。UPDATE 不碰某个 TOAST 大列时,新元组里保留的是指向旧 TOAST 块的指针——本次事务没有写它的分块,WAL 里自然没有它的内容。输出插件对此发一个「未变更」标记,而不是发一个订阅端解不开的指针(`src/backend/replication/logical/proto.c:812-821`):
+对照组是新元组。UPDATE 不碰某个 TOAST 大列时,新元组里保留的是指向旧 TOAST 块的指针——本次事务没有写它的分块,WAL 里自然没有它的内容。输出插件对此发一个「未变更」标记,而不是发一个订阅端解不开的指针(`src/backend/replication/logical/proto.c:logicalrep_write_tuple`):
 
 ```c
 // src/backend/replication/logical/proto.c:812-821
@@ -445,11 +445,11 @@ sequenceDiagram
 		}
 ```
 
-标记 `'u'` 的定义在 `src/include/replication/logicalproto.h:97-99`,与 `'t'`(text)、`'b'`(binary)并列。
+标记 `'u'` 的定义在 `src/include/replication/logicalproto.h:LOGICALREP_COLUMN_UNCHANGED`,与 `'t'`(text)、`'b'`(binary)并列。
 
-订阅端两处消化它。改元组的 `slot_modify_data()` 遇到 `'u'` 跳过远程值、保留本地(`src/backend/replication/logical/worker.c:940-944`)。
+订阅端两处消化它。改元组的 `slot_modify_data()` 遇到 `'u'` 跳过远程值、保留本地(`src/backend/replication/logical/worker.c:slot_modify_data`)。
 
-存元组的 `slot_store_data()` 压根不期望见到 `'u'`,见到了按 NULL 处理并留了注释(`src/backend/replication/logical/worker.c:862-867`)。
+存元组的 `slot_store_data()` 压根不期望见到 `'u'`,见到了按 NULL 处理并留了注释(`src/backend/replication/logical/worker.c:slot_store_data`)。
 
 注释里那句「we don't promise to detect unchanged data in general」值得记住:这是一个便宜的检查(指针在不在磁盘上),不是值比较。
 
@@ -459,23 +459,23 @@ sequenceDiagram
 
 FULL 档还有一组和发布选项的交互约束:列清单被直接拒绝。
 
-`pub_contains_invalid_column()` 见到 relreplident 为 FULL 且配了 column list 就判非法,同时 stored 生成列还要求 `publish_generated_columns = stored`(`src/backend/commands/publicationcmds.c:398-404`)。
+`pub_contains_invalid_column()` 见到 relreplident 为 FULL 且配了 column list 就判非法,同时 stored 生成列还要求 `publish_generated_columns = stored`(`src/backend/commands/publicationcmds.c:pub_contains_invalid_column`)。
 
 原因在协议层的旧值写出:`logicalrep_write_tuple` 按 column list 过滤列,FULL 档的旧行要是被滤掉几列,订阅端拿到的「全行旧值」就名不副实了。
 
-行过滤器倒是放宽了:`pub_rf_contains_invalid_column()` 对 FULL 直接跳过校验(`src/backend/commands/publicationcmds.c:288-292`)。
+行过滤器倒是放宽了:`pub_rf_contains_invalid_column()` 对 FULL 直接跳过校验(`src/backend/commands/publicationcmds.c:pub_rf_contains_invalid_column`)。
 
 注释说:「FULL means all columns are in the REPLICA IDENTITY, so all columns are allowed in the row filter」。
 
 行过滤器求值时新旧元组都要过一遍表达式,UPDATE 可能被改写成 INSERT(旧值不满足、新值满足)或 DELETE(旧值满足、新值不满足)——FULL 档保证旧元组永远在,这套四象限判定才对每张表成立。
 
-旧元组的 TOAST 值在这里还有一次复用:新元组里未变更的大列是外部指针,过滤器表达式若引用它,pgoutput 会把旧元组里的完整值拷进新元组副本再求值(`src/backend/replication/pgoutput/pgoutput.c:1390-1420`)。注释点明出处:变更过的 TOAST 值由 `ReorderBufferToastReplace` 在内存里组装。
+旧元组的 TOAST 值在这里还有一次复用:新元组里未变更的大列是外部指针,过滤器表达式若引用它,pgoutput 会把旧元组里的完整值拷进新元组副本再求值(`pgoutput.c:pgoutput_row_filter`)。注释点明出处:变更过的 TOAST 值由 `ReorderBufferToastReplace` 在内存里组装。
 
 ## 5. 订阅端:找行的三条路
 
 ### 5.1 订阅端怎么知道自己面对的是 FULL
 
-订阅端从两处得知远端身份:apply 主路径从 relation 消息的身份字节读入(第 3.4 节),表同步路径直接查发布端目录(`src/backend/replication/logical/tablesync.c:844-860`):
+订阅端从两处得知远端身份:apply 主路径从 relation 消息的身份字节读入(第 3.4 节),表同步路径直接查发布端目录(`src/backend/replication/logical/tablesync.c:fetch_remote_table_info`):
 
 ```sql
 # src/backend/replication/logical/tablesync.c:845-852
@@ -489,7 +489,7 @@ FULL 档还有一组和发布选项的交互约束:列清单被直接拒绝。
 					 quote_literal_cstr(relname));
 ```
 
-拿到身份后先过一道能不能改的判定。`logicalrep_rel_mark_updatable()` 的注释把尺度说清:订阅端允许比发布端**更严**的身份(列更少),反向不行。本地既无 replica identity 索引也无 PK,而远端不是 FULL,这个关系就标成不可改(`src/backend/replication/logical/relation.c:295-320`):
+拿到身份后先判能不能改。`src/backend/replication/logical/relation.c:logicalrep_rel_mark_updatable` 的注释说清尺度:订阅端允许比发布端**更严**的身份(列更少),反向不行。本地既无 replica identity 索引也无 PK,而远端不是 FULL,关系就标成不可改:
 
 ```c
 // src/backend/replication/logical/relation.c:304-318
@@ -510,39 +510,39 @@ FULL 档还有一组和发布选项的交互约束:列清单被直接拒绝。
 	}
 ```
 
-不可改的关系在收到第一条 UPDATE/DELETE 时才报错(`src/backend/replication/logical/worker.c:2521-2546`),错误文本把条件完整复述了一遍:
+不可改的关系在收到第一条 UPDATE/DELETE 时才报错(`src/backend/replication/logical/worker.c:check_relation_updatable`),错误文本把条件完整复述了一遍:
 
 「logical replication target relation ... has neither REPLICA IDENTITY index nor PRIMARY KEY and published relation does not have REPLICA IDENTITY FULL」。订阅端补一把索引就能消除这个错误,不必两端同时改。
 
 ### 5.2 搜索元组与 updatedCols
 
-apply worker 收到 UPDATE,第一件事是把搜索元组装出来——`slot_store_data()` 装载 `has_oldtup ? &oldtup : &newtup`,有旧值用旧值,没有旧值就拿新值凑(`src/backend/replication/logical/worker.c:2650-2654`)。
+apply worker 收到 UPDATE,第一件事是把搜索元组装出来——`slot_store_data()` 装载 `has_oldtup ? &oldtup : &newtup`,有旧值用旧值,没有旧值就拿新值凑(`src/backend/replication/logical/worker.c:apply_handle_update`)。
 
 「拿新值凑」是无旧值档位(DEFAULT 无主键、NOTHING 的 UPDATE)的尽力而为:按新值碰运气匹配,匹配不上按 miss 处理(第 7 节)。
 
 FULL 档永远有完整旧值,不走这条凑合的路径。
 
-同一个函数里还有一段容易被忽略的活:逐列填 `updatedCols` 时,`'u'`(UNCHANGED)列被排除(`src/backend/replication/logical/worker.c:2620-2647`)。协议本来就不携带「发布端到底改了哪几列」,apply 把「发来了的列」都当改过,只有 `'u'` 标记的列不算改过。
+同一个函数里还有一段容易被忽略的活:逐列填 `updatedCols` 时,`'u'`(UNCHANGED)列被排除(`src/backend/replication/logical/worker.c:apply_handle_update`)。协议本来就不携带「发布端到底改了哪几列」,apply 把「发来了的列」都当改过,只有 `'u'` 标记的列不算改过。
 
 这直接影响订阅端 `UPDATE OF col` 触发器的判定粒度,系列前文[与客户端执行差在哪](./postgresql-apply-vs-client-dml/index.html)第 4.6 节有完整分析。
 
 ### 5.3 找行入口与索引的三档优先级
 
-真正的找行入口是 `FindReplTupleInLocalRel()`(`src/backend/replication/logical/worker.c:2940-2999`):有关系映射缓存里选好的索引就走 `RelationFindReplTupleByIndexExt()`,否则退化到 `RelationFindReplTupleSeq()` 全表扫。
+真正的找行入口是 `FindReplTupleInLocalRel()`(`src/backend/replication/logical/worker.c:FindReplTupleInLocalRel`):有关系映射缓存里选好的索引就走 `RelationFindReplTupleByIndexExt()`,否则退化到 `RelationFindReplTupleSeq()` 全表扫。
 
-索引的挑选在关系映射缓存建立时做一次(`FindLogicalRepLocalIndex()`,`src/backend/replication/logical/relation.c:928-971`),三档优先级:
+索引的挑选在关系映射缓存建立时做一次(`FindLogicalRepLocalIndex()`,`src/backend/replication/logical/relation.c:FindLogicalRepLocalIndex`),三档优先级:
 
 1. **replica identity 索引或主键**(`GetRelationIdentityOrPK()`),最优先,后面会看到它享有「信任唯一性」的快车道;
 2. **FULL 档的普通索引**——`FindUsableIndexForReplicaIdentityFull()` 遍历本地索引挑第一把合格的;
 3. **都没有**——全表扫。
 
-选中结果连同一个布尔一起缓存:`idxisreplident` 标记这把索引是不是身份索引或 PK(`src/backend/replication/logical/relation.c:485-489`)。这个标记决定后面比不比对,所以映射缓存重建(索引增删、ANALYZE 失效)时重新算一遍。
+选中结果连同一个布尔一起缓存:`idxisreplident` 标记这把索引是不是身份索引或 PK(`src/backend/replication/logical/relation.c:logicalrep_rel_open`)。这个标记决定后面比不比对,所以映射缓存重建(索引增删、ANALYZE 失效)时重新算一遍。
 
 第 2 条是 PG 16 加的能力(commit `89e46da5e51`,2023-03,Amit Kapila):在此之前 RI FULL 表的 UPDATE/DELETE 一律全表扫,几百 GB 的表在订阅端 apply 一行删除就是一次全表扫——很多「FULL 档不可用」的实测结论来自这个时代。
 
 提交说明第一段就是动机:「Using REPLICA IDENTITY FULL on the publisher can lead to a full table scan per tuple change on the subscription」。
 
-什么索引才「合格」?`IsIndexUsableForReplicaIdentityFull()` 列了五条,外加调用方另验的 indisvalid(`src/backend/replication/logical/relation.c:837-899`):
+什么索引才「合格」?`IsIndexUsableForReplicaIdentityFull()` 列了五条,外加调用方另验的 indisvalid(`src/backend/replication/logical/relation.c:IsIndexUsableForReplicaIdentityFull`):
 
 - **不能是部分索引**(没有 `indpred`)——谓词过滤会让「行在索引里查不到」与「行不在表里」无法区分;
 - **每列都要有等值策略**——索引的 opfamily 得能回答 `COMPARE_EQ`;
@@ -570,7 +570,7 @@ FULL 档永远有完整旧值,不走这条凑合的路径。
 	}
 ```
 
-indisvalid 的检查被刻意放在调用方而不是这条函数里,注释给出原因:这个函数的另一个调用方(断言)必须容忍被并发 `DROP INDEX CONCURRENTLY` 弄成暂时无效的索引,而这里选中的索引要长期用,失败建索引留下的永久无效残留绝不能选(`src/backend/replication/logical/relation.c:789-798`)。
+indisvalid 检查被刻意放在调用方而不是这条函数里,原因:另一个调用方(断言)必须容忍被并发 `DROP INDEX CONCURRENTLY` 弄成暂时无效,而这里选中的索引要长期用,建索引失败留下的永久无效残留不能选(`src/backend/replication/logical/relation.c:FindUsableIndexForReplicaIdentityFull`)。
 
 这五条加起来是同一个立场的五面:索引在这里只当「缩小候选集」的过滤器,真正的判定权在后面的全行比对——所以它不需要唯一性、不需要 NOT NULL,只需要「别把候选漏掉、别让比对报错」。和第 1.1 节 INDEX 档的资格清单(唯一性即身份)是两种哲学,两套代码离得很远,立场却对得上。
 
@@ -600,9 +600,9 @@ flowchart TB
 
 ### 6.1 快车道与慢车道
 
-索引扫描入口 `RelationFindReplTupleByIndexExt()`(`src/backend/executor/execReplication.c:189-288`)有一个关键参数 `skipduplicates`:PK/RI 索引扫描时为 true,**命中即取,不再比对**——唯一性约束已经担保了「索引键相等 ⇔ 同一行」。
+索引扫描入口 `RelationFindReplTupleByIndexExt()`(`src/backend/executor/execReplication.c:RelationFindReplTupleByIndexExt`)有一个关键参数 `skipduplicates`:PK/RI 索引扫描时为 true,**命中即取,不再比对**——唯一性约束已经担保了「索引键相等 ⇔ 同一行」。
 
-FULL 档的普通索引为 false,**每个索引命中都要过一遍全行比对**(`src/backend/executor/execReplication.c:225-239`):
+FULL 档的普通索引为 false,**每个索引命中都要过一遍全行比对**(`src/backend/executor/execReplication.c:RelationFindReplTupleByIndexExt`):
 
 ```c
 // src/backend/executor/execReplication.c:223-238
@@ -624,17 +624,17 @@ FULL 档的普通索引为 false,**每个索引命中都要过一遍全行比对
 			continue;
 ```
 
-快车道上还有一个补偿分支:索引报告 `xs_recheck`(有损索引,如 WITHOUT OVERLAPS 的 GiST)时,退回只比索引键列(`repl_index_key_equal()`,`src/backend/executor/execReplication.c:381-418`)。
+快车道上还有一个补偿分支:索引报告 `xs_recheck`(有损索引,如 WITHOUT OVERLAPS 的 GiST)时,退回只比索引键列(`repl_index_key_equal()`,`src/backend/executor/execReplication.c:repl_index_key_equal`)。
 
-全表扫那条路没有快车道,每一行都要比:`RelationFindReplTupleSeq()`(`src/backend/executor/execReplication.c:431-508`)逐行调同一个比对函数。
+全表扫那条路没有快车道,每一行都要比:`RelationFindReplTupleSeq()`(`src/backend/executor/execReplication.c:RelationFindReplTupleSeq`)逐行调同一个比对函数。
 
-`skipduplicates` 的取值如今由映射缓存里的 `idxisreplident` 直接给出,传进 `RelationFindReplTupleByIndexExt()`(`src/backend/replication/logical/worker.c:2985-2999`)。
+`skipduplicates` 的取值如今由映射缓存里的 `idxisreplident` 直接给出,传进 `RelationFindReplTupleByIndexExt()`(`src/backend/replication/logical/worker.c:FindReplTupleInLocalRel`)。
 
-老包装函数 `RelationFindReplTupleByIndex()` 还在,注释已标为 ABI 兼容的模拟层,「Do not call this version in new code」(`src/backend/executor/execReplication.c:289-307`)——路径的新旧在这里看得见。
+老包装函数 `RelationFindReplTupleByIndex()` 还在,注释已标为 ABI 兼容的模拟层,「Do not call this version in new code」(`src/backend/executor/execReplication.c:RelationFindReplTupleByIndex`)——路径的新旧在这里看得见。
 
 ### 6.2 比对本体:四条规则
 
-比对本体是 `tuples_equal()`(`src/backend/executor/execReplication.c:313-364`),值得整段读:
+比对本体是 `tuples_equal()`(`src/backend/executor/execReplication.c:tuples_equal`),值得整段读:
 
 ```c
 // src/backend/executor/execReplication.c:325-370
@@ -699,7 +699,7 @@ FULL 档的普通索引为 false,**每个索引命中都要过一遍全行比对
 
 ### 6.3 历史:这里曾经真的是字节比较
 
-PG 10 之前,订阅端的行比对用的是 `datumIsEqual()`。`src/backend/utils/adt/datum.c:206-216` 的注释今天还留着那个时代的警告:
+PG 10 之前,订阅端的行比对用的是 `datumIsEqual()`。`src/backend/utils/adt/datum.c` 的注释今天还留着那个时代的警告:
 
 ```c
 // src/backend/utils/adt/datum.c:206-216
@@ -724,7 +724,7 @@ PG 10 之前,订阅端的行比对用的是 `datumIsEqual()`。`src/backend/util
 
 ### 6.4 扫描键:同一套判等的另一张脸
 
-建索引扫描键时,等值操作符不是从类型缓存拿,而是从**索引的 opfamily** 拿(`build_replindex_scan_key()`,`src/backend/executor/execReplication.c:95-106`):
+建索引扫描键时,等值操作符不是从类型缓存拿,而是从**索引的 opfamily** 拿(`build_replindex_scan_key()`,`src/backend/executor/execReplication.c:build_replindex_scan_key`):
 
 ```c
 // src/backend/executor/execReplication.c:95-106
@@ -746,7 +746,7 @@ PG 10 之前,订阅端的行比对用的是 `datumIsEqual()`。`src/backend/util
 
 ## 7. 找不到行:LOG 一条,数据继续分叉
 
-比对失败的终点值得单独一节。UPDATE 的目标行在订阅端找不到时,apply **不报错、不重试、不停止**,只记一条 LOG 然后继续处理下一行(`src/backend/replication/logical/worker.c:2748-2761`):
+比对失败的终点值得单独一节。UPDATE 的目标行在订阅端找不到时,apply **不报错、不重试、不停止**,只记一条 LOG 然后继续处理下一行(`src/backend/replication/logical/worker.c:apply_handle_update_internal`):
 
 ```c
 // src/backend/replication/logical/worker.c:2748-2761
@@ -766,15 +766,15 @@ PG 10 之前,订阅端的行比对用的是 `datumIsEqual()`。`src/backend/util
 	}
 ```
 
-客户端 UPDATE 匹配 0 行是「0 rows affected」的正常;订阅端同一件事是 `update_missing` 日志外加**数据面分叉**:发布端改了,订阅端没改,且复制照常推进。七种冲突类型的可读名集中在 `ConflictTypeNames` 一张表里(`src/backend/replication/logical/conflict.c:26-35`)。
+客户端 UPDATE 匹配 0 行是「0 rows affected」的正常;订阅端同一件事是 `update_missing` 日志外加**数据面分叉**:发布端改了,订阅端没改,且复制照常推进。七种冲突类型的可读名集中在 `ConflictTypeNames` 一张表里(`conflict.c:ConflictTypeNames`)。
 
 `update_missing` 与 `delete_missing` 是本节的主角;`update_origin_differs` 与 `delete_origin_differs` 表示「行在但别人改过」;剩下三种(`insert_exists`、`update_exists`、`multiple_unique_conflicts`)是唯一冲突族。
 
-missing 的 DETAIL 文本只有一句:「Could not find the row to be updated.」/「Could not find the row to be deleted.」(`src/backend/replication/logical/conflict.c:265`、`:284`)。
+missing 的 DETAIL 文本只有一句:「Could not find the row to be updated.」/「Could not find the row to be deleted.」(`errdetail_apply_conflict()`、`conflict.c:errdetail_apply_conflict`)。
 
-错误码归到 `ERRCODE_T_R_SERIALIZATION_FAILURE`,与唯一冲突的 `ERRCODE_UNIQUE_VIOLATION` 分属两族(`src/backend/replication/logical/conflict.c:175-189`)——前者按可恢复对待,后者才中断 apply。
+错误码归到 `ERRCODE_T_R_SERIALIZATION_FAILURE`,与唯一冲突的 `ERRCODE_UNIQUE_VIOLATION` 分属两族(`src/backend/replication/logical/conflict.c:errcode_apply_conflict`)——前者按可恢复对待,后者才中断 apply。
 
-与之对照,另一类冲突「行在但改它的人 origin 不同」(`update_origin_differs`)也是 LOG(`src/backend/replication/logical/worker.c:2715-2732`)。真正 ERROR 中断 apply 的只有唯一索引冲突这类「写不进去」。
+与之对照,另一类冲突「行在但改它的人 origin 不同」(`update_origin_differs`)也是 LOG(`src/backend/replication/logical/worker.c:apply_handle_update_internal`)。真正 ERROR 中断 apply 的只有唯一索引冲突这类「写不进去」。
 
 FULL 档在这里的现实意义:全行比对把「把 A 行误认成 B 行」的概率压到最低(四档里只有它逐列验过整行),`update_missing` 大多是真的「订阅端少了一行」。但「找不到只记日志」意味着双向对账要靠外部建设,复制本身不会替你停下来。
 
@@ -782,7 +782,7 @@ FULL 档在这里的现实意义:全行比对把「把 A 行误认成 B 行」�
 
 ### 8.1 pg_dump:身份跟着表走,INDEX 档跟着索引走
 
-pg_dump 对四档的迁移分两类。DEFAULT 不输出(它就是默认);NOTHING 与 FULL 跟在表的 CREATE 后面,用 `ALTER TABLE ONLY ... REPLICA IDENTITY FULL` 表达(`src/bin/pg_dump/pg_dump.c:17888-17904`):
+pg_dump 对四档的迁移分两类。DEFAULT 不输出(它就是默认);NOTHING 与 FULL 跟在表的 CREATE 后面,用 `ALTER TABLE ONLY ... REPLICA IDENTITY FULL` 表达(`src/bin/pg_dump/pg_dump.c:dumpTableSchema`):
 
 ```c
 // src/bin/pg_dump/pg_dump.c:17888-17904
@@ -805,7 +805,7 @@ pg_dump 对四档的迁移分两类。DEFAULT 不输出(它就是默认);NOTHING
 	}
 ```
 
-INDEX 档被推迟到索引导出处,注释写明「If the index defines identity, we need to record that」——因为身份依赖的那把索引要先建出来(`src/bin/pg_dump/pg_dump.c:18301-18309`):
+INDEX 档被推迟到索引导出处,注释写明「If the index defines identity, we need to record that」——因为身份依赖的那把索引要先建出来(`src/bin/pg_dump/pg_dump.c:dumpIndex`):
 
 ```c
 // src/bin/pg_dump/pg_dump.c:18301-18309
@@ -853,7 +853,7 @@ DELETE 的对照更尖锐:PG FULL 档删一行,旧行(含打平的 10 MB 大字�
 
 **等值层**。订阅端匹配的语义两边也不同:
 
-| | PostgreSQL(FULL 档) | Oracle 生态(GoldenGate 类) |
+|  | PostgreSQL(FULL 档) | Oracle 生态(GoldenGate 类) |
 | --- | --- | --- |
 | 定位依据 | 旧元组,PK/RI 索引 → PG 16 起合格普通索引 → 全表扫 | 键值(redo 携带),PK/唯一索引/`KEYCOLS` 直查,否则全列键 |
 | 判等方式 | 候选行与旧元组逐列调等值操作符(第 6 节) | 键列相等即认定;全列键也只比键,不比 LOB |

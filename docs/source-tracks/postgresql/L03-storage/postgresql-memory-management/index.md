@@ -13,7 +13,7 @@ PostgreSQL 启动时申请的 `shared_buffers` 那一大段内存，其实只是
 3. **进程私有内存**：一份每个进程一份，进程释放各管各的。
 5. **内存算法**：私有内存又分三种玩法。
 
-今天我们就沿 `~/cwork/postgresql/src/backend/storage/ipc/shmem.c`、`src/backend/utils/mmgr/` 和 `src/backend/storage/buffer/`，把这三层拆给你看。
+今天我们就沿 `src/backend/storage/ipc/shmem.c`、`src/backend/utils/mmgr/` 和 `src/backend/storage/buffer/`，把这三层拆给你看。
 
 ---
 
@@ -470,7 +470,7 @@ typedef struct AllocBlockData {
   > 8K 的请求 → 直接 malloc 整块（不再 freelist 化）
 ```
 
-关键参数 `aset.c:103-110`：
+关键参数 `aset.c:ALLOC_BLOCKHDRSZ`：
 
 ```c
 #define ALLOC_BLOCKHDRSZ  MAXALIGN(sizeof(AllocBlockData))

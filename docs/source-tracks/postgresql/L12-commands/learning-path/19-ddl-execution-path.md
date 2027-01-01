@@ -32,11 +32,11 @@ difficulty: 3
 | 站点 | 干了什么 | 入口函数 | 源码位置 |
 | --- | --- | --- | --- |
 | 一 · 解析 | SQL 文本 → 语法树 → 语法分析后的 `Query` | `pg_analyze_and_rewrite_*` | `src/backend/parser/analyze.c` |
-| 二 · 分派 | 按节点类型把命令送进实现函数 | `ProcessUtility` | `src/backend/tcop/utility.c:499` |
-| 三 · 目录 | 写 `pg_class` / `pg_attribute` / `pg_type` | `DefineRelation` | `src/backend/commands/tablecmds.c:778` |
-| 四 · 文件 | 建关系文件、索引文件、TOAST 表 | `heap_create_with_catalog` | `src/backend/catalog/heap.c:1432` |
-| 五 · 依赖 | 记 `pg_depend`、记归属、级联删除 | `recordDependencyOn` | `src/backend/catalog/pg_depend.c:51` |
-| 六 · 提交 | WAL、锁释放、失效广播、待删文件清理 | `CommitTransaction` | `src/backend/access/transam/xact.c:2244` |
+| 二 · 分派 | 按节点类型把命令送进实现函数 | `ProcessUtility` | `src/backend/tcop/utility.c:ProcessUtility` |
+| 三 · 目录 | 写 `pg_class` / `pg_attribute` / `pg_type` | `DefineRelation` | `src/backend/commands/tablecmds.c:DefineRelation` |
+| 四 · 文件 | 建关系文件、索引文件、TOAST 表 | `heap_create_with_catalog` | `src/backend/catalog/heap.c:heap_create_with_catalog` |
+| 五 · 依赖 | 记 `pg_depend`、记归属、级联删除 | `recordDependencyOn` | `src/backend/catalog/pg_depend.c:recordDependencyOn` |
+| 六 · 提交 | WAL、锁释放、失效广播、待删文件清理 | `CommitTransaction` | `src/backend/access/transam/xact.c:CommitTransaction` |
 
 整体形状：
 
@@ -70,7 +70,7 @@ L08 那章讲得更细。
 ## 2 站点一：从 SQL 文本到解析树
 
 `RawStmt` 是语法分析的产物外层包装，定义在
-`src/include/nodes/parsenodes.h:2085`：
+`src/include/nodes/parsenodes.h:RawStmt`：
 
 ```c
 # src/include/nodes/parsenodes.h:2085-2093
@@ -95,12 +95,12 @@ typedef struct RawStmt
 
 | 语句 | 节点类型 | 位置 |
 | --- | --- | --- |
-| `CREATE TABLE` | `CreateStmt` | `src/include/nodes/parsenodes.h:2745` |
-| `ALTER TABLE` | `AlterTableStmt` | `src/include/nodes/parsenodes.h:2407` |
-| `CREATE FUNCTION` 等 | `DefineStmt` | `src/include/nodes/parsenodes.h:3243` |
-| `DROP` | `DropStmt` | `src/include/nodes/parsenodes.h:3329` |
-| `CREATE INDEX` | `IndexStmt` | `src/include/nodes/parsenodes.h:3451` |
-| `RENAME` | `RenameStmt` | `src/include/nodes/parsenodes.h:3631` |
+| `CREATE TABLE` | `CreateStmt` | `src/include/nodes/parsenodes.h:CreateStmt` |
+| `ALTER TABLE` | `AlterTableStmt` | `src/include/nodes/parsenodes.h:AlterTableStmt` |
+| `CREATE FUNCTION` 等 | `DefineStmt` | `src/include/nodes/parsenodes.h:DefineStmt` |
+| `DROP` | `DropStmt` | `src/include/nodes/parsenodes.h:DropStmt` |
+| `CREATE INDEX` | `IndexStmt` | `src/include/nodes/parsenodes.h:IndexStmt` |
+| `RENAME` | `RenameStmt` | `src/include/nodes/parsenodes.h:RenameStmt` |
 
 `CreateStmt` 的结构本身：
 
@@ -127,9 +127,9 @@ typedef struct CreateStmt
 ```
 
 而「这条语句是个 utility 命令」这个信息，落在两个普通 `Node *` 字段上：
-`Query.utilityStmt`（`src/include/nodes/parsenodes.h:141`，注释写着
+`Query.utilityStmt`（`src/include/nodes/parsenodes.h:utilityStmt`，注释写着
 「non-null if commandType == CMD_UTILITY」）与
-`PlannedStmt.utilityStmt`（`src/include/nodes/plannodes.h:132`）。
+`PlannedStmt.utilityStmt`（`src/include/nodes/plannodes.h:utilityStmt`）。
 
 PG 17 及更早的版本里，这些字段装的是一个 `UtilityStmt` 包装节点，语句本体
 藏在它的联合体成员里。PG 18 把这层壳拆掉了，于是分派代码从
@@ -138,9 +138,9 @@ PG 17 及更早的版本里，这些字段装的是一个 `UtilityStmt` 包装�
 
 ## 3 站点二：命令分派
 
-分派从 Portal 开始。`PortalRun`（`src/backend/tcop/pquery.c:689`）按
+分派从 Portal 开始。`PortalRun`（`src/backend/tcop/pquery.c:PortalRun`）按
 `portal->strategy` 分流，utility 语句走 `PortalRunUtility`
-（`src/backend/tcop/pquery.c:1126`），它最后调的就是 `ProcessUtility`：
+（`src/backend/tcop/pquery.c:PortalRunUtility`），它最后调的就是 `ProcessUtility`：
 
 ```c
 // src/backend/tcop/pquery.c:1157-1164
@@ -157,7 +157,7 @@ PG 17 及更早的版本里，这些字段装的是一个 `UtilityStmt` 包装�
 注意第三个实参 `(portal->cplan != NULL)`——语句来自计划缓存时要保护解析树，
 不被后续的改写破坏。
 
-分派的入口是 `ProcessUtility`，`src/backend/tcop/utility.c:499`：
+分派的入口是 `ProcessUtility`，`src/backend/tcop/utility.c:ProcessUtility`：
 
 ```c
 // src/backend/tcop/utility.c:499-526
@@ -192,16 +192,16 @@ ProcessUtility(PlannedStmt *pstmt,
 ```
 
 第一件事是给扩展留一个口子：`ProcessUtility_hook` 是一个全局函数指针
-（`src/include/tcop/utility.h:78`），装了它的扩展会先拿到控制权，
+（`src/include/tcop/utility.h:ProcessUtility_hook`），装了它的扩展会先拿到控制权，
 通常再调 `standard_ProcessUtility`。
 
-`standard_ProcessUtility` 在 `src/backend/tcop/utility.c:543`。它的骨架是三步：
+`standard_ProcessUtility` 在 `src/backend/tcop/utility.c:standard_ProcessUtility`。它的骨架是三步：
 
 1. 需要时复制解析树（只读树场景），然后取出 `parsetree = pstmt->utilityStmt;`
-   （`src/backend/tcop/utility.c:571`）；
+   （`src/backend/tcop/utility.c:standard_ProcessUtility`）；
 2. 用 `ClassifyUtilityCommandAsReadOnly` 判定这条命令在只读事务、并行模式、
-   恢复模式下是否被允许（`src/backend/tcop/utility.c:574`）；
-3. `switch (nodeTag(parsetree))` 按节点类型分派（`src/backend/tcop/utility.c:592`）。
+   恢复模式下是否被允许；
+3. `switch (nodeTag(parsetree))` 按节点类型分派。
 
 第 2 步的代码值得单独看一眼：
 
@@ -228,17 +228,17 @@ ProcessUtility(PlannedStmt *pstmt,
 ```
 
 这三道闸门是 DDL 的第一层边界。DDL 全部被归类成读写命令
-（`src/backend/tcop/utility.c:111-113` 的注释写得很直白：
+（`src/backend/tcop/utility.c:CommandIsReadOnly` 的注释写得很直白：
 「For now, treat all utility commands as read/write」），所以
-`PreventCommandIfParallelMode`（`src/backend/tcop/utility.c:422`）会拦住
+`PreventCommandIfParallelMode`（`src/backend/tcop/utility.c:PreventCommandIfParallelMode`）会拦住
 并行模式下的 DDL。
 
 ### 1 快路径与慢路径
 
-不是所有 utility 命令都走 `ProcessUtilitySlow`（`src/backend/tcop/utility.c:1092`）。
+不是所有 utility 命令都走 `ProcessUtilitySlow`（`src/backend/tcop/utility.c:ProcessUtilitySlow`）。
 慢路径的存在只为事件触发器（event trigger）——需要「DDL 命令开始」与
 「DDL 命令结束」两个时刻的事件触发器才有快路径之外的那套基础设施。
-`src/backend/tcop/utility.c:960` 上方那段注释解释了为什么这个划分不只是性能问题：
+`src/backend/tcop/utility.c:standard_ProcessUtility` 上方那段注释解释了为什么这个划分不只是性能问题：
 `START TRANSACTION` 这类命令不能触发事件触发器代码，因为事件触发器缓存的刷新
 要求处在一个有效事务里。
 
@@ -275,11 +275,11 @@ ProcessUtility(PlannedStmt *pstmt,
 			case T_CreateStmt:
 ```
 
-`EventTriggerDDLCommandStart(parsetree)` 在 `src/backend/tcop/utility.c:1116`，
-之后才是 `switch (nodeTag(parsetree))`（`src/backend/tcop/utility.c:1118`）。
+`EventTriggerDDLCommandStart(parsetree)` 在 `src/backend/tcop/utility.c:ProcessUtilitySlow`，
+之后才是 `switch (nodeTag(parsetree))`。
 
 快路径的例子是 `DROP` 与 `RENAME`：先问一句「这个对象类型支持事件触发器吗」，
-不支持就直接做，支持才转慢路径（`src/backend/tcop/utility.c:977-988`）。
+不支持就直接做，支持才转慢路径（`src/backend/tcop/utility.c:standard_ProcessUtility`）。
 
 ### 2 几个分支长什么样
 
@@ -328,12 +328,12 @@ ProcessUtility(PlannedStmt *pstmt,
 
 ```
 
-注意它做的第一件事是 `transformCreateStmt`（`src/backend/tcop/utility.c:1143`）——
+注意它做的第一件事是 `transformCreateStmt`（`src/backend/tcop/utility.c:ProcessUtilitySlow`）——
 语法分析在这一步才真正做（把 `ColumnDef` 里的裸字符串变成类型 OID、
 把表达式变成 `Node` 树）。所以 DDL 的「解析」与普通查询的「解析」是同一套
 分析器，只是分析完之后走向不同。
 
-`ALTER TABLE` 的分支在 `src/backend/tcop/utility.c:1271`：
+`ALTER TABLE` 的分支在 `src/backend/tcop/utility.c:ProcessUtilitySlow`：
 
 ```c
 // src/backend/tcop/utility.c:1271-1303
@@ -376,7 +376,7 @@ ProcessUtility(PlannedStmt *pstmt,
 `relid = AlterTableLookupRelation(atstmt, lockmode);`。锁级别是在动手改之前
 统一算出来的，锁也在那时就拿到了——不是改到哪儿才锁到哪儿。
 
-`CREATE INDEX` 的分支在 `src/backend/tcop/utility.c:1456`：
+`CREATE INDEX` 的分支在 `src/backend/tcop/utility.c:ProcessUtilitySlow`：
 
 ```c
 // src/backend/tcop/utility.c:1456-1466
@@ -410,15 +410,15 @@ ProcessUtility(PlannedStmt *pstmt,
 				break;
 ```
 
-`ExecDropStmt`（`src/backend/tcop/utility.c:2011`）再按对象类型分流：
-关系类走 `RemoveRelations`（`src/backend/commands/tablecmds.c:1560`），
+`ExecDropStmt`（`src/backend/tcop/utility.c:ExecDropStmt`）再按对象类型分流：
+关系类走 `RemoveRelations`（`src/backend/commands/tablecmds.c:RemoveRelations`），
 其它对象走 `RemoveObjects`。
 
 ### 3 ALTER TABLE 的子命令会绕回来
 
 `ALTER TABLE ... ADD CONSTRAINT ... USING INDEX` 这类命令会在处理过程中
 生成新的 utility 命令。PG 为此准备了一条回跳路径：
-`ProcessUtilityForAlterTable`（`src/backend/tcop/utility.c:1975`）。
+`ProcessUtilityForAlterTable`（`src/backend/tcop/utility.c:ProcessUtilityForAlterTable`）。
 
 ```c
 // src/backend/tcop/utility.c:1974-2005
@@ -466,9 +466,9 @@ ProcessUtilityForAlterTable(Node *stmt, AlterTableUtilityContext *context)
 
 **先看事实**：PG 18 的节点支持代码是**自动生成**的。生成器
 `src/backend/nodes/gen_node_support.pl` 的输入文件表在
-`src/backend/nodes/gen_node_support.pl:53`，其中就有 `nodes/parsenodes.h`；
+`src/backend/nodes/gen_node_support.pl`，其中就有 `nodes/parsenodes.h`；
 而「只生成 nodetag、不生成读写函数」的白名单在
-`src/backend/nodes/gen_node_support.pl:83`，里面没有 `parsenodes.h`。
+`src/backend/nodes/gen_node_support.pl`，里面没有 `parsenodes.h`。
 所以住在 `parsenodes.h` 里的节点类型会拿到完整的拷贝、比较、读、写支持：
 
 ```perl
@@ -495,8 +495,8 @@ foreach my $n (@node_types)
 	  unless $no_read;
 ```
 
-生成结果直接接进 `src/backend/nodes/readfuncs.c:256`（`#include "readfuncs.funcs.c"`）
-与 `src/backend/nodes/outfuncs.c:379`（`#include "outfuncs.funcs.c"`）。
+生成结果直接接进 `src/backend/nodes/readfuncs.c`（`#include "readfuncs.funcs.c"`）
+与 `src/backend/nodes/outfuncs.c`（`#include "outfuncs.funcs.c"`）。
 
 **怎么自己验**：把生成器跑一遍看产物即可。REL_18_7 上跑完，
 `readfuncs.funcs.c` 里出现了 `_readCreateStmt`、`_readAlterTableStmt`、
@@ -504,7 +504,7 @@ foreach my $n (@node_types)
 `outfuncs.funcs.c` 里出现了 `_outCreateStmt`、`_outAlterTableStmt`。
 也就是说：**PG 18 的 DDL 解析树能被写成字符串再读回来**。
 
-那谁真的用这份能力？看 `src/backend/nodes/README:25-32` 写下的规矩：
+那谁真的用这份能力？看 `src/backend/nodes/README` 写下的规矩：
 
 ```text
 // src/backend/nodes/README:20-32
@@ -536,9 +536,9 @@ statements are almost entirely unsupported.
 
 | 理由 | PG 18 的实际情况 | 证据 |
 | --- | --- | --- |
-| 并行 DDL | 并行模式直接禁止 DDL，不需要序列化 | `src/backend/tcop/utility.c:576-586` |
-| 逻辑复制 DDL | `pgoutput` 不解码 DDL，只发变更与消息 | `src/backend/replication/pgoutput/pgoutput.c:1482` |
-| 两阶段提交 | 2PC 状态文件里**没有查询文本** | `src/backend/access/transam/twophase.c:956-970` |
+| 并行 DDL | 并行模式直接禁止 DDL，不需要序列化 | `src/backend/tcop/utility.c:standard_ProcessUtility` |
+| 逻辑复制 DDL | `pgoutput` 不解码 DDL，只发变更与消息 | `src/backend/replication/pgoutput/pgoutput.c:pgoutput_change` |
+| 两阶段提交 | 2PC 状态文件里**没有查询文本** | `src/backend/access/transam/twophase.c` |
 
 两阶段提交那条尤其值得展开，因为很多人以为 `PREPARE TRANSACTION` 会把
 语句存下来以便崩溃后重放。实际的状态文件格式是：
@@ -571,7 +571,7 @@ statements are almost entirely unsupported.
 能力补齐，等于把这件事从「扩展自己写 `ReadFuncs`」变成「直接用生成的那套」。
 
 顺带说一句 PG 18 节点化带来的另一个副产品：`UtilityContainsQuery`
-（`src/backend/tcop/utility.c:2195`）用来从一条 utility 语句里**挖出**内嵌的
+（`src/backend/tcop/utility.c:UtilityContainsQuery`）用来从一条 utility 语句里**挖出**内嵌的
 查询。
 
 ```c
@@ -618,9 +618,9 @@ utility 节点里，这段代码负责一路钻到非 utility 的那个 `Query`�
 
 | 原语 | 位置 | 干什么 |
 | --- | --- | --- |
-| `CatalogTupleInsert` | `src/backend/catalog/indexing.c:233` | 插入一行并同步所有索引 |
-| `CatalogTupleUpdate` | `src/backend/catalog/indexing.c:313` | 按 TID 更新一行并同步索引 |
-| `CatalogTupleDelete` | `src/backend/catalog/indexing.c:365` | 删一行 |
+| `CatalogTupleInsert` | `src/backend/catalog/indexing.c:CatalogTupleInsert` | 插入一行并同步所有索引 |
+| `CatalogTupleUpdate` | `src/backend/catalog/indexing.c:CatalogTupleUpdate` | 按 TID 更新一行并同步索引 |
+| `CatalogTupleDelete` | `src/backend/catalog/indexing.c:CatalogTupleDelete` | 删一行 |
 
 插入：
 
@@ -679,7 +679,7 @@ CatalogTupleDelete(Relation heapRel, ItemPointer tid)
 `VACUUM` 清理——索引里那条指向已删元组的条目，在 VACUUM 跑到之前还留在那儿，
 但没人会去用它。
 
-索引同步在 `CatalogIndexInsert`（`src/backend/catalog/indexing.c:75`），
+索引同步在 `CatalogIndexInsert`（`src/backend/catalog/indexing.c:CatalogIndexInsert`），
 其中有一处 HOT 短路：
 
 ```c
@@ -708,14 +708,14 @@ HOT（heap-only tuple）行的索引项在主索引里是多余的，所以直�
 ## 6 目录改动与文件改动：谁先谁后
 
 这是本章最容易被含糊过去的一点。`heap_create_with_catalog`
-（`src/backend/catalog/heap.c:1432`）的内部顺序是：
+（`src/backend/catalog/heap.c:heap_create_with_catalog`）的内部顺序是：
 
-1. **先建文件**：`heap_create`（`src/backend/catalog/heap.c:1624`）；
-2. 再写 `pg_type` 行：`AddNewRelationType`（`src/backend/catalog/heap.c:1673`）；
-3. 再写 `pg_class` 行：`AddNewRelationTuple`（`src/backend/catalog/heap.c:1738`）；
-4. 再写 `pg_attribute` 行：`AddNewAttributeTuples`（`src/backend/catalog/heap.c:1767`）；
-5. 再记依赖：`src/backend/catalog/heap.c:1784-1828`；
-6. 最后触发创建后钩子：`InvokeObjectPostCreateHookArg`（`src/backend/catalog/heap.c:1831`）。
+1. **先建文件**：`heap_create`（`src/backend/catalog/heap.c:heap_create_with_catalog`）；
+2. 再写 `pg_type` 行：`AddNewRelationType`；
+3. 再写 `pg_class` 行：`AddNewRelationTuple`；
+4. 再写 `pg_attribute` 行：`AddNewAttributeTuples`；
+5. 再记依赖：`heap_create_with_catalog()`；
+6. 最后触发创建后钩子：`InvokeObjectPostCreateHookArg`。
 
 第一步的注释把「先建文件」的理由写得很直白：
 
@@ -752,7 +752,7 @@ HOT（heap-only tuple）行的索引项在主索引里是多余的，所以直�
 注意那句「If we fail further down, it's the smgr's responsibility to remove the disk file again.」
 ——**回滚时文件由 smgr 负责清理**，不是由 `heap_create_with_catalog` 自己撤销。
 smgr 维护一份「待删文件清单」，事务提交或回滚的收尾阶段才真正处理
-（`smgrDoPendingDeletes`，`src/backend/access/transam/xact.c:2469`）。
+（`smgrDoPendingDeletes`，`src/backend/access/transam/xact.c:CommitTransaction`）。
 
 第三、四步则是目录行：
 
@@ -897,7 +897,7 @@ sequenceDiagram
 
 `ALTER TABLE` 比 `CREATE TABLE` 复杂得多，因为它要处理「一堆子命令可能互相
 影响」的情况。PG 的做法是分成三个阶段，调度函数是 `ATController`
-（`src/backend/commands/tablecmds.c:4892`）：
+（`src/backend/commands/tablecmds.c:ATController`）：
 
 ```c
 // src/backend/commands/tablecmds.c:4892-4915
@@ -931,9 +931,9 @@ ATController(AlterTableStmt *parsetree,
 
 | 阶段 | 函数 | 干什么 |
 | --- | --- | --- |
-| 一 · 考察 | `ATPrepCmd`（`src/backend/commands/tablecmds.c:4927`） | 检查命令、算锁级别、做权限检查、排工作队列 |
-| 二 · 改目录 | `ATRewriteCatalogs`（`src/backend/commands/tablecmds.c:5323`） | 分多趟改系统目录 |
-| 三 · 改数据 | `ATRewriteTables`（`src/backend/commands/tablecmds.c:5872`） | 需要时重写整张表 |
+| 一 · 考察 | `ATPrepCmd`（`src/backend/commands/tablecmds.c:ATPrepCmd`） | 检查命令、算锁级别、做权限检查、排工作队列 |
+| 二 · 改目录 | `ATRewriteCatalogs`（`src/backend/commands/tablecmds.c:ATRewriteCatalogs`） | 分多趟改系统目录 |
+| 三 · 改数据 | `ATRewriteTables`（`src/backend/commands/tablecmds.c:ATRewriteTables`） | 需要时重写整张表 |
 
 阶段二为什么要分多趟？因为子命令之间有依赖：`ALTER COLUMN TYPE` 改了列类型，
 那么引用该列的外键约束就得重建，而重建外键属于「加约束」那一趟。
@@ -964,10 +964,10 @@ typedef enum AlterTablePass
 
 注意枚举里每一项后面那段注释——`AT_PASS_DROP` 在最前，`AT_PASS_MISC` 在最后。
 **工作只能往后传播**，不能往前：`ATRewriteCatalogs` 的主循环
-（`src/backend/commands/tablecmds.c:5335`）就是一个从 0 到 `AT_NUM_PASSES` 的
+（`src/backend/commands/tablecmds.c:ATRewriteCatalogs`）就是一个从 0 到 `AT_NUM_PASSES` 的
 for 循环，每一趟遍历所有待改的表。
 
-阶段一排出来的队列存在 `AlteredTableInfo` 里（`src/backend/commands/tablecmds.c:171`）。
+阶段一排出来的队列存在 `AlteredTableInfo` 里（`src/backend/commands/tablecmds.c:AlteredTableInfo`）。
 这个结构体是理解 ALTER TABLE 的钥匙：
 
 | 字段 | 含义 |
@@ -984,7 +984,7 @@ for 循环，每一趟遍历所有待改的表。
 
 ## 8 锁：ALTER TABLE 拿什么锁
 
-锁级别在 `AlterTableGetLockLevel`（`src/backend/commands/tablecmds.c:4630`）里
+锁级别在 `AlterTableGetLockLevel`（`src/backend/commands/tablecmds.c:AlterTableGetLockLevel`）里
 统一算出：
 
 ```c
@@ -1016,7 +1016,7 @@ AlterTableGetLockLevel(List *cmds)
 				break;
 ```
 
-函数的初值是 `ShareUpdateExclusiveLock`（`src/backend/commands/tablecmds.c:4636`），
+函数的初值是 `ShareUpdateExclusiveLock`（`src/backend/commands/tablecmds.c:AlterTableGetLockLevel`），
 然后逐个子命令往上抬。抬到 `AccessExclusiveLock` 的有这几类：
 
 | 子命令 | 锁 | 源码注释给的理由 |
@@ -1051,10 +1051,10 @@ PG 11 引入了**缺失值（missing value）** 机制。核心思路：默认�
 表达式**，那就把它算出来存进系统目录，查询时在读元组的过程中「虚拟地」
 补上，不碰数据文件。
 
-`pg_attribute` 里为此加了两个字段：`atthasmissing`（`src/include/catalog/pg_attribute.h:129`）
-与 `attmissingval`（`src/include/catalog/pg_attribute.h:184`）。
+`pg_attribute` 里为此加了两个字段：`atthasmissing`（`src/include/catalog/pg_attribute.h:CATALOG`）
+与 `attmissingval`。
 
-判定逻辑在 `ATExecAddColumn`（`src/backend/commands/tablecmds.c:7793`）里：
+判定逻辑在 `ATExecAddColumn`（`src/backend/commands/tablecmds.c:ATExecAddColumn`）里：
 
 ```c
 // src/backend/commands/tablecmds.c:8126-8170
@@ -1119,7 +1119,7 @@ PG 11 引入了**缺失值（missing value）** 机制。核心思路：默认�
 PG 依然重写整张表**。这是实践中容易踩的一脚。
 
 缺失值写进目录的动作在 `StoreAttrMissingVal`
-（`src/backend/catalog/heap.c:2378`）：
+（`src/backend/catalog/heap.c:StoreAttrMissingVal`）：
 
 ```c
 // src/backend/catalog/heap.c:2378-2424
@@ -1176,7 +1176,7 @@ StoreAttrMissingVal(Relation rel, AttrNumber attnum, Datum missingval)
 同时把 `atthasmissing` 置真，最后用 `CatalogTupleUpdate` 写回 `pg_attribute`。
 
 反过来，重写发生时要把缺失值清掉——否则新表里每行都真的有值，
-缺失值机制就多余了。`RelationClearMissing`（`src/backend/catalog/heap.c:2312`）
+缺失值机制就多余了。`RelationClearMissing`（`src/backend/catalog/heap.c:RelationClearMissing`）
 做这件事：
 
 ```c
@@ -1193,7 +1193,7 @@ StoreAttrMissingVal(Relation rel, AttrNumber attnum, Datum missingval)
 
 ```
 
-`ATExecAlterColumnType`（`src/backend/commands/tablecmds.c:15378`）在开始
+`ATExecAlterColumnType`（`src/backend/commands/tablecmds.c:ATExecAlterColumnType`）在开始
 改类型前，如果这一趟要重写，就先清一遍：
 
 ```c
@@ -1218,7 +1218,7 @@ StoreAttrMissingVal(Relation rel, AttrNumber attnum, Datum missingval)
 不兼容的话，PG 会把旧列的数据用转换函数填进新列。转换函数可能失败，
 所以 PG 先扫一遍全表验证转换是否可行，再重写。两次全表扫描。
 这个验证过程在 `ATPostAlterTypeCleanup`
-（`src/backend/commands/tablecmds.c:16152`）的注释里能看出轮廓：
+（`src/backend/commands/tablecmds.c:ATPostAlterTypeCleanup`）的注释里能看出轮廓：
 
 ```c
 // src/backend/commands/tablecmds.c:16160-16182
@@ -1254,7 +1254,7 @@ StoreAttrMissingVal(Relation rel, AttrNumber attnum, Datum missingval)
 ## 10 需要重写时：make_new_heap 到 finish_heap_swap
 
 当 `tab->rewrite` 非零时，阶段三要做一次完整的表重写。判定在
-`src/backend/commands/tablecmds.c:5921`：
+`src/backend/commands/tablecmds.c:ATRewriteTables`：
 
 ```c
 // src/backend/commands/tablecmds.c:5910-5922
@@ -1275,9 +1275,9 @@ StoreAttrMissingVal(Relation rel, AttrNumber attnum, Datum missingval)
 
 重写分三步：
 
-1. `make_new_heap`（`src/backend/commands/cluster.c:705`）建一张**新表**；
-2. `ATRewriteTable`（`src/backend/commands/tablecmds.c:6162`）把数据搬过去；
-3. `finish_heap_swap`（`src/backend/commands/cluster.c:1445`）交换两个关系的
+1. `make_new_heap`（`src/backend/commands/cluster.c:make_new_heap`）建一张**新表**；
+2. `ATRewriteTable`（`src/backend/commands/tablecmds.c:ATRewriteTable`）把数据搬过去；
+3. `finish_heap_swap`（`src/backend/commands/cluster.c:finish_heap_swap`）交换两个关系的
    物理文件，重建索引，丢掉旧表。
 
 第一步建新表时用的名字很特别：
@@ -1324,12 +1324,12 @@ StoreAttrMissingVal(Relation rel, AttrNumber attnum, Datum missingval)
 	/*
 ```
 
-`swap_relation_files`（`src/backend/commands/cluster.c:1063`）交换的是
+`swap_relation_files`（`src/backend/commands/cluster.c:swap_relation_files`）交换的是
 **物理文件**，不是目录行——`pg_class` 里那两行的 `relfilenode` 字段被对调。
-之后 `reindex_relation`（`src/backend/catalog/index.c:3977`）重建索引
+之后 `reindex_relation`（`src/backend/catalog/index.c:reindex_relation`）重建索引
 （因为索引文件也换了位置）。
 
-整个过程被 `src/backend/commands/tablecmds.c:6018-6041` 这段 orchestrate：
+整个过程被 `src/backend/commands/tablecmds.c:ATRewriteTables` 这段 orchestrate：
 
 ```c
 // src/backend/commands/tablecmds.c:6018-6041
@@ -1371,7 +1371,7 @@ TOAST、索引重建等一堆麻烦，PG 选了更简单也更贵的那条路。
 `DROP TABLE t` 会把 `t` 的索引、`t` 自增列的序列、依赖 `t` 的视图一起带走。
 这些关系记在 `pg_depend` 表里。
 
-表结构定义在 `src/include/catalog/pg_depend.h:42`：
+表结构定义在 `src/include/catalog/pg_depend.h:CATALOG`：
 
 ```c
 # src/include/catalog/pg_depend.h:42-65
@@ -1405,7 +1405,7 @@ CATALOG(pg_depend,2608,DependRelationId)
 后三个（`refclassid`、`refobjid`、`refobjsubid`）标识**被依赖者**，
 `deptype` 说明关系的性质。
 
-关系性质有七种，定义在 `src/include/catalog/dependency.h:31`：
+关系性质有七种，定义在 `src/include/catalog/dependency.h:DependencyType`：
 
 ```c
 # src/include/catalog/dependency.h:31-40
@@ -1435,7 +1435,7 @@ typedef enum DependencyType
 
 **`DEPENDENCY_AUTO` 是「DROP TABLE 自动删索引」的实现**。索引建在表上时，
 会记一条 AUTO 依赖到表。索引自己记依赖的地方在
-`src/backend/catalog/index.c:1145`：
+`src/backend/catalog/index.c:index_create`：
 
 ```c
 // src/backend/catalog/index.c:1145-1160
@@ -1457,16 +1457,16 @@ typedef enum DependencyType
 		}
 ```
 
-这行 `recordDependencyOnSingleRelExpr`（`src/backend/catalog/dependency.c:1634`）
+这行 `recordDependencyOnSingleRelExpr`（`src/backend/catalog/dependency.c:recordDependencyOnSingleRelExpr`）
 记的是「索引整体依赖这张表」——所以表没了，索引也就没了。
 
 序列的归属同理：`CREATE SEQUENCE ... OWNED BY t.c` 记的是序列对**列**的依赖，
 普通序列用 `DEPENDENCY_AUTO`、自增列的序列用 `DEPENDENCY_INTERNAL`
-（`src/backend/commands/sequence.c:1612`、`:1706`）。列是表的一部分，
+（`process_owned_by()`、`src/backend/commands/sequence.c:process_owned_by`）。列是表的一部分，
 所以表被删时列也没了，序列跟着走。
 
 而**角色的归属关系不在 `pg_depend` 里**——它在 `pg_shdepend`，
-类型是 `SHARED_DEPENDENCY_OWNER`（`src/include/catalog/dependency.h:80`）。
+类型是 `SHARED_DEPENDENCY_OWNER`（`src/include/catalog/dependency.h:SHARED_DEPENDENCY_OWNER`）。
 `pg_shdepend` 是共享对象的依赖表，与 `pg_depend` 是两套。
 
 依赖关系图：
@@ -1485,8 +1485,8 @@ graph TD
 ```
 
 写入依赖的入口是 `recordDependencyOn`
-（`src/backend/catalog/pg_depend.c:51`）与它的批量版本
-`recordMultipleDependencies`（`src/backend/catalog/pg_depend.c:63`）：
+（`src/backend/catalog/pg_depend.c:recordDependencyOn`）与它的批量版本
+`recordMultipleDependencies`（`src/backend/catalog/pg_depend.c:recordMultipleDependencies`）：
 
 ```c
 // src/backend/catalog/pg_depend.c:51-96
@@ -1545,7 +1545,7 @@ recordMultipleDependencies(const ObjectAddress *depender,
 
 删除一个对象时，PG 要先算出「有哪些东西依赖它」，再决定能不能删、
 要不要连带删。这套逻辑在 `performDeletion`
-（`src/backend/catalog/dependency.c:273`）：
+（`src/backend/catalog/dependency.c:performDeletion`）：
 
 ```c
 // src/backend/catalog/dependency.c:273-320
@@ -1601,10 +1601,10 @@ performDeletion(const ObjectAddress *object,
 
 四步：
 
-1. 打开 `pg_depend`（`src/backend/catalog/dependency.c:283`）——整次操作只开一次，
+1. 打开 `pg_depend`（`src/backend/catalog/dependency.c:performDeletion`）——整次操作只开一次，
    后面所有递归步骤共用这个 `Relation` 指针；
-2. `AcquireDeletionLock`（`src/backend/catalog/dependency.c:1496`）拿删除锁；
-3. `findDependentObjects`（`src/backend/catalog/dependency.c:432`）递归找出全部
+2. `AcquireDeletionLock`（`src/backend/catalog/dependency.c:AcquireDeletionLock`）拿删除锁；
+3. `findDependentObjects`（`src/backend/catalog/dependency.c:findDependentObjects`）递归找出全部
    依赖者；
 4. `reportDependentObjects` 检查 `RESTRICT` 还是 `CASCADE`，然后
    `deleteObjectsInList` 真正删。
@@ -1638,7 +1638,7 @@ deletion order.」——**依赖者排在被依赖者前面**，所以删除顺�
 先删视图，再删表。
 
 真正删除单个对象的是 `deleteOneObject`
-（`src/backend/catalog/dependency.c:1246`）：
+（`src/backend/catalog/dependency.c:deleteOneObject`）：
 
 ```c
 // src/backend/catalog/dependency.c:1246-1280
@@ -1681,7 +1681,7 @@ deleteOneObject(const ObjectAddress *object, Relation *depRel, int flags)
 
 顺序也讲究：先调 `doDeletion` 把对象本身删掉，再删它在 `pg_depend` 里作为
 依赖者的那些记录。注释解释了并发删除场景下为什么必须这个顺序
-（`src/backend/catalog/dependency.c:1268-1273`）：并发删除会在内部提交事务，
+（`src/backend/catalog/dependency.c:deleteOneObject`）：并发删除会在内部提交事务，
 放在 `doDeletion` 之前的改动会被提前提交，一旦删除失败就收不回来了。
 
 若 v2 读 v1，v1 又读 t，删除 t 会影响谁？在[级联删除](/labs/postgresql/#drop)里先选 RESTRICT，看看失败后索引还在不在。
@@ -1690,8 +1690,8 @@ deleteOneObject(const ObjectAddress *object, Relation *depRel, int flags)
 
 把 11 与 12 合起来看：
 
-1. `DROP TABLE t` → `ExecDropStmt`（`src/backend/tcop/utility.c:2011`）
-   → `RemoveRelations`（`src/backend/commands/tablecmds.c:1560`）；
+1. `DROP TABLE t` → `ExecDropStmt`（`src/backend/tcop/utility.c:ExecDropStmt`）
+   → `RemoveRelations`（`src/backend/commands/tablecmds.c:RemoveRelations`）；
 2. `RemoveRelations` 先把所有要删的关系**一次性收集起来**，
    然后在**一次** `performMultipleDeletions` 里删。源码注释写明了原因：
 
@@ -1730,7 +1730,7 @@ on another.」——先收集再统一删，避免自己依赖自己导致 `REST
 DDL 也走 WAL，这一点常被忽略。
 
 **写文件时**：新建关系文件的第一页要写 WAL，入口是 `log_newpage`
-（`src/backend/access/transam/xloginsert.c:1148`）：
+（`src/backend/access/transam/xloginsert.c:log_newpage`）：
 
 ```c
 // src/backend/access/transam/xloginsert.c:1147-1172
@@ -1764,21 +1764,21 @@ log_newpage(RelFileLocator *rlocator, ForkNumber forknum, BlockNumber blkno,
 
 `REGBUF_FORCE_IMAGE` 表示这条记录带的是**整页镜像**——因为新文件的内容
 不能靠增量重放推出来，只能整页写进 WAL。同一批页写进一条 WAL 记录用的是
-`log_newpage_range`（`src/backend/access/transam/xloginsert.c:1275`）。
+`log_newpage_range`（`src/backend/access/transam/xloginsert.c:log_newpage_range`）。
 
-**提交时**：`CommitTransaction`（`src/backend/access/transam/xact.c:2244`）
+**提交时**：`CommitTransaction`（`src/backend/access/transam/xact.c:CommitTransaction`）
 的顺序把「目录改动」与「文件改动」绑成一体：
 
-| 步骤 | 位置 | 干什么 |
-| --- | --- | --- |
-| 延迟触发器 | `src/backend/access/transam/xact.c:2273` | 跑 `ON DELETE` 之类的延迟约束 |
-| `PreCommit_on_commit_actions` | `src/backend/access/transam/xact.c:2327` | 处理 `ON COMMIT` 动作 |
-| `smgrDoPendingSyncs` | `src/backend/access/transam/xact.c:2334` | 把本次事务里**没写 WAL** 的文件同步落盘 |
-| `RecordTransactionCommit` | `src/backend/access/transam/xact.c:2381` | 写提交记录，XID 在 `pg_xact` 里标为已提交 |
-| `ProcArrayEndTransaction` | `src/backend/access/transam/xact.c:2405` | 从活动事务数组里摘掉 |
-| `AtEOXact_Inval` | `src/backend/access/transam/xact.c:2449` | 广播目录失效消息 |
-| 释放锁 | `src/backend/access/transam/xact.c:2453` | 释放本事务持有的所有锁 |
-| `smgrDoPendingDeletes` | `src/backend/access/transam/xact.c:2469` | 真正删掉待删文件 |
+| 步骤 | 干什么 |
+| --- | --- |
+| 延迟触发器 | 跑 `ON DELETE` 之类的延迟约束 |
+| `PreCommit_on_commit_actions` | 处理 `ON COMMIT` 动作 |
+| `smgrDoPendingSyncs` | 把本次事务里**没写 WAL** 的文件同步落盘 |
+| `RecordTransactionCommit` | 写提交记录，XID 在 `pg_xact` 里标为已提交 |
+| `ProcArrayEndTransaction` | 从活动事务数组里摘掉 |
+| `AtEOXact_Inval` | 广播目录失效消息 |
+| 释放锁 | 释放本事务持有的所有锁 |
+| `smgrDoPendingDeletes` | 真正删掉待删文件 |
 
 其中第 3 步是 DDL 特有的关注点：
 
@@ -1906,16 +1906,16 @@ sequenceDiagram
 
 | 钩子 | 声明位置 | 粒度 | 能看到什么 |
 | --- | --- | --- | --- |
-| `ProcessUtility_hook` | `src/include/tcop/utility.h:78` | **每条命令** | 命令的完整解析树、执行结果 |
-| `object_access_hook` | `src/include/catalog/objectaccess.h:140` | **每个对象事件** | 对象 OID、对象类型、创建/删除/修改事件 |
+| `ProcessUtility_hook` | `src/include/tcop/utility.h:ProcessUtility_hook` | **每条命令** | 命令的完整解析树、执行结果 |
+| `object_access_hook` | `src/include/catalog/objectaccess.h:object_access_hook` | **每个对象事件** | 对象 OID、对象类型、创建/删除/修改事件 |
 
 `ProcessUtility_hook` 的签名是 `ProcessUtility_hook_type`
-（`src/include/tcop/utility.h:71`），它拿到的是 `PlannedStmt *`——也就是
+（`src/include/tcop/utility.h:ProcessUtility_hook_type`），它拿到的是 `PlannedStmt *`——也就是
 整条命令。它能做的事包括：改写解析树（`readOnlyTree` 为假时可以直接改）、
 拦下不允许的命令、记录审计日志。
 
 顺带说一下「上下文」这个维度。`ProcessUtilityContext`
-（`src/include/tcop/utility.h:22`）告诉钩子这条命令是从哪儿来的：
+（`src/include/tcop/utility.h:PROCESS_UTILITY_TOPLEVEL`）告诉钩子这条命令是从哪儿来的：
 
 ```c
 # src/include/tcop/utility.h:20-27
@@ -1935,7 +1935,7 @@ typedef enum
 `PreventInTransactionBlock` 放不放行——在函数里执行的 DDL 不算顶层。
 
 `object_access_hook` 走的是另一套：它按**对象**触发，事件类型由
-`ObjectAccessType` 枚举（`src/include/catalog/objectaccess.h:48`）给出：
+`ObjectAccessType` 枚举（`src/include/catalog/objectaccess.h:ObjectAccessType`）给出：
 
 ```c
 # src/include/catalog/objectaccess.h:48-56
@@ -1951,17 +1951,17 @@ typedef enum ObjectAccessType
 ```
 
 它还有一个带字符串的变体 `object_access_hook_str`
-（`src/include/catalog/objectaccess.h:141`），多传一个对象名。
+（`src/include/catalog/objectaccess.h:object_access_hook_str`），多传一个对象名。
 
 **怎么分工**：`ProcessUtility_hook` 是「命令级」的，适合做语句审计、
 SQL 拦截、语句改写；`object_access_hook` 是「对象级」的，适合做
 「创建对象时自动建配套对象」这类事情。`object_access_hook` 的
 `OAT_POST_CREATE` 事件在 `heap_create_with_catalog` 的末尾触发
-（`src/backend/catalog/heap.c:1831`），所以它看到的是**已经落地的对象**。
+（`src/backend/catalog/heap.c:heap_create_with_catalog`），所以它看到的是**已经落地的对象**。
 
 事件触发器（event trigger）是第三套机制，粒度介于两者之间：它挂在
 「DDL 命令开始/结束」这两个时刻上，由 `EventTriggerDDLCommandStart`
-（`src/backend/tcop/utility.c:1116`）触发。前面《查询执行全景》第 1 节说的快路径/慢路径
+（`src/backend/tcop/utility.c:ProcessUtilitySlow`）触发。前面《查询执行全景》第 1 节说的快路径/慢路径
 划分，正是为了决定要不要走这套机制。
 
 ## 16 三个必须知道的坑
@@ -1970,7 +1970,7 @@ SQL 拦截、语句改写；`object_access_hook` 是「对象级」的，适合�
 
 `CREATE INDEX CONCURRENTLY` 需要多次事务边界，所以 PG 直接禁止它在
 事务块、存根事务或函数里执行。守卫是 `PreventInTransactionBlock`
-（`src/backend/access/transam/xact.c:3667`）：
+（`src/backend/access/transam/xact.c:PreventInTransactionBlock`）：
 
 ```c
 // src/backend/access/transam/xact.c:3666-3705
@@ -2017,10 +2017,10 @@ PreventInTransactionBlock(bool isTopLevel, const char *stmtType)
 ```
 
 三道检查：事务块、子事务、非顶层。放行之后还会设一个标志
-`XACT_FLAGS_NEEDIMMEDIATECOMMIT`（`src/backend/access/transam/xact.c:3704`），
+`XACT_FLAGS_NEEDIMMEDIATECOMMIT`（`src/backend/access/transam/xact.c:PreventInTransactionBlock`），
 要求这条语句之后立刻提交。
 
-**为什么它需要多个事务？** `DefineIndex`（`src/backend/commands/indexcmds.c:545`）
+**为什么它需要多个事务？** `DefineIndex`（`src/backend/commands/indexcmds.c:DefineIndex`）
 的并发构建分三段，每段之间要提交一次事务：
 
 第一段——把索引的目录行写进去并提交，让别的会话看见这个索引
@@ -2094,8 +2094,8 @@ PreventInTransactionBlock(bool isTopLevel, const char *stmtType)
 	validate_index(tableId, indexRelationId, snapshot);
 ```
 
-三段之间各有一次 `CommitTransactionCommand()`（`src/backend/commands/indexcmds.c:1666`、
-`:1738`、`:1798`）。这就是它不能在事务块里跑的原因：**事务块里的语句
+三段之间各有一次 `CommitTransactionCommand()`（`src/backend/commands/indexcmds.c:DefineIndex`、
+`DefineIndex()`、`DefineIndex()`）。这就是它不能在事务块里跑的原因：**事务块里的语句
 不能中途提交**。
 
 代价是：并发建索引期间，索引处于「存在但不可用」的状态；如果中途失败，
@@ -2141,21 +2141,21 @@ WHERE attrelid = 't'::regclass AND attnum > 0;
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
-| `ADD COLUMN ... DEFAULT` 仍然重写了整张表 | 默认值表达式含易变函数，或列是生成列，或有域约束 | `src/backend/commands/tablecmds.c:8135-8138` | 默认值改成常量；或拆成两步：先加空列再 `UPDATE` |
-| `CREATE INDEX CONCURRENTLY` 报 "cannot run inside a transaction block" | 并发构建需要中途提交 | `src/backend/access/transam/xact.c:3672` | 去掉显式事务块；确认不是在函数或 `DO` 块里 |
+| `ADD COLUMN ... DEFAULT` 仍然重写了整张表 | 默认值表达式含易变函数，或列是生成列，或有域约束 | `src/backend/commands/tablecmds.c:ATExecAddColumn` | 默认值改成常量；或拆成两步：先加空列再 `UPDATE` |
+| `CREATE INDEX CONCURRENTLY` 报 "cannot run inside a transaction block" | 并发构建需要中途提交 | `src/backend/access/transam/xact.c:PreventInTransactionBlock` | 去掉显式事务块；确认不是在函数或 `DO` 块里 |
 | 并发建索引失败后留下废索引 | 索引 `indisvalid = false` | `pg_index.indisvalid` | `DROP INDEX` 或 `REINDEX` |
-| `DROP TABLE` 报 "cannot be dropped because some objects depend on it" | 有依赖者，`RESTRICT` 行为 | `src/backend/catalog/dependency.c:308` | 先处理依赖者；确认后再 `CASCADE` |
-| `DROP TABLE ... CASCADE` 删掉了预期之外的东西 | `CASCADE` 会沿 `pg_depend` 全删 | `src/backend/catalog/dependency.c:297` | 先查 `pg_depend` 摸清范围 |
-| `ALTER TABLE` 之后查询全堵住 | 持 `AccessExclusiveLock` | `src/backend/commands/tablecmds.c:4653` | 低峰期做；或用 `lock_timeout` 设个上限 |
-| `ALTER TABLE ... ALTER COLUMN TYPE` 报转换失败 | 新旧类型不兼容，旧数据转不过去 | `src/backend/commands/tablecmds.c:16152` | 先加新列、`UPDATE`、再删旧列 |
-| 目录越来越大、回目录越来越慢 | 目录行反复更新留下死元组 | `src/backend/catalog/indexing.c:365` | 定期 `VACUUM` 系统目录 |
-| 扩展的 DDL 钩子不触发 | 走了快路径，命令类型不支持事件触发器 | `src/backend/tcop/utility.c:964-988` | 确认挂的是 `object_access_hook` 还是事件触发器 |
-| 改完表结构，别的会话看不到新列 | 失效广播没到达 | `src/backend/access/transam/xact.c:2449` | 检查是否有会话卡在长事务里 |
+| `DROP TABLE` 报 "cannot be dropped because some objects depend on it" | 有依赖者，`RESTRICT` 行为 | `src/backend/catalog/dependency.c:performDeletion` | 先处理依赖者；确认后再 `CASCADE` |
+| `DROP TABLE ... CASCADE` 删掉了预期之外的东西 | `CASCADE` 会沿 `pg_depend` 全删 | 同上 | 先查 `pg_depend` 摸清范围 |
+| `ALTER TABLE` 之后查询全堵住 | 持 `AccessExclusiveLock` | `src/backend/commands/tablecmds.c:AlterTableGetLockLevel` | 低峰期做；或用 `lock_timeout` 设个上限 |
+| `ALTER TABLE ... ALTER COLUMN TYPE` 报转换失败 | 新旧类型不兼容，旧数据转不过去 | `src/backend/commands/tablecmds.c:ATPostAlterTypeCleanup` | 先加新列、`UPDATE`、再删旧列 |
+| 目录越来越大、回目录越来越慢 | 目录行反复更新留下死元组 | `src/backend/catalog/indexing.c:CatalogTupleDelete` | 定期 `VACUUM` 系统目录 |
+| 扩展的 DDL 钩子不触发 | 走了快路径，命令类型不支持事件触发器 | `src/backend/tcop/utility.c:standard_ProcessUtility` | 确认挂的是 `object_access_hook` 还是事件触发器 |
+| 改完表结构，别的会话看不到新列 | 失效广播没到达 | `src/backend/access/transam/xact.c:CommitTransaction` | 检查是否有会话卡在长事务里 |
 
 ## 19 常见误区
 
 **误区一：「DDL 不走 WAL」。**
-走。建新关系的文件页要写整页镜像进 WAL（`src/backend/access/transam/xloginsert.c:1154`），
+走。建新关系的文件页要写整页镜像进 WAL（`src/backend/access/transam/xloginsert.c:log_newpage`），
 目录行的改动更要写。DDL 的 WAL 量往往比同规模 DML 大得多。
 
 **误区二：「`DROP TABLE` 只是删一张表」。**
@@ -2201,95 +2201,95 @@ PG 11 之后未必重写。默认值是常量且列不是生成列时，走缺�
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
-| 解析树外层 | `src/include/nodes/parsenodes.h:2085` | `RawStmt` |
-| `CREATE TABLE` 节点 | `src/include/nodes/parsenodes.h:2745` | `CreateStmt` |
-| `ALTER TABLE` 节点 | `src/include/nodes/parsenodes.h:2407` | `AlterTableStmt` |
-| `CREATE INDEX` 节点 | `src/include/nodes/parsenodes.h:3451` | `IndexStmt` |
-| utility 字段 | `src/include/nodes/parsenodes.h:141` | `Query.utilityStmt` |
-| utility 字段 | `src/include/nodes/plannodes.h:132` | `PlannedStmt.utilityStmt` |
-| 分派入口 | `src/backend/tcop/utility.c:499` | `ProcessUtility` |
-| 分派 hook | `src/include/tcop/utility.h:78` | `ProcessUtility_hook` |
-| 执行上下文 | `src/include/tcop/utility.h:22` | `ProcessUtilityContext` |
-| 分派主体 | `src/backend/tcop/utility.c:543` | `standard_ProcessUtility` |
-| 读写/并行守卫 | `src/backend/tcop/utility.c:574` | `ClassifyUtilityCommandAsReadOnly` 调用点 |
-| 并行禁令 | `src/backend/tcop/utility.c:422` | `PreventCommandIfParallelMode` |
-| 慢路径 | `src/backend/tcop/utility.c:1092` | `ProcessUtilitySlow` |
-| 事件触发器 | `src/backend/tcop/utility.c:1116` | `EventTriggerDDLCommandStart` |
-| `CREATE` 分支 | `src/backend/tcop/utility.c:1136` | `T_CreateStmt` |
-| `ALTER` 分支 | `src/backend/tcop/utility.c:1271` | `T_AlterTableStmt` |
-| `INDEX` 分支 | `src/backend/tcop/utility.c:1456` | `T_IndexStmt` |
-| `DROP`/`RENAME` 分支 | `src/backend/tcop/utility.c:1774` | `T_DropStmt` / `T_RenameStmt` |
-| Portal 执行 | `src/backend/tcop/pquery.c:1126` | `PortalRunUtility` |
-| ALTER 子命令回跳 | `src/backend/tcop/utility.c:1975` | `ProcessUtilityForAlterTable` |
-| 内嵌查询提取 | `src/backend/tcop/utility.c:2195` | `UtilityContainsQuery` |
-| 节点支持生成 | `src/backend/nodes/gen_node_support.pl:53` | 输入文件表 |
-| 只生成 nodetag 的白名单 | `src/backend/nodes/gen_node_support.pl:83` | `nodetag_only_files` |
-| 读写函数生成 | `src/backend/nodes/gen_node_support.pl:917` | 生成循环 |
-| 节点支持说明 | `src/backend/nodes/README:25` | 读写函数的用途与过时之处 |
-| 两阶段提交文件格式 | `src/backend/access/transam/twophase.c:956` | 状态文件里没有查询文本 |
-| 目录插入 | `src/backend/catalog/indexing.c:233` | `CatalogTupleInsert` |
-| 目录更新 | `src/backend/catalog/indexing.c:313` | `CatalogTupleUpdate` |
-| 目录删除 | `src/backend/catalog/indexing.c:365` | `CatalogTupleDelete` |
-| 目录索引同步 | `src/backend/catalog/indexing.c:75` | `CatalogIndexInsert` |
-| 建表主流程 | `src/backend/catalog/heap.c:1432` | `heap_create_with_catalog` |
-| 先建文件 | `src/backend/catalog/heap.c:1624` | `heap_create` 调用点 |
-| 写 pg_class | `src/backend/catalog/heap.c:1738` | `AddNewRelationTuple` 调用点 |
-| 写 pg_attribute | `src/backend/catalog/heap.c:1767` | `AddNewAttributeTuples` 调用点 |
-| 记依赖 | `src/backend/catalog/heap.c:1784` | 依赖记录段落 |
-| 创建后钩子 | `src/backend/catalog/heap.c:1831` | `InvokeObjectPostCreateHookArg` |
-| 存缺失值 | `src/backend/catalog/heap.c:2378` | `StoreAttrMissingVal` |
-| 清缺失值 | `src/backend/catalog/heap.c:2312` | `RelationClearMissing` |
-| ALTER 三阶段 | `src/backend/commands/tablecmds.c:4892` | `ATController` |
-| 十三趟 | `src/backend/commands/tablecmds.c:151` | `AlterTablePass` |
-| 队列结构 | `src/backend/commands/tablecmds.c:171` | `AlteredTableInfo` |
-| 锁级别 | `src/backend/commands/tablecmds.c:4630` | `AlterTableGetLockLevel` |
-| 缺失值判定 | `src/backend/commands/tablecmds.c:8135` | 易变函数等条件 |
-| 重写判定 | `src/backend/commands/tablecmds.c:5921` | `tab->rewrite` |
-| 新表创建 | `src/backend/commands/cluster.c:705` | `make_new_heap` |
-| 文件交换 | `src/backend/commands/cluster.c:1445` | `finish_heap_swap` |
-| 依赖类型 | `src/include/catalog/dependency.h:31` | `DependencyType` |
-| 依赖表结构 | `src/include/catalog/pg_depend.h:42` | `FormData_pg_depend` |
-| 级联删除 | `src/backend/catalog/dependency.c:273` | `performDeletion` |
-| 依赖查找 | `src/backend/catalog/dependency.c:432` | `findDependentObjects` |
-| 删单个对象 | `src/backend/catalog/dependency.c:1246` | `deleteOneObject` |
-| 写依赖 | `src/backend/catalog/pg_depend.c:51` | `recordDependencyOn` |
-| 索引对表的依赖 | `src/backend/catalog/index.c:1145` | `DEPENDENCY_AUTO` |
-| 删关系 | `src/backend/commands/tablecmds.c:1560` | `RemoveRelations` |
-| WAL 整页镜像 | `src/backend/access/transam/xloginsert.c:1148` | `log_newpage` |
-| 提交主流程 | `src/backend/access/transam/xact.c:2244` | `CommitTransaction` |
-| 提交记录 | `src/backend/access/transam/xact.c:2381` | `RecordTransactionCommit` |
-| 失效广播 | `src/backend/access/transam/xact.c:2449` | `AtEOXact_Inval` |
-| 待删文件 | `src/backend/access/transam/xact.c:2469` | `smgrDoPendingDeletes` |
-| 事务块禁令 | `src/backend/access/transam/xact.c:3667` | `PreventInTransactionBlock` |
-| 并发建索引 | `src/backend/commands/indexcmds.c:545` | `DefineIndex` |
-| 并发建索引第一段 | `src/backend/commands/indexcmds.c:1666` | `CommitTransactionCommand` |
-| 对象访问钩子 | `src/include/catalog/objectaccess.h:140` | `object_access_hook` |
-| 钩子事件类型 | `src/include/catalog/objectaccess.h:48` | `ObjectAccessType` |
+| 解析树外层 | `src/include/nodes/parsenodes.h:RawStmt` | `RawStmt` |
+| `CREATE TABLE` 节点 | `src/include/nodes/parsenodes.h:CreateStmt` | `CreateStmt` |
+| `ALTER TABLE` 节点 | `src/include/nodes/parsenodes.h:AlterTableStmt` | `AlterTableStmt` |
+| `CREATE INDEX` 节点 | `src/include/nodes/parsenodes.h:IndexStmt` | `IndexStmt` |
+| utility 字段 | `src/include/nodes/parsenodes.h:utilityStmt` | `Query.utilityStmt` |
+| utility 字段 | `src/include/nodes/plannodes.h:utilityStmt` | `PlannedStmt.utilityStmt` |
+| 分派入口 | `src/backend/tcop/utility.c:ProcessUtility` | `ProcessUtility` |
+| 分派 hook | `src/include/tcop/utility.h:ProcessUtility_hook` | `ProcessUtility_hook` |
+| 执行上下文 | `src/include/tcop/utility.h:PROCESS_UTILITY_TOPLEVEL` | `ProcessUtilityContext` |
+| 分派主体 | `src/backend/tcop/utility.c:standard_ProcessUtility` | `standard_ProcessUtility` |
+| 读写/并行守卫 | 同上 | `ClassifyUtilityCommandAsReadOnly` 调用点 |
+| 并行禁令 | `src/backend/tcop/utility.c:PreventCommandIfParallelMode` | `PreventCommandIfParallelMode` |
+| 慢路径 | `src/backend/tcop/utility.c:ProcessUtilitySlow` | `ProcessUtilitySlow` |
+| 事件触发器 | 同上 | `EventTriggerDDLCommandStart` |
+| `CREATE` 分支 | 同上 | `T_CreateStmt` |
+| `ALTER` 分支 | 同上 | `T_AlterTableStmt` |
+| `INDEX` 分支 | 同上 | `T_IndexStmt` |
+| `DROP`/`RENAME` 分支 | 同上 | `T_DropStmt` / `T_RenameStmt` |
+| Portal 执行 | `src/backend/tcop/pquery.c:PortalRunUtility` | `PortalRunUtility` |
+| ALTER 子命令回跳 | `src/backend/tcop/utility.c:ProcessUtilityForAlterTable` | `ProcessUtilityForAlterTable` |
+| 内嵌查询提取 | `src/backend/tcop/utility.c:UtilityContainsQuery` | `UtilityContainsQuery` |
+| 节点支持生成 | `src/backend/nodes/gen_node_support.pl` | 输入文件表 |
+| 只生成 nodetag 的白名单 | `src/backend/nodes/gen_node_support.pl` | `nodetag_only_files` |
+| 读写函数生成 | `src/backend/nodes/gen_node_support.pl` | 生成循环 |
+| 节点支持说明 | `src/backend/nodes/README` | 读写函数的用途与过时之处 |
+| 两阶段提交文件格式 | `src/backend/access/transam/twophase.c` | 状态文件里没有查询文本 |
+| 目录插入 | `src/backend/catalog/indexing.c:CatalogTupleInsert` | `CatalogTupleInsert` |
+| 目录更新 | `src/backend/catalog/indexing.c:CatalogTupleUpdate` | `CatalogTupleUpdate` |
+| 目录删除 | `src/backend/catalog/indexing.c:CatalogTupleDelete` | `CatalogTupleDelete` |
+| 目录索引同步 | `src/backend/catalog/indexing.c:CatalogIndexInsert` | `CatalogIndexInsert` |
+| 建表主流程 | `src/backend/catalog/heap.c:heap_create_with_catalog` | `heap_create_with_catalog` |
+| 先建文件 | 同上 | `heap_create` 调用点 |
+| 写 pg_class | 同上 | `AddNewRelationTuple` 调用点 |
+| 写 pg_attribute | 同上 | `AddNewAttributeTuples` 调用点 |
+| 记依赖 | 同上 | 依赖记录段落 |
+| 创建后钩子 | 同上 | `InvokeObjectPostCreateHookArg` |
+| 存缺失值 | `src/backend/catalog/heap.c:StoreAttrMissingVal` | `StoreAttrMissingVal` |
+| 清缺失值 | `src/backend/catalog/heap.c:RelationClearMissing` | `RelationClearMissing` |
+| ALTER 三阶段 | `src/backend/commands/tablecmds.c:ATController` | `ATController` |
+| 十三趟 | `src/backend/commands/tablecmds.c:AlterTablePass` | `AlterTablePass` |
+| 队列结构 | `src/backend/commands/tablecmds.c:AlteredTableInfo` | `AlteredTableInfo` |
+| 锁级别 | `src/backend/commands/tablecmds.c:AlterTableGetLockLevel` | `AlterTableGetLockLevel` |
+| 缺失值判定 | `src/backend/commands/tablecmds.c:ATExecAddColumn` | 易变函数等条件 |
+| 重写判定 | `src/backend/commands/tablecmds.c:ATRewriteTables` | `tab->rewrite` |
+| 新表创建 | `src/backend/commands/cluster.c:make_new_heap` | `make_new_heap` |
+| 文件交换 | `src/backend/commands/cluster.c:finish_heap_swap` | `finish_heap_swap` |
+| 依赖类型 | `src/include/catalog/dependency.h:DependencyType` | `DependencyType` |
+| 依赖表结构 | `src/include/catalog/pg_depend.h:CATALOG` | `FormData_pg_depend` |
+| 级联删除 | `src/backend/catalog/dependency.c:performDeletion` | `performDeletion` |
+| 依赖查找 | `src/backend/catalog/dependency.c:findDependentObjects` | `findDependentObjects` |
+| 删单个对象 | `src/backend/catalog/dependency.c:deleteOneObject` | `deleteOneObject` |
+| 写依赖 | `src/backend/catalog/pg_depend.c:recordDependencyOn` | `recordDependencyOn` |
+| 索引对表的依赖 | `src/backend/catalog/index.c:index_create` | `DEPENDENCY_AUTO` |
+| 删关系 | `src/backend/commands/tablecmds.c:RemoveRelations` | `RemoveRelations` |
+| WAL 整页镜像 | `src/backend/access/transam/xloginsert.c:log_newpage` | `log_newpage` |
+| 提交主流程 | `src/backend/access/transam/xact.c:CommitTransaction` | `CommitTransaction` |
+| 提交记录 | 同上 | `RecordTransactionCommit` |
+| 失效广播 | 同上 | `AtEOXact_Inval` |
+| 待删文件 | 同上 | `smgrDoPendingDeletes` |
+| 事务块禁令 | `src/backend/access/transam/xact.c:PreventInTransactionBlock` | `PreventInTransactionBlock` |
+| 并发建索引 | `src/backend/commands/indexcmds.c:DefineIndex` | `DefineIndex` |
+| 并发建索引第一段 | 同上 | `CommitTransactionCommand` |
+| 对象访问钩子 | `src/include/catalog/objectaccess.h:object_access_hook` | `object_access_hook` |
+| 钩子事件类型 | `src/include/catalog/objectaccess.h:ObjectAccessType` | `ObjectAccessType` |
 
 ## 22 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| DDL 走的是哪条路 | 查询的一个分支：解析树按节点类型分派，不进优化器 | `src/backend/tcop/utility.c:592` |
-| 分派入口 | `ProcessUtility` → hook → `standard_ProcessUtility` | `src/backend/tcop/utility.c:499` |
-| 快慢路径 | 有事件触发器支持的命令才走 `ProcessUtilitySlow` | `src/backend/tcop/utility.c:1092` |
-| PG 18 的 DDL 节点 | 没有 `UtilityStmt` 包装，各语句是独立节点类型 | `src/include/nodes/parsenodes.h:2745` |
-| DDL 能序列化吗 | 能，读写函数由 `gen_node_support.pl` 生成 | `src/backend/nodes/gen_node_support.pl:917` |
-| 核心里谁用它 | 没有人。并行 DDL 被禁、逻辑复制不解码 DDL、2PC 不存查询文本 | `src/backend/access/transam/twophase.c:956` |
-| 目录怎么改 | 三个原语 + 索引同步，和用户表共用一套 | `src/backend/catalog/indexing.c:233` |
-| 文件与目录谁先 | 先建文件，再写 `pg_type`/`pg_class`/`pg_attribute` | `src/backend/catalog/heap.c:1624` |
-| 回滚时文件谁清 | smgr 的待删清单，事务收尾时处理 | `src/backend/access/transam/xact.c:2469` |
-| ALTER TABLE 几阶段 | 三阶段：考察、改目录、改数据 | `src/backend/commands/tablecmds.c:4892` |
-| 为什么分十三趟 | 约束与索引的重建要往后传播 | `src/backend/commands/tablecmds.c:151` |
-| ALTER 拿什么锁 | 多数子命令 `AccessExclusiveLock`，按最坏情况取 | `src/backend/commands/tablecmds.c:4653` |
-| 加列为什么不重写了 | 默认值常量时存进 `attmissingval`，查询时虚拟补上 | `src/backend/catalog/heap.c:2378` |
-| 什么情况下还是重写 | 默认值含易变函数、生成列、有域约束 | `src/backend/commands/tablecmds.c:8135` |
-| 重写怎么做 | 建 `pg_temp_<oid>` 新表、拷数据、交换文件、重建索引 | `src/backend/commands/cluster.c:705` |
-| DROP 为什么连带删 | 索引对表记了 `DEPENDENCY_AUTO`，级联沿 `pg_depend` 走 | `src/backend/catalog/index.c:1145` |
-| DDL 走 WAL 吗 | 走。新建文件的首页要写整页镜像 | `src/backend/access/transam/xloginsert.c:1148` |
-| 目录与文件怎么一致 | 同一个事务、同一条 WAL 序列，没有跨资源 2PC | `src/backend/access/transam/xact.c:2381` |
-| 并发建索引为何禁事务块 | 三段构建要三次提交 | `src/backend/commands/indexcmds.c:1666` |
-| 扩展怎么插手 | 命令级用 `ProcessUtility_hook`，对象级用 `object_access_hook` | `src/include/tcop/utility.h:78` |
+| DDL 走的是哪条路 | 查询的一个分支：解析树按节点类型分派，不进优化器 | `src/backend/tcop/utility.c:standard_ProcessUtility` |
+| 分派入口 | `ProcessUtility` → hook → `standard_ProcessUtility` | `src/backend/tcop/utility.c:ProcessUtility` |
+| 快慢路径 | 有事件触发器支持的命令才走 `ProcessUtilitySlow` | `src/backend/tcop/utility.c:ProcessUtilitySlow` |
+| PG 18 的 DDL 节点 | 没有 `UtilityStmt` 包装，各语句是独立节点类型 | `src/include/nodes/parsenodes.h:CreateStmt` |
+| DDL 能序列化吗 | 能，读写函数由 `gen_node_support.pl` 生成 | `src/backend/nodes/gen_node_support.pl` |
+| 核心里谁用它 | 没有人。并行 DDL 被禁、逻辑复制不解码 DDL、2PC 不存查询文本 | `src/backend/access/transam/twophase.c` |
+| 目录怎么改 | 三个原语 + 索引同步，和用户表共用一套 | `src/backend/catalog/indexing.c:CatalogTupleInsert` |
+| 文件与目录谁先 | 先建文件，再写 `pg_type`/`pg_class`/`pg_attribute` | `src/backend/catalog/heap.c:heap_create_with_catalog` |
+| 回滚时文件谁清 | smgr 的待删清单，事务收尾时处理 | `src/backend/access/transam/xact.c:CommitTransaction` |
+| ALTER TABLE 几阶段 | 三阶段：考察、改目录、改数据 | `src/backend/commands/tablecmds.c:ATController` |
+| 为什么分十三趟 | 约束与索引的重建要往后传播 | `src/backend/commands/tablecmds.c:AlterTablePass` |
+| ALTER 拿什么锁 | 多数子命令 `AccessExclusiveLock`，按最坏情况取 | `src/backend/commands/tablecmds.c:AlterTableGetLockLevel` |
+| 加列为什么不重写了 | 默认值常量时存进 `attmissingval`，查询时虚拟补上 | `src/backend/catalog/heap.c:StoreAttrMissingVal` |
+| 什么情况下还是重写 | 默认值含易变函数、生成列、有域约束 | `src/backend/commands/tablecmds.c:ATExecAddColumn` |
+| 重写怎么做 | 建 `pg_temp_<oid>` 新表、拷数据、交换文件、重建索引 | `src/backend/commands/cluster.c:make_new_heap` |
+| DROP 为什么连带删 | 索引对表记了 `DEPENDENCY_AUTO`，级联沿 `pg_depend` 走 | `src/backend/catalog/index.c:index_create` |
+| DDL 走 WAL 吗 | 走。新建文件的首页要写整页镜像 | `src/backend/access/transam/xloginsert.c:log_newpage` |
+| 目录与文件怎么一致 | 同一个事务、同一条 WAL 序列，没有跨资源 2PC | `CommitTransaction` |
+| 并发建索引为何禁事务块 | 三段构建要三次提交 | `src/backend/commands/indexcmds.c:DefineIndex` |
+| 扩展怎么插手 | 命令级用 `ProcessUtility_hook`，对象级用 `object_access_hook` | `src/include/tcop/utility.h:ProcessUtility_hook` |
 
 ## 23 同系列前后文
 
@@ -2318,4 +2318,4 @@ PG 11 之后未必重写。默认值是常量且列不是生成列时，走缺�
 - 事件触发器：[Event Triggers](https://www.postgresql.org/docs/18/event-trigger.html)
 - 扩展钩子：[Writing Extensions](https://www.postgresql.org/docs/18/extension.html)
 - 官方文档给的是**行为契约**——「`ADD COLUMN` 会不会重写表」这种问题，
-  文档只给结论，答案在 `src/backend/commands/tablecmds.c:8126` 那段条件判断里。
+  文档只给结论，答案在 `src/backend/commands/tablecmds.c:ATExecAddColumn` 那段条件判断里。

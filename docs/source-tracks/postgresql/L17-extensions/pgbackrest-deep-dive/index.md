@@ -317,7 +317,7 @@ pgbackrest --stanza=main info --output=json
 ```
 
 | metric | 含义 |
-|---|---|
+| --- | --- |
 | `pgbackrest_backup_size_bytes` | 备份大小 |
 | `pgbackrest_backup_duration_seconds` | 备份时长 |
 | `pgbackrest_wal_archive_size_bytes` | WAL 归档大小 |
@@ -360,7 +360,7 @@ pgbackrest --stanza=main backup --type=full
 ### 10.1 对比
 
 | 维度 | pgBackRest | barman | wal-g |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 语言 | Go | Python | Go |
 | 并行 | ✅ 4-way | ✅ | ⚠️ 文件级 |
 | 增量 | block-level | ❌ | file-level |

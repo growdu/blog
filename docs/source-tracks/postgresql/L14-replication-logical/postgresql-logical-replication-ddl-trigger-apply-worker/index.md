@@ -17,13 +17,13 @@ description: "主要源码路径： - ~/cwork/postgresql/src/backend/replication
 > 3. 同步一张分区表（父表 + N 个 leaf）的 DDL 时，**触发的是几张表的 tablesync**？
 
 主要源码路径：
-- `~/cwork/postgresql/src/backend/replication/logical/worker.c`
-- `~/cwork/postgresql/src/backend/replication/logical/tablesync.c`
-- `~/cwork/postgresql/src/backend/replication/logical/relation.c`
-- `~/cwork/postgresql/src/backend/replication/pgoutput/pgoutput.c`
-- `~/cwork/postgresql/src/backend/replication/logical/launcher.c`
-- `~/cwork/postgresql/src/backend/commands/subscriptioncmds.c`
-- `~/cwork/postgresql/src/backend/catalog/pg_subscription.c`
+- `src/backend/replication/logical/worker.c`
+- `src/backend/replication/logical/tablesync.c`
+- `src/backend/replication/logical/relation.c`
+- `src/backend/replication/pgoutput/pgoutput.c`
+- `src/backend/replication/logical/launcher.c`
+- `src/backend/commands/subscriptioncmds.c`
+- `src/backend/catalog/pg_subscription.c`
 - `~/cwork/babelfish_extensions/contrib/babelfishpg_tsql/src/pltsql_partition.c`
 
 ---
@@ -49,7 +49,7 @@ typedef enum LogicalRepMsgType {
 }
 ```
 
-`apply worker` 的消息分发循环（`worker.c:3383`）：
+`apply worker` 的消息分发循环（`src/backend/replication/logical/worker.c:apply_handle_truncate`）：
 
 ```c
 switch (action) {
@@ -113,7 +113,7 @@ flowchart LR
 
 ### 2.2 关键步骤的源码定位
 
-`ALTER SUBSCRIPTION ... REFRESH PUBLICATION` 的入口在 `subscriptioncmds.c:1481` 一带。完整流程：
+`ALTER SUBSCRIPTION ... REFRESH PUBLICATION` 的入口在 `subscriptioncmds.c:AlterSubscription` 一带。完整流程：
 
 ```text
 ALTER SUBSCRIPTION ... REFRESH PUBLICATION
@@ -133,7 +133,7 @@ ALTER SUBSCRIPTION ... REFRESH PUBLICATION
    └─ 6. ApplyLauncherWakeupAtCommit → 拉起 apply worker
 ```
 
-源码 `subscriptioncmds.c:861` 一带：
+源码 `subscriptioncmds.c:AlterSubscription_refresh` 一带：
 
 ```c
 pubrel_names = fetch_table_list(wrconn, sub->publications);
@@ -190,7 +190,7 @@ process_syncing_tables(XLogRecPtr current_lsn)
 }
 ```
 
-`process_syncing_tables_for_apply`（`tablesync.c:418`）：
+`process_syncing_tables_for_apply`（`tablesync.c:process_syncing_tables_for_apply`）：
 
 ```c
 FetchTableStates(&started_tx);   /* 重新扫 pg_subscription_rel */
@@ -473,7 +473,7 @@ sequenceDiagram
 
 ### 3.7 缓存层：`pgoutput` 的 `RelationSyncCache`
 
-publisher 端每次 DDL 后，**`RelationSyncCache` 会被清空**（`pgoutput.c:438`）：
+publisher 端每次 DDL 后，**`RelationSyncCache` 会被清空**（`pgoutput.c:pgoutput_memory_context_reset`）：
 
 ```c
 if (RelationSyncCache) {
@@ -482,9 +482,9 @@ if (RelationSyncCache) {
 }
 ```
 
-这样下一个 change 事件来时，会重新 fetch schema。subscriber 侧的 `LogicalRepRelMap` 类似——`logicalrep_partmap_reset_relmap`（`relation.c:571`）也会清。
+这样下一个 change 事件来时，会重新 fetch schema。subscriber 侧的 `LogicalRepRelMap` 类似——`logicalrep_partmap_reset_relmap`（`src/backend/replication/logical/relation.c:logicalrep_partmap_reset_relmap`）也会清。
 
-DDL 到达 subscriber 后，apply worker 调 `apply_handle_ddl` 内部执行 `ProcessUtility`，**subscriber 自己的 cache 通过标准 `CacheInvalidateRelcacheByRelid` 链**自动失效（`inval.c:1685`）。所以 DDL 完成后下一次 apply change 时 `logicalrep_rel_open` 会重新拉 schema。
+DDL 到达 subscriber 后，apply worker 调 `apply_handle_ddl` 内部执行 `ProcessUtility`，**subscriber 自己的 cache 通过标准 `CacheInvalidateRelcacheByRelid` 链**自动失效（`inval.c:CacheInvalidateRelcacheByRelid`）。所以 DDL 完成后下一次 apply change 时 `logicalrep_rel_open` 会重新拉 schema。
 
 ---
 
@@ -492,7 +492,7 @@ DDL 到达 subscriber 后，apply worker 调 `apply_handle_ddl` 内部执行 `Pr
 
 ### 4.1 入口：`process_syncing_tables_for_apply`
 
-`tablesync.c:418` 的核心循环，已经在 §2.3 看过。值得特别讲的是它**每个 message 处理完都跑**：
+`tablesync.c:process_syncing_tables_for_apply` 的核心循环，已经在 §2.3 看过。值得特别讲的是它**每个 message 处理完都跑**：
 
 ```c
 /* 在 apply worker 主循环里, 每次 handle 完一条 message */
@@ -504,7 +504,7 @@ process_syncing_tables(current_lsn);
 
 ### 4.2 "AddSubscriptionRelState 的瞬时一致性"
 
-`AddSubscriptionRelState`（`pg_subscription.c:267`）：
+`AddSubscriptionRelState`（`pg_subscription.c:AddSubscriptionRelState`）：
 
 ```c
 void AddSubscriptionRelState(Oid subid, Oid relid, char state,
@@ -622,7 +622,7 @@ flowchart TB
 
 ### 5.2 partition function/scheme 的同步顺序敏感性
 
-`add_entry_to_bbf_partition_scheme`（`pl_exec-2.c:4680` 一带）会校验 `partition_function_exists`，所以**scheme 必须在 function 之后**同步。如果 publisher 端把多条 DDL 包在一个事务里，subscriber 端 apply worker **必须按顺序逐条 apply**——这就要求 DDL message 不能乱序。
+`add_entry_to_bbf_partition_scheme`（`pl_exec-2.c` 一带）会校验 `partition_function_exists`，所以**scheme 必须在 function 之后**同步。如果 publisher 端把多条 DDL 包在一个事务里，subscriber 端 apply worker **必须按顺序逐条 apply**——这就要求 DDL message 不能乱序。
 
 PG 现有的 `pgoutput_commit` 已经保证事务内的 message 顺序（按 commit_lsn 排序），所以这一点天然满足。
 

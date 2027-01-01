@@ -32,7 +32,7 @@ description: "PostgreSQL 逻辑复制的 catalog 改动如何影响可见性判�
 > - `ReorderBufferAssignChild` / `ReorderBufferTransferSnapToParent` 的"快照搬家"
 > - 一个完整示例,把 `CREATE TABLE` + `INSERT ... UPDATE` + 多子事务 + 后续 `ALTER TABLE` 串起来,逐个 WAL 逐个函数看可见性怎么被判决
 
-源码全部基于 PostgreSQL 18 仓库 `~/cwork/postgresql/src`(`src/backend/{replication/logical,access/heap,access/transam}`)。所有函数均带 `文件:行号` 标注,辅助图共 9 张。
+源码全部基于 PostgreSQL 18 仓库 `src`(`src/backend/{replication/logical,access/heap,access/transam}`)。所有函数均带 `文件:行号` 标注,辅助图共 9 张。
 
 ---
 
@@ -42,40 +42,40 @@ description: "PostgreSQL 逻辑复制的 catalog 改动如何影响可见性判�
 2. **catalog 改动透传的总览架构图**
 3. **核心数据结构**:SnapBuild / ReorderBufferTXN / HistoricSnapshot / ReorderBufferTupleCidEnt
 4. **xmin / xmax 的推进算法**
-   - 4.1 `SnapBuildBuildSnapshot`(snapbuild.c:360)
-   - 4.2 `SnapBuildCommitTxn` 的 xmax 推进逻辑(snapbuild.c:940-1072)
-   - 4.3 `SnapBuildAddCommittedTxn`(snapbuild.c:829)
+   - 4.1 `SnapBuildBuildSnapshot`(`snapbuild.c:SnapBuildBuildSnapshot`)
+   - 4.2 `SnapBuildCommitTxn` 的 xmax 推进逻辑(`snapbuild.c:SnapBuildCommitTxn`)
+   - 4.3 `SnapBuildAddCommittedTxn`(`snapbuild.c:SnapBuildAddCommittedTxn`)
 5. **NEW_CID 与 combo CID 全链路**
-   - 5.1 `xl_heap_new_cid` 的结构与写入(`log_heap_new_cid`,heapam.c:9068)
-   - 5.2 `SnapBuildProcessNewCid`(snapbuild.c:689-727)
-   - 5.3 `ReorderBufferAddNewTupleCids`(reorderbuffer.c:3440)
-   - 5.4 `ReorderBufferAddNewCommandId`(reorderbuffer.c:3341)
-   - 5.5 解码时 `ResolveCminCmaxDuringDecoding`(reorderbuffer.c:5527)
-   - 5.6 `UpdateLogicalMappings`(reorderbuffer.c:5449)
+   - 5.1 `xl_heap_new_cid` 的结构与写入(`log_heap_new_cid`,`heapam.c`)
+   - 5.2 `SnapBuildProcessNewCid`(`snapbuild.c:SnapBuildProcessNewCid`)
+   - 5.3 `ReorderBufferAddNewTupleCids`(`reorderbuffer.c:ReorderBufferAddNewTupleCids`)
+   - 5.4 `ReorderBufferAddNewCommandId`(`reorderbuffer.c:ReorderBufferAddNewCommandId`)
+   - 5.5 解码时 `ResolveCminCmaxDuringDecoding`(`reorderbuffer.c:ResolveCminCmaxDuringDecoding`)
+   - 5.6 `UpdateLogicalMappings`(`reorderbuffer.c:DisplayMapping`)
 6. **catalog 改动的判定机制**(系统更判定)
-   - 6.1 `SnapBuildXidHasCatalogChanges` 三层 fallback(snapbuild.c:1106)
-   - 6.2 `ReorderBufferXidHasCatalogChanges`(reorderbuffer.c:3712)
+   - 6.1 `SnapBuildXidHasCatalogChanges` 三层 fallback(`SnapBuildCommitTxn()`)
+   - 6.2 `ReorderBufferXidHasCatalogChanges`(`reorderbuffer.c:ReorderBufferAddDistributedInvalidations`)
    - 6.3 `catchange.xip` 与 `builder->committed.xip[]`
    - 6.4 完整流程图
 7. **`SnapBuildDistributeSnapshotAndInval` 全链**
    - 7.1 完整流程图
-   - 7.2 `ReorderBufferAddSnapshot`(reorderbuffer.c:3292)
-   - 7.3 `ReorderBufferGetInvalidations`(reorderbuffer.c:5601)
-   - 7.4 `ReorderBufferAddDistributedInvalidations`(reorderbuffer.c:3569)
+   - 7.2 `ReorderBufferAddSnapshot`(`reorderbuffer.c:ReorderBufferAddSnapshot`)
+   - 7.3 `ReorderBufferGetInvalidations`(`reorderbuffer.c:ReorderBufferGetInvalidations`)
+   - 7.4 `ReorderBufferAddDistributedInvalidations`(`reorderbuffer.c`)
    - 7.5 为什么"自己不分发 invalidation 给自己"
 8. **`HeapTupleSatisfiesHistoricMVCC` 完整判决流程**
-   - 8.1 调用入口:`HeapTupleSatisfiesVisibility` 分派(heapam_visibility.c:1773)
+   - 8.1 调用入口:`HeapTupleSatisfiesVisibility` 分派(`heapam_visibility.c:HeapTupleSatisfiesVisibility`)
    - 8.2 xmin 五大分支
    - 8.3 xmax 五大分支
    - 8.4 与 `HeapTupleSatisfiesMVCC` 的差异对比
    - 8.5 `InHotChain` 与 update chain 隐式传播
-9. **`ReorderBufferCopySnap` 与 subxip/subxcnt**(reorderbuffer.c:1908)
+9. **`ReorderBufferCopySnap` 与 subxip/subxcnt**(`reorderbuffer.c:ReorderBufferCopySnap`)
    - 9.1 snapshot 分配与拷贝
    - 9.2 `subxip` 的语义:toplevel + 所有子事务
    - 9.3 `curcid` 的推进
 10. **子事务分支**:`ReorderBufferAssignChild` / `ReorderBufferTransferSnapToParent`
     - 10.1 `XLOG_XACT_ASSIGNMENT` 解码入口
-    - 10.2 `subtxn` 升格到 top 的快照转移(reorderbuffer.c:1146)
+    - 10.2 `subtxn` 升格到 top 的快照转移(`reorderbuffer.c`)
 11. **事务起点**:如何避免 `MyProc->xmin` 拦截(slot.c / SnapBuildInitialSnapshot)
 12. **完整例子**:多事务跨 DDL/DML 的可见性判决全程
 13. **常见误读与坑**
@@ -93,7 +93,7 @@ description: "PostgreSQL 逻辑复制的 catalog 改动如何影响可见性判�
 - 一旦一个 xid 被识别为 catalog 改动,后续所有"还在解码中"的事务都要收到这个快照/invalidation 消息,否则会用过期 catcache 写错误的事务输出
 - 在 PUBLISHER 端,可见性判定用 `SnapshotData.snapshot_type = SNAPSHOT_HISTORIC_MVCC`,路径走 `HeapTupleSatisfiesHistoricMVCC`,跟普通查询用的 `HeapTupleSatisfiesMVCC` 是两个函数,**逻辑不一样**
 
-`-O0 -g` 编译完的 PG 18 路径为 `~/cwork/postgresql/src`,所有引用均为相对路径,如 `snapbuild.c:689` 指该文件第 689 行。
+`-O0 -g` 编译完的 PG 18 路径为 `src`,所有引用均为相对路径,如 `snapbuild.c:SnapBuildProcessChange` 指该文件第 689 行。
 
 
 ## 二、catalog 改动透传的总览架构图
@@ -137,7 +137,7 @@ flowchart LR
 
 ## 三、核心数据结构
 
-### 3.1 `SnapBuild`(snapbuild.c:46-85)
+### 3.1 `SnapBuild`(`snapbuild.c`)
 
 ```c
 typedef struct SnapBuild
@@ -245,7 +245,7 @@ SNAPSHOT_HISTORIC_MVCC  - 逻辑解码专用 ★
 SNAPSHOT_NON_VACUUMABLE - pg_dump
 ```
 
-进入 `HeapTupleSatisfiesMVCC` 的入口分流在 `HeapTupleSatisfiesVisibility`(heapam_visibility.c:1773):`case SNAPSHOT_HISTORIC_MVCC: return HeapTupleSatisfiesHistoricMVCC(...)`。本篇其余章节涉及的"快照"若无特别说明,皆指 HVMCC 这种。
+进入 `HeapTupleSatisfiesMVCC` 的入口分流在 `HeapTupleSatisfiesVisibility`(`heapam_visibility.c:HeapTupleSatisfiesVisibility`):`case SNAPSHOT_HISTORIC_MVCC: return HeapTupleSatisfiesHistoricMVCC(...)`。本篇其余章节涉及的"快照"若无特别说明,皆指 HVMCC 这种。
 
 
 ## 四、xmin / xmax 的推进算法
@@ -260,7 +260,7 @@ SNAPSHOT_NON_VACUUMABLE - pg_dump
 
 `xmax` 在两种快照里语义接近:都表示"尚在跑的最大 xid + 1"。
 
-### 4.1 `SnapBuildBuildSnapshot`(snapbuild.c:360-436)
+### 4.1 `SnapBuildBuildSnapshot`(`snapbuild.c:SnapBuildBuildSnapshot`)
 
 ```c
 static Snapshot
@@ -310,7 +310,7 @@ SnapBuildBuildSnapshot(SnapBuild *builder)
 - **`qsort(xip)[]`** 后用 `bsearch` 查询,O(log n)
 - 每产一个新 commit 调一次 `SnapBuildBuildSnapshot`,**老 snapshot 进入 refcount 退出链**(到 txn 全部 commit 后才释放)
 
-### 4.2 `SnapBuildCommitTxn` 的 xmax 推进(snapbuild.c:940-1072)
+### 4.2 `SnapBuildCommitTxn` 的 xmax 推进(`snapbuild.c:SnapBuildCommitTxn`)
 
 ```c
 void
@@ -439,7 +439,7 @@ flowchart TD
 - `xmax = xid + 1`(`TransactionIdAdvance`)—— 即 `xmax` 是"目前在跑的最大 xid 的下一个",等价 `TransactionIdFollowsOrEquals(xmax, builder->xmax)`
 - `includes_all_transactions = false` 是给 `pg_dump` 风格的"导出快照"准备的,意谓"某次 submit 后我已经不再跟踪非 catalog 改动的事务",**`pg_export_snapshot` 客户端可用性**会因此调整
 
-### 4.3 `SnapBuildAddCommittedTxn`(snapbuild.c:829-860)
+### 4.3 `SnapBuildAddCommittedTxn`(`snapbuild.c:SnapBuildAddCommittedTxn`)
 
 ```c
 static void
@@ -465,7 +465,7 @@ SnapBuildAddCommittedTxn(SnapBuild *builder, TransactionId xid)
 
 ### 5.1 `xl_heap_new_cid` 的结构与写入
 
-**WAL 记录结构**(`include/access/heapam_xlog.h:452-468`):
+**WAL 记录结构**(`src/include/access/heapam_xlog.h:SizeOfHeapConfirm`):
 
 ```c
 typedef struct xl_heap_new_cid
@@ -482,7 +482,7 @@ typedef struct xl_heap_new_cid
                           + sizeof(ItemPointerData))
 ```
 
-**写入路径**(`access/heap/heapam.c:9068-9120` `log_heap_new_cid`):
+**写入路径**(`log_heap_new_cid`（`src/backend/access/heap/heapam.c:log_heap_new_cid`）):
 
 ```c
 static XLogRecPtr
@@ -532,7 +532,7 @@ log_heap_new_cid(Relation relation, HeapTuple tup)
 
 触发点:**只有 catalog tuple 的 INSERT/UPDATE/DELETE**(在 `heap_insert`/`heap_update`/`heap_delete` 内部通过 `needs_toast` 与 `IsCatalogRelation(relation)` 判断)。普通表的 DML 不会写 NEW_CID。
 
-### 5.2 `SnapBuildProcessNewCid`(snapbuild.c:689-727)
+### 5.2 `SnapBuildProcessNewCid`(`snapbuild.c:SnapBuildProcessNewCid`)
 
 解码端入口(被 `DecodeHeap2Op` 通过 `xl_heap_new_cid` 注册回调):
 
@@ -571,7 +571,7 @@ SnapBuildProcessNewCid(SnapBuild *builder, TransactionId xid,
 - `cmin/cmax` 在 `HeapTupleSatisfiesHistoricMVCC` 里被反解(`ResolveCminCmaxDuringDecoding` 见 §5.5)
 - 同一行可能被同一个 xid 多次写 NEW_CID(combo CID 多次复用),每次都覆写映射
 
-### 5.3 `ReorderBufferAddNewTupleCids`(reorderbuffer.c:3440)
+### 5.3 `ReorderBufferAddNewTupleCids`(`reorderbuffer.c:ReorderBufferAddNewTupleCids`)
 
 ```c
 void
@@ -613,7 +613,7 @@ ReorderBufferAddNewTupleCids(ReorderBuffer *rb, TransactionId top_xid,
 - 如果 top_xid 还没在 reorder buffer 里,会**新建一个 stub txn**(只是注册 xid 占位,等日后看到 commit/change 再关联)
 - 哈希装载的键是 **(rlocator, tid)**——这是为了应对 `VACUUM FULL` / `ALTER TABLE` 类可能造成 relfilenode 变更的情况(见 §5.6)
 
-### 5.4 `ReorderBufferAddNewCommandId`(reorderbuffer.c:3341)
+### 5.4 `ReorderBufferAddNewCommandId`(`reorderbuffer.c:ReorderBufferAddNewCommandId`)
 
 ```c
 void
@@ -629,7 +629,7 @@ ReorderBufferAddNewCommandId(ReorderBuffer *rb, TransactionId xid,
 
 这是把 `curcid` 推进嵌入到 **reorder buffer 的 change queue**:所有后续 DML change 在被解码输出时,会取到当前的 curcid,并在 `HeapTupleSatisfiesHistoricMVCC` 里用 `cmax >= curcid → 仍可见`做判定
 
-### 5.5 解码时 `ResolveCminCmaxDuringDecoding`(reorderbuffer.c:5527-5604)
+### 5.5 解码时 `ResolveCminCmaxDuringDecoding`(`reorderbuffer.c:ResolveCminCmaxDuringDecoding`)
 
 解码到一条 INSERT/UPDATE/DELETE 时,需要回填被记录为 combo CID 的真实 cmin/cmax。这是反解函数:
 
@@ -675,9 +675,9 @@ restart:
 }
 ```
 
-注意 `tuplecid_data` 来自 **`HistoricSnapshotGetTupleCids()`**(在 heapam_visibility.c:1639-1641):在 BUILDING_SNAPSHOT 期间由 `SnapBuild` 注入的全局指针。Streaming 模式下,**`tuplecid_data` 尚未建立,直接返回 `false`**,函数语义是"还没解码到 combo CID,先按不可见处理";`HeapTupleSatisfiesHistoricMVCC` 配合使用——见 §8.2。
+注意 `tuplecid_data` 来自 **`HistoricSnapshotGetTupleCids()`**(在 `heapam_visibility.c:HeapTupleSatisfiesHistoricMVCC`):在 BUILDING_SNAPSHOT 期间由 `SnapBuild` 注入的全局指针。Streaming 模式下,**`tuplecid_data` 尚未建立,直接返回 `false`**,函数语义是"还没解码到 combo CID,先按不可见处理";`HeapTupleSatisfiesHistoricMVCC` 配合使用——见 §8.2。
 
-### 5.6 `UpdateLogicalMappings`(reorderbuffer.c:5449-5490)
+### 5.6 `UpdateLogicalMappings`(`reorderbuffer.c:UpdateLogicalMappings`)
 
 ```c
 static void
@@ -709,7 +709,7 @@ UpdateLogicalMappings(HTAB *tuplecid_data, Oid relid, Snapshot snapshot)
 
 这一节讲"如何认定一个事务改了 catalog",因为是 HVMCC 快照语义以及 invalidation 分发链的开关。
 
-### 6.1 `SnapBuildXidHasCatalogChanges` 三层 fallback(snapbuild.c:1106-1124)
+### 6.1 `SnapBuildXidHasCatalogChanges` 三层 fallback(`snapbuild.c:SnapBuildCommitTxn`)
 
 ```c
 static inline bool
@@ -747,7 +747,7 @@ flowchart TD
 - **path 2 优化**:若 commit 记录的 `xinfo` 标志位没置 `XACT_XINFO_HAS_INVALS`,说明提交语句没生成 `CacheInvalidateHeapTuple`,可以肯定没改 catalog(注意这**只在当前 WAL 记录里看了**,若该 txn 是 subxact,且父改 catalog,要看父)
 - **path 3** 用于断点重启。`builder->catchange.xip` 是启动后从最近的一个 `xl_running_xacts` 序列化下来的 xid 列表,commit 记录已经"脱离 live buffer 状态"时用这个 bsearch 兜底
 
-### 6.2 `ReorderBufferXidHasCatalogChanges`(reorderbuffer.c:3712-3732)
+### 6.2 `ReorderBufferXidHasCatalogChanges`(`reorderbuffer.c:ReorderBufferAddDistributedInvalidations`)
 
 ```c
 bool
@@ -787,7 +787,7 @@ builder->catchange.xcnt = /* 同上 */
 两张"已 catalog 改动 xid 列表"的区别:
 
 | 字段 | 来源 | 用途 | 时机 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `catchange.xip[]` | xl_running_xacts 序列化的 xids | commit **已经过期**查 reorder buffer 没结果时兜底 | 启动后第一次 CONSISTENT 时填充 |
 | `committed.xip[]` | `SnapBuildAddCommittedTxn` 累积 | 喂给 `SnapBuildBuildSnapshot.snapshot->xip` | BUILDING_SNAPSHOT 后续每次有 catalog commit 时累加 |
 
@@ -860,7 +860,7 @@ flowchart TD
     L --> I
 ```
 
-### 7.2 `ReorderBufferAddSnapshot`(reorderbuffer.c:3292-3303)
+### 7.2 `ReorderBufferAddSnapshot`(`reorderbuffer.c:ReorderBufferAddSnapshot`)
 
 ```c
 void
@@ -878,7 +878,7 @@ ReorderBufferAddSnapshot(ReorderBuffer *rb, TransactionId xid,
 
 但是看代码会发现本函数的实际调用者是 `SnapBuildDistributeSnapshotAndInval`,它先用了 `SnapBuildSnapIncRefcount(builder->snapshot)` 然后调 `ReorderBufferAddSnapshot`.然后调 `ReorderBufferGetInvalidations` 拿到本次提交 *产生* 的 invalidation messages。这两次操作**互补地工作**:`AddSnapshot` 只是为了在 txn 的 change queue 里放一个断点,应用 `ChangeCB` 时可以重建 `snapshot_now`。
 
-### 7.3 `ReorderBufferGetInvalidations`(reorderbuffer.c:5601-5630)
+### 7.3 `ReorderBufferGetInvalidations`(`reorderbuffer.c:ReorderBufferGetInvalidations`)
 
 ```c
 uint32
@@ -926,7 +926,7 @@ ReorderBufferGetInvalidations(ReorderBuffer *rb, TransactionId xid,
 - `txn->invalidation_msgs` —— 本事务在 commit 时塞进 WAL 的 invals
 - distributed invalidations 是后续 dist 的对象
 
-### 7.4 `ReorderBufferAddDistributedInvalidations`(reorderbuffer.c:3569-3640)
+### 7.4 `ReorderBufferAddDistributedInvalidations`(`reorderbuffer.c:ReorderBufferAddDistributedInvalidations`)
 
 ```c
 void
@@ -953,7 +953,7 @@ ReorderBufferAddDistributedInvalidations(ReorderBuffer *rb, TransactionId xid,
 
 ### 7.5 为什么"自己不分发 invalidation 给自己"
 
-解释核心在 snapbuild.c:784-797 的注释块:
+解释核心在 `snapbuild.c:SnapBuildDistributeSnapshotAndInval` 的注释块:
 
 ```c
 /*
@@ -980,7 +980,7 @@ if (txn->xid != xid)
 ```
 
 含义:
-- **自己 commit 了**:自己的 invalidations 在 commit 时已经通过自身 catalog cache invalidation queue 处理(参见 `AtEOXact_CatalogCache`(inval.c) 或 `CommandEndInvalidationMessages`(inval.c:1407))
+- **自己 commit 了**:自己的 invalidations 在 commit 时已经通过自身 catalog cache invalidation queue 处理(参见 `AtEOXact_CatalogCache`(inval.c) 或 `CommandEndInvalidationMessages`(`inval.c:CommandEndInvalidationMessages`))
 - **别人还 in-progress**:他们需要看到 *自己* 的 catalog 改动,在 output 阶段通过 INVALIDATION change 通知他们清 catcache
 - **不会有循环**:`SnapBuildXidHasCatalogChanges` 检查时,自己的 invals 已经被"看到过",再触发不会产生多余调
 
@@ -989,7 +989,7 @@ if (txn->xid != xid)
 
 `HeapTupleSatisfiesMVCC` 和 `HeapTupleSatisfiesHistoricMVCC` **名字像但语义有本质差别**,以下梳理一下细节。
 
-### 8.1 调用入口(`HeapTupleSatisfiesVisibility` 分派,heapam_visibility.c:1773)
+### 8.1 调用入口(`HeapTupleSatisfiesVisibility` 分派,`heapam_visibility.c:HeapTupleSatisfiesVisibility`)
 
 ```c
 bool
@@ -1017,7 +1017,7 @@ HeapTupleSatisfiesVisibility(HeapTuple htup, Snapshot snapshot, Buffer buffer)
 
 HVMCC 路径就是 `logical_heap_*`、`DecodeHeap2Op` 之类调用 `heap_fetch` 时的入口。
 
-### 8.2 xmin 判决的五大分支(heapam_visibility.c:1596-1700)
+### 8.2 xmin 判决的五大分支(`heapam_visibility.c:HeapTupleSatisfiesHistoricMVCC`)
 
 ```c
 HeapTupleSatisfiesHistoricMVCC(HeapTuple htup, Snapshot snapshot, Buffer buffer)
@@ -1183,10 +1183,10 @@ flowchart TD
 
 注意分支 2 这里不同:**`!resolved`** 表示"未解到 combo CID",xmax 在 subxip 的情况下,被视为"在未来 commit 之后才删",**默认 return true(可见)**。这与 xmin 分支 2 不同 —— xmin 不解时 return false(不可见),xmax 不解时 return true(可见)。**逻辑上很重要** —— 因为 streaming 时 combo CID 可能已在处理之后,被外部 CATALOG 改动抹掉
 
-### 8.4 与 `HeapTupleSatisfiesMVCC` 的差异对比(heapam_visibility.c:951-1464)
+### 8.4 与 `HeapTupleSatisfiesMVCC` 的差异对比(`heapam_visibility.c:HeapTupleSatisfiesMVCC`)
 
 | 维度 | `HeapTupleSatisfiesMVCC`(普通 SELECT) | `HeapTupleSatisfiesHistoricMVCC`(逻辑解码) |
-|---|---|---|
+| --- | --- | --- |
 | 触发 | `SELECT`/`UPDATE`/`DELETE` SQL | 逻辑解码读 catalog tuple |
 | 主要场景 | 永远看现在 | 看"过去"某快照 |
 | subxip | **完全不看**(`subxcnt=0`) | **首先匹配**(本事务所有 sub) |
@@ -1197,7 +1197,7 @@ flowchart TD
 | Multi xact | 完整 FOR UPDATE/SHARE 解析 | 转回 update xid |
 | InHotChain | 不区分 | 走 `HeapTupleSatisfiesMVCC`(见 §8.5) |
 
-### 8.5 InHotChain / update chain 隐式传播(heapam_visibility.c:1781-1789)
+### 8.5 InHotChain / update chain 隐式传播(`heapam_visibility.c:HeapTupleSatisfiesVisibility`)
 
 ```c
 case SNAPSHOT_HISTORIC_MVCC:
@@ -1216,7 +1216,7 @@ case SNAPSHOT_HISTORIC_MVCC:
 
 为什么 snapshot 需要在分发时再复制一份?因为 `base_snapshot` 是共享引用,**不能修改**;而 `subxip` 与 `curcid` 是 per-txn 的可变字段。
 
-### 9.1 snapshot 拷贝(reorderbuffer.c:1908-1965)
+### 9.1 snapshot 拷贝(`reorderbuffer.c:ReorderBufferCopySnap`)
 
 ```c
 Snapshot
@@ -1263,7 +1263,7 @@ ReorderBufferCopySnap(ReorderBuffer *rb, Snapshot orig_snap,
 ### 9.2 `subxip` 语义汇总
 
 | 字段 | 含义 |
-|---|---|
+| --- | --- |
 | `subxip[]` | 当前 toplevel xid + 所有 subxacts。HVMCC 在分支 2 用 `TransactionIdInArray(xmin/xmax, snapshot->subxip, snapshot->subxcnt)` 命中 |
 | `subxcnt` | subxip 数组大小 |
 | `suboverflowed` | subxcnt > PGPROC 最大 数组长度时为 true(由 GetSnapshotData 维护)。解码中**不会 overflow**(预先知道 nsubtxns) |
@@ -1325,9 +1325,9 @@ sequenceDiagram
 
 ### 10.1 `XLOG_XACT_ASSIGNMENT` 解码入口(decode.c / logical.c)
 
-`xact_redo` 不属 logical decoding 直接处理,但 `ReorderBufferAssignChild` 是 `xact_decode` 流之后的 logical 层包装。`pg_decode_xact_assignment`(`decode.c:0-200` 大约)把 WAL 里的 (xid, sub_xid) 元组直接喂给 reorder buffer。
+`xact_redo` 不属 logical decoding 直接处理,但 `ReorderBufferAssignChild` 是 `xact_decode` 流之后的 logical 层包装。`pg_decode_xact_assignment`(`decode.c:xact_decode` 大约)把 WAL 里的 (xid, sub_xid) 元组直接喂给 reorder buffer。
 
-### 10.2 `ReorderBufferTransferSnapToParent`(reorderbuffer.c:1146-1198)
+### 10.2 `ReorderBufferTransferSnapToParent`(`reorderbuffer.c:ReorderBufferTransferSnapToParent`)
 
 ```c
 static void
@@ -1376,7 +1376,7 @@ ReorderBufferTransferSnapToParent(ReorderBufferTXN *txn,
 - `dlist_delete(&txn->base_snapshot_node)` 防止 dlist corruption
 - `SnapBuildSnapDecRefcount` 防 snapshot 提前 free
 
-调用栈: `ReorderBufferAssignChild` → `ReorderBufferTransferSnapToParent`(reorderbuffer.c:1146)
+调用栈: `ReorderBufferAssignChild` → `ReorderBufferTransferSnapToParent`(`reorderbuffer.c`)
 
 ```c
 /* ReorderBufferAssignChild, reorderbuffer.c:1098-1140 关键段 */
@@ -1392,11 +1392,11 @@ ReorderBufferTransferSnapToParent(txn, subtxn);
 
 调用时机: `ReorderBufferAssignChild` 在两种情况下被调用:
 1. 解码到 `XLOG_XACT_ASSIGNMENT`(告诉我们该 sub 是某个 top 的子)
-2. `ReorderBufferCommitChild`(reorderbuffer.c:1240):sub 提交时,父已经被识别成 top,只需要 no-op(若 ReorderBufferAssignChild 已调过)
+2. `ReorderBufferCommitChild`(`reorderbuffer.c:ReorderBufferCommitChild`):sub 提交时,父已经被识别成 top,只需要 no-op(若 ReorderBufferAssignChild 已调过)
 
 ## 十一、事务起点:如何避免 `MyProc->xmin` 拦截
 
-`snapbuild.c:486` 处 `SnapBuildInitialSnapshot` 涉及一个与可见性相关的细节:
+`snapbuild.c:SnapBuildInitialSnapshot` 处 `SnapBuildInitialSnapshot` 涉及一个与可见性相关的细节:
 
 ```c
 /* in SnapBuildInitialSnapshot (snapbuild.c:440) */
@@ -1436,7 +1436,7 @@ MyProc->xmin = snap->xmin;
 #### 时序表
 
 | LSN | 事件 | WAL 记录 | SnapBuild 动作 | ReorderBuffer 状态 | 可见性快照 |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | LSN-1 | `[1]` 开始 | XLOG_XACT_ASSIGNMENT (top,sub1=0) | — | 创建 stub txn 1 | (无, builder 在 START) |
 | LSN-2 | CREATE TABLE → 改 pg_class,pg_attribute | XLOG_HEAP_INSERT + XLOG_HEAP2_NEW_CID(N=2,top=1) | SnapBuildProcessNewCid | RB.tuplecid_hash[pg_class/16384] = (cmin,cmax,combo) | — |
 | LSN-3 | `[1]` INSERT INTO t(1, 'a') | XLOG_HEAP_INSERT(t) | (不是 catalog) | 给 txn 1 追加 change1 | — |
@@ -1505,7 +1505,7 @@ MyProc->xmin = snap->xmin;
 - MVCC `xmin` = 当前扫描开始后的"最大运行 xid"(<= xmin 的事务已结束)
 - HVMCC `xmin` = `initial_xmin_horizon`(slot 必须保留的 catalog 下界)
 
-**调试方法**:在 `debug_logical_replication_changes = on` 加 `Verbose` 后,`xmin` 实际上被 `SnapBuildBuildSnapshot` 赋值为 `builder->xmin`,定位要看 snapbuild.c:1200 附近。
+**调试方法**:在 `debug_logical_replication_changes = on` 加 `Verbose` 后,`xmin` 实际上被 `SnapBuildBuildSnapshot` 赋值为 `builder->xmin`,定位要看 `snapbuild.c:SnapBuildBuildSnapshot` 附近。
 
 ### 13.2 `committed.xip` 不是当前还活着的 xid
 
@@ -1538,35 +1538,35 @@ PG 14+ 支持 streaming 时,**`HistoricSnapshotGetTupleCids()` 在 streaming 的
 ## 十四、源码速查表
 
 | 函数 | 文件:行号 | 一句话作用 |
-|---|---|---|
-| `log_heap_new_cid` | heapam.c:9068 | 写入 `XLOG_HEAP2_NEW_CID`(catalog tuple) |
-| `SnapBuildProcessNewCid` | snapbuild.c:689 | 读 NEW_CID,set catalog changes + tuplecid_hash + curcid |
-| `SnapBuildXidHasCatalogChanges` | snapbuild.c:1106 | RB/HAS_INVALS/catchange 三层 fallback |
-| `SnapBuildCommitTxn` | snapbuild.c:940 | commit 收尾:推进 xmax + 必要时 build + dist |
-| `SnapBuildAddCommittedTxn` | snapbuild.c:829 | 累加 `committed.xip[]` |
-| `SnapBuildBuildSnapshot` | snapbuild.c:360 | 用 builder 当前状态构造 SnapshotData (HVMCC) |
-| `SnapBuildDistributeSnapshotAndInval` | snapbuild.c:731 | 给所有 in-progress txn 分发 snap+inval |
-| `SnapBuildProcessChange` | snapbuild.c:639 | 给新 DML 事务配 base_snapshot |
-| `ReorderBufferXidSetCatalogChanges` | reorderbuffer.c:3639 | 标记 RB 上某 xid 改了 catalog |
-| `ReorderBufferXidHasCatalogChanges` | reorderbuffer.c:3712 | RB 内部判断某 xid 是否改 catalog |
-| `ReorderBufferAddNewTupleCids` | reorderbuffer.c:3440 | 在 txn->tuplecid_hash 写入 combo CID 映射 |
-| `ReorderBufferAddNewCommandId` | reorderbuffer.c:3341 | 推 curcid |
-| `ReorderBufferAddSnapshot` | reorderbuffer.c:3292 | INTERNAL_SNAPSHOT change 入队 |
-| `ReorderBufferAddDistributedInvalidations` | reorderbuffer.c:3569 | 把别人 commit 产生的 invals 发给进行中 txn |
-| `ReorderBufferGetInvalidations` | reorderbuffer.c:5601 | 从某 txn 的 invals 累计列表拉出 |
-| `ReorderBufferSetBaseSnapshot` | reorderbuffer.c:3310 | 设置 txn->base_snapshot |
-| `ReorderBufferCopySnap` | reorderbuffer.c:1908 | 私有化 + subxip + curcid 拷贝 |
-| `ReorderBufferAssignChild` | reorderbuffer.c:1098 | XACT_ASSIGNMENT 接好父子 |
-| `ReorderBufferCommitChild` | reorderbuffer.c:1237 | subxact 提交时确认父子 |
-| `ReorderBufferTransferSnapToParent` | reorderbuffer.c:1146 | subxact→top 转移 base_snapshot |
-| `ReorderBufferXidHasBaseSnapshot` | reorderbuffer.c:3729 | 看某 xid 是否已经配 base_snapshot |
-| `HeapTupleSatisfiesVisibility` | heapam_visibility.c:1773 | snapshot_type 分派器 |
-| `HeapTupleSatisfiesMVCC` | heapam_visibility.c:951 | 普通 MVCC 可见性 |
-| `HeapTupleSatisfiesHistoricMVCC` | heapam_visibility.c:1596 | HVMCC 可见性(本文核心) |
-| `ResolveCminCmaxDuringDecoding` | reorderbuffer.c:5527 | 反解 combo CID 为 cmin/cmax |
-| `UpdateLogicalMappings` | reorderbuffer.c:5449 | 表重写映射回填到 tuplecid_hash |
-| `HistoricSnapshotGetTupleCids` | heapam_visibility.c:1639 | 取当前 HistoricSnapshot 上下文 |
-| `SnapBuildInitialSnapshot` | snapbuild.c:440 | slot 初次启动快照 |
+| --- | --- | --- |
+| `log_heap_new_cid` | `heapam.c` | 写入 `XLOG_HEAP2_NEW_CID`(catalog tuple) |
+| `SnapBuildProcessNewCid` | `snapbuild.c:SnapBuildProcessNewCid` | 读 NEW_CID,set catalog changes + tuplecid_hash + curcid |
+| `SnapBuildXidHasCatalogChanges` | `snapbuild.c:SnapBuildCommitTxn` | RB/HAS_INVALS/catchange 三层 fallback |
+| `SnapBuildCommitTxn` | 同上 | commit 收尾:推进 xmax + 必要时 build + dist |
+| `SnapBuildAddCommittedTxn` | `snapbuild.c:SnapBuildAddCommittedTxn` | 累加 `committed.xip[]` |
+| `SnapBuildBuildSnapshot` | `snapbuild.c:SnapBuildBuildSnapshot` | 用 builder 当前状态构造 SnapshotData (HVMCC) |
+| `SnapBuildDistributeSnapshotAndInval` | `SnapBuildProcessNewCid` | 给所有 in-progress txn 分发 snap+inval |
+| `SnapBuildProcessChange` | `snapbuild.c:SnapBuildClearExportedSnapshot` | 给新 DML 事务配 base_snapshot |
+| `ReorderBufferXidSetCatalogChanges` | `reorderbuffer.c:ReorderBufferXidSetCatalogChanges` | 标记 RB 上某 xid 改了 catalog |
+| `ReorderBufferXidHasCatalogChanges` | `reorderbuffer.c:ReorderBufferAddDistributedInvalidations` | RB 内部判断某 xid 是否改 catalog |
+| `ReorderBufferAddNewTupleCids` | `reorderbuffer.c:ReorderBufferAddNewTupleCids` | 在 txn->tuplecid_hash 写入 combo CID 映射 |
+| `ReorderBufferAddNewCommandId` | `reorderbuffer.c:ReorderBufferAddNewCommandId` | 推 curcid |
+| `ReorderBufferAddSnapshot` | `reorderbuffer.c:ReorderBufferAddSnapshot` | INTERNAL_SNAPSHOT change 入队 |
+| `ReorderBufferAddDistributedInvalidations` | `reorderbuffer.c` | 把别人 commit 产生的 invals 发给进行中 txn |
+| `ReorderBufferGetInvalidations` | `reorderbuffer.c:ReorderBufferGetInvalidations` | 从某 txn 的 invals 累计列表拉出 |
+| `ReorderBufferSetBaseSnapshot` | `reorderbuffer.c:ReorderBufferSetBaseSnapshot` | 设置 txn->base_snapshot |
+| `ReorderBufferCopySnap` | `reorderbuffer.c:ReorderBufferCopySnap` | 私有化 + subxip + curcid 拷贝 |
+| `ReorderBufferAssignChild` | `reorderbuffer.c:ReorderBufferAssignChild` | XACT_ASSIGNMENT 接好父子 |
+| `ReorderBufferCommitChild` | `reorderbuffer.c:ReorderBufferCommitChild` | subxact 提交时确认父子 |
+| `ReorderBufferTransferSnapToParent` | `reorderbuffer.c` | subxact→top 转移 base_snapshot |
+| `ReorderBufferXidHasBaseSnapshot` | `reorderbuffer.c:ReorderBufferXidHasBaseSnapshot` | 看某 xid 是否已经配 base_snapshot |
+| `HeapTupleSatisfiesVisibility` | `heapam_visibility.c:HeapTupleSatisfiesVisibility` | snapshot_type 分派器 |
+| `HeapTupleSatisfiesMVCC` | `heapam_visibility.c` | 普通 MVCC 可见性 |
+| `HeapTupleSatisfiesHistoricMVCC` | `heapam_visibility.c:HeapTupleSatisfiesHistoricMVCC` | HVMCC 可见性(本文核心) |
+| `ResolveCminCmaxDuringDecoding` | `reorderbuffer.c:ResolveCminCmaxDuringDecoding` | 反解 combo CID 为 cmin/cmax |
+| `UpdateLogicalMappings` | `reorderbuffer.c:DisplayMapping` | 表重写映射回填到 tuplecid_hash |
+| `HistoricSnapshotGetTupleCids` | `HeapTupleSatisfiesHistoricMVCC` | 取当前 HistoricSnapshot 上下文 |
+| `SnapBuildInitialSnapshot` | `snapbuild.c:SnapBuildInitialSnapshot` | slot 初次启动快照 |
 
 ## 十五、参考
 

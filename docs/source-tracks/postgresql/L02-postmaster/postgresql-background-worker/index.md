@@ -34,7 +34,7 @@ description: "BackgroundWorker 是 PostgreSQL 中所有非 client 进程的统�
 
 ## 一、BackgroundWorker 的定位
 
-**`BackgroundWorker`**（`src/include/postmaster/bgworker.h:89`）是 PostgreSQL postmaster 用来 fork "非 client backend" 进程的**通用数据结构**。它解决了 4 个问题：
+**`BackgroundWorker`**（`src/include/postmaster/bgworker.h:BackgroundWorker`）是 PostgreSQL postmaster 用来 fork "非 client backend" 进程的**通用数据结构**。它解决了 4 个问题：
 
 1. **共享内存访问**：很多 worker 需要读 `shared_buffers` 或写 `pg_stat_*`，必须能 attach shared memory；
 2. **事务与 catalog 访问**：autovacuum、apply worker 这些需要跑 SQL 的人，必须能开 catalog 连接；
@@ -97,7 +97,7 @@ flowchart TB
 
 ## 三、`BackgroundWorker` 结构体详解
 
-定义在 `src/include/postmaster/bgworker.h:89-100`：
+定义在 `src/include/postmaster/bgworker.h:BackgroundWorker`：
 
 ```c
 typedef struct BackgroundWorker
@@ -136,7 +136,7 @@ typedef struct BackgroundWorker
 
 ### 4.1 `bgw_flags` 位掩码
 
-定义在 `src/include/postmaster/bgworker.h:50-72`：
+定义在 `src/include/postmaster/bgworker.h:BGWORKER_SHMEM_ACCESS`：
 
 ```c
 #define BGWORKER_SHMEM_ACCESS                      0x0001  /* 能 attach 共享内存 */
@@ -150,7 +150,7 @@ typedef struct BackgroundWorker
 #define BGWORKER_BYPASS_ALLOWCONN                  0x0001  /* 绕过 ALTER ROLE ... ALLOW CONN 限制 */
 ```
 
-**逻辑复制 worker 必带的 flags**（`launcher.c:470-471 / 943-944`）：
+**逻辑复制 worker 必带的 flags**（`launcher.c:logicalrep_worker_launch` / `launcher.c:ApplyLauncherRegister`）：
 
 ```c
 bgw.bgw_flags = BGWORKER_SHMEM_ACCESS |
@@ -165,7 +165,7 @@ bgw.bgw_flags = BGWORKER_SHMEM_ACCESS |
 
 ### 4.2 `BgWorkerStartTime` 枚举
 
-定义在 `src/include/postmaster/bgworker.h:74-82`：
+定义在 `src/include/postmaster/bgworker.h:BgWorkerStart_PostmasterStart`：
 
 ```c
 typedef enum
@@ -176,7 +176,7 @@ typedef enum
 } BgWorkerStartTime;
 ```
 
-`bgworker_should_start_now`（`src/backend/postmaster/postmaster.c:4184`）根据当前 `pmState` 决定能否启动：
+`bgworker_should_start_now`（`src/backend/postmaster/postmaster.c:bgworker_should_start_now`）根据当前 `pmState` 决定能否启动：
 
 | pmState | 允许哪个 start_time？ |
 | --- | --- |
@@ -185,7 +185,7 @@ typedef enum
 | `PM_HOT_STANDBY` | `ConsistentState` + `RecoveryFinished` |
 | `PM_INIT` / `PM_STARTUP` | `PostmasterStart` |
 
-**逻辑复制 worker 都填 `BgWorkerStart_RecoveryFinished`**（`launcher.c:472`）——因为必须等 publisher 准备好。
+**逻辑复制 worker 都填 `BgWorkerStart_RecoveryFinished`**（`launcher.c:logicalrep_worker_launch`）——因为必须等 publisher 准备好。
 
 ---
 
@@ -211,14 +211,14 @@ flowchart LR
 
 **两者根本差异**：静态注册把 `BackgroundWorker` 拷贝到 postmaster 的**私有内存** `BackgroundWorkerList`；动态注册把 `BackgroundWorker` 拷贝到**共享内存** `BackgroundWorkerData->slot[]`，postmaster 通过 `PMSIGNAL_BACKGROUND_WORKER_CHANGE` 信号感知。
 
-**逻辑复制的 launcher 用静态注册**（`launcher.c:947`）：
+**逻辑复制的 launcher 用静态注册**（`launcher.c:ApplyLauncherRegister`）：
 
 ```c
 bgw.bgw_function_name = "ApplyLauncherMain";   /* launcher.c:947 */
 RegisterBackgroundWorker(&bgw);
 ```
 
-**逻辑复制的 apply / parallel apply / tablesync 用动态注册**（`launcher.c:514`）：
+**逻辑复制的 apply / parallel apply / tablesync 用动态注册**（`launcher.c:logicalrep_worker_launch`）：
 
 ```c
 RegisterDynamicBackgroundWorker(&bgw, &bgw_handle);  /* launcher.c:514 */
@@ -230,7 +230,7 @@ RegisterDynamicBackgroundWorker(&bgw, &bgw_handle);  /* launcher.c:514 */
 
 ## 六、`RegisterBackgroundWorker` 源码深解
 
-源码在 `src/backend/postmaster/bgworker.c:940-1010`：
+源码在 `src/backend/postmaster/bgworker.c:RegisterBackgroundWorker`：
 
 ```c
 void RegisterBackgroundWorker(BackgroundWorker *worker)
@@ -294,7 +294,7 @@ void RegisterBackgroundWorker(BackgroundWorker *worker)
 
 ## 七、`RegisterDynamicBackgroundWorker` 源码深解
 
-源码在 `src/backend/postmaster/bgworker.c:1046-1110`：
+源码在 `src/backend/postmaster/bgworker.c:RegisterDynamicBackgroundWorker`：
 
 ```c
 bool RegisterDynamicBackgroundWorker(BackgroundWorker *worker,
@@ -387,7 +387,7 @@ typedef struct BackgroundWorkerSlot
 
 ## 八、postmaster 的 ServerLoop 与 `maybe_start_background_workers`
 
-postmaster 的主循环在 `ServerLoop`（`src/backend/postmaster/postmaster.c:4184` 附近），它每次循环都会：
+postmaster 的主循环在 `ServerLoop`（`src/backend/postmaster/postmaster.c:ServerLoop` 附近），它每次循环都会：
 
 ```mermaid
 flowchart TB
@@ -409,7 +409,7 @@ flowchart TB
     style I fill:#fce7f3,stroke:#be185d
 ```
 
-`maybe_start_background_workers` 关键逻辑（`postmaster.c:4250-4330`）：
+`maybe_start_background_workers` 关键逻辑（`postmaster.c:maybe_start_bgworkers`）：
 
 ```c
 static void maybe_start_background_workers(void)
@@ -450,7 +450,7 @@ static void maybe_start_background_workers(void)
 
 ## 九、`StartBackgroundWorker` 真正 fork
 
-源码在 `src/backend/postmaster/postmaster.c:4123`：
+源码在 `src/backend/postmaster/postmaster.c:StartBackgroundWorker`：
 
 ```c
 static bool StartBackgroundWorker(RegisteredBgWorker *rw)
@@ -479,11 +479,11 @@ static bool StartBackgroundWorker(RegisteredBgWorker *rw)
 }
 ```
 
-**关键调用 `postmaster_child_launch`**（`postmaster.c:4144`）：这是 PG 的"统一 fork 入口"，行为包括：
+**关键调用 `postmaster_child_launch`**（`postmaster.c:StartBackgroundWorker`）：这是 PG 的"统一 fork 入口"，行为包括：
 
 1. 调用 `fork()`；
 2. 子进程调 `InitPostmasterChild` 设置 `IsUnderPostmaster`；
-3. 通过 `BgWorkerEntryPoint`（`bgworker.c:718 BackgroundWorkerMain` 之前的一段 wrapper）跳到用户入口；
+3. 通过 `BgWorkerEntryPoint`（`bgworker.c:BackgroundWorkerMain` (BackgroundWorkerMain) 之前的一段 wrapper）跳到用户入口；
 4. 子进程被 `sigsetjmp` 包起来，任何 ERROR 都会被 PG 异常机制接住并优雅退出。
 
 **EXEC_BACKEND 模式**（Windows）：`fork + exec` 而非 `fork`，需要把 `BackgroundWorker` 通过 `BGW_EXTRALEN` 或文件重新传递给子进程（详见 `postmaster_child_launch`）。
@@ -492,7 +492,7 @@ static bool StartBackgroundWorker(RegisteredBgWorker *rw)
 
 ## 十、`BackgroundWorkerMain` worker 进程入口
 
-源码在 `src/backend/postmaster/bgworker.c:718-870`。子进程 fork 后**第一个跑的 C 函数**就是它：
+源码在 `src/backend/postmaster/bgworker.c:BackgroundWorkerInitializeConnection`。子进程 fork 后**第一个跑的 C 函数**就是它：
 
 ```c
 void BackgroundWorkerMain(const void *startup_data, size_t startup_data_len)
@@ -583,7 +583,7 @@ void BackgroundWorkerMain(const void *startup_data, size_t startup_data_len)
 
 ## 十一、LogicalRepCtx 与 LogicalRepWorker
 
-逻辑复制 worker 的所有协同都通过 `LogicalRepCtx` 共享内存结构（`src/backend/replication/logical/launcher.c:56-69`）：
+逻辑复制 worker 的所有协同都通过 `LogicalRepCtx` 共享内存结构（`src/backend/replication/logical/launcher.c:LogicalRepCtxStruct`）：
 
 ```c
 typedef struct LogicalRepCtxStruct
@@ -598,7 +598,7 @@ typedef struct LogicalRepCtxStruct
 static LogicalRepCtxStruct *LogicalRepCtx;
 ```
 
-**`LogicalRepWorker`**（`src/include/replication/worker_internal.h:37`）是单个 worker 的状态：
+**`LogicalRepWorker`**（`src/include/replication/worker_internal.h:LogicalRepWorker`）是单个 worker 的状态：
 
 ```c
 typedef struct LogicalRepWorker
@@ -626,7 +626,7 @@ typedef struct LogicalRepWorker
 } LogicalRepWorker;
 ```
 
-**4 种 worker 类型**（`worker_internal.h:29-35`）：
+**4 种 worker 类型**（`worker_internal.h:LogicalRepWorkerType`）：
 
 ```c
 typedef enum LogicalRepWorkerType
@@ -653,7 +653,7 @@ typedef enum LogicalRepWorkerType
 
 ## 十二、`ApplyLauncherMain` 逻辑复制 launcher 主循环
 
-源码在 `src/backend/replication/logical/launcher.c:1132`：
+源码在 `src/backend/replication/logical/launcher.c:ApplyLauncherMain`：
 
 ```c
 void ApplyLauncherMain(Datum main_arg)
@@ -755,7 +755,7 @@ flowchart LR
 
 ## 十三、launcher 启动各类 worker
 
-`logicalrep_worker_launch`（`launcher.c:310-520`）是 launcher 启动所有类型 worker 的统一入口。它根据 `wtype` 参数决定 entry function name：
+`logicalrep_worker_launch`（`launcher.c:logicalrep_worker_launch`）是 launcher 启动所有类型 worker 的统一入口。它根据 `wtype` 参数决定 entry function name：
 
 ```c
 BackgroundWorker bgw;
@@ -854,7 +854,7 @@ flowchart LR
 
 ## 十四、`ApplyWorkerMain`：leader apply worker
 
-源码在 `src/backend/replication/logical/worker.c:4818`：
+源码在 `src/backend/replication/logical/worker.c:SetupApplyOrSyncWorker`：
 
 ```c
 void ApplyWorkerMain(Datum main_arg)
@@ -871,7 +871,7 @@ void ApplyWorkerMain(Datum main_arg)
 }
 ```
 
-**`SetupApplyOrSyncWorker`**（`worker.c:4777`）做 5 件事：
+**`SetupApplyOrSyncWorker`**（`src/backend/replication/logical/worker.c:SetupApplyOrSyncWorker`）做 5 件事：
 
 1. `logicalrep_worker_attach(worker_slot)`：把自己 attach 到 `LogicalRepCtx->workers[slot]`；
 2. 设置信号（`SIGHUP` → reload、 `SIGTERM` → die）；
@@ -879,7 +879,7 @@ void ApplyWorkerMain(Datum main_arg)
 4. `InitializeLogRepWorker()`：初始化 `MySubscription`、`MyLogicalRepWorker` 等全局；
 5. 通过 catalog 回调注册 `SUBSCRIPTIONRELMAP` 失效监听。
 
-**`run_apply_worker`**（`worker.c:4546`）——真正的 apply 工作循环：
+**`run_apply_worker`**（`src/backend/replication/logical/worker.c:start_apply`）——真正的 apply 工作循环：
 
 ```c
 static void run_apply_worker()
@@ -965,7 +965,7 @@ stateDiagram-v2
     StreamApply --> [*]
 ```
 
-**`am_leader_apply_worker()` vs `am_tablesync_worker()`**（`worker_internal.h:344`）：
+**`am_leader_apply_worker()` vs `am_tablesync_worker()`**（`worker_internal.h:am_leader_apply_worker`）：
 
 ```c
 static inline bool am_leader_apply_worker(void)
@@ -991,7 +991,7 @@ static inline bool am_parallel_apply_worker(void)
 
 ## 十五、`TablesyncWorkerMain`：初始数据同步 worker
 
-源码在 `src/backend/replication/logical/worker.c`（具体行号未列出，但入口在 launcher 注册路径 `launcher.c:496`）。**tablesync worker 是 apply worker 的"变体"**——它和 apply worker 共用 `ApplyWorkerMain` 入口框架（`SetupApplyOrSyncWorker`），但跑不同的 state machine：
+源码在 `src/backend/replication/logical/worker.c`（具体行号未列出，但入口在 launcher 注册路径 `launcher.c:logicalrep_worker_launch`）。**tablesync worker 是 apply worker 的"变体"**——它和 apply worker 共用 `ApplyWorkerMain` 入口框架（`SetupApplyOrSyncWorker`），但跑不同的 state machine：
 
 ```c
 case WORKERTYPE_TABLESYNC:
@@ -1045,7 +1045,7 @@ sequenceDiagram
 
 ## 十六、`ParallelApplyWorkerMain`：并行 apply worker（PG 16+）
 
-源码在 `src/backend/replication/logical/worker.c`（具体行号未列出，launcher 注册路径 `launcher.c:486`）。**PG 16 引入**，把"流式大事务"分片并行 apply：
+源码在 `src/backend/replication/logical/worker.c`（具体行号未列出，launcher 注册路径 `launcher.c:logicalrep_worker_launch`）。**PG 16 引入**，把"流式大事务"分片并行 apply：
 
 ```c
 case WORKERTYPE_PARALLEL_APPLY:
@@ -1094,7 +1094,7 @@ flowchart TB
 
 - 1 个 subscription **最多 2 个 parallel apply worker** 同时跑；
 - leader 仍然是事务的"提交者"——parallel apply 仅 apply 单事务的多个变更分片，**commit 由 leader 触发**（保持全局事务一致性）；
-- `logicalrep_pa_worker_count(subid)`（`launcher.c:435`）实时统计当前 active parallel apply worker 数。
+- `logicalrep_pa_worker_count(subid)`（`launcher.c:logicalrep_worker_launch`）实时统计当前 active parallel apply worker 数。
 
 ---
 
@@ -1196,7 +1196,7 @@ flowchart TB
 
 ### 18.2 启动失败的 garbage collection
 
-源码在 `launcher.c:380-400`：
+源码在 `launcher.c:logicalrep_worker_launch`：
 
 ```c
 /* 如果 worker slot in_use 但 proc 没 attach，可能是 parent crash 留下的 */
@@ -1440,40 +1440,40 @@ mindmap
 ## 源码引用索引
 
 **通用 BackgroundWorker：**
-- `src/include/postmaster/bgworker.h:50 (BGWORKER_SHMEM_ACCESS)` — flag 0x01
-- `src/include/postmaster/bgworker.h:58 (BGWORKER_BACKEND_DATABASE_CONNECTION)` — flag 0x02
-- `src/include/postmaster/bgworker.h:68 (BGWORKER_CLASS_PARALLEL)` — flag 0x10
-- `src/include/postmaster/bgworker.h:74-82 (BgWorkerStartTime)` — 3 个启动时机枚举
-- `src/include/postmaster/bgworker.h:89-100 (BackgroundWorker)` — 10 字段结构体
-- `src/include/postmaster/bgworker.h:120-130 (BgwHandleStatus / Handle API)` — 状态查询
-- `src/backend/postmaster/bgworker.c:718 (BackgroundWorkerMain)` — worker 入口
-- `src/backend/postmaster/bgworker.c:940 (RegisterBackgroundWorker)` — 静态注册
-- `src/backend/postmaster/bgworker.c:1046 (RegisterDynamicBackgroundWorker)` — 动态注册
-- `src/backend/postmaster/postmaster.c:4123 (StartBackgroundWorker)` — fork 入口
-- `src/backend/postmaster/postmaster.c:4184 (bgworker_should_start_now)` — pmState 检查
-- `src/backend/postmaster/postmaster.c:4250-4330 (maybe_start_background_workers)` — ServerLoop 调用
+- `src/include/postmaster/bgworker.h:BGWORKER_SHMEM_ACCESS` — flag 0x01
+- `src/include/postmaster/bgworker.h:BGWORKER_BACKEND_DATABASE_CONNECTION` — flag 0x02
+- `src/include/postmaster/bgworker.h:BGWORKER_CLASS_PARALLEL` — flag 0x10
+- `src/include/postmaster/bgworker.h:BgWorkerStartTime` — 3 个启动时机枚举
+- `src/include/postmaster/bgworker.h:BackgroundWorker` — 10 字段结构体
+- `src/include/postmaster/bgworker.h:GetBackgroundWorkerPid` (BgwHandleStatus / Handle API) — 状态查询
+- `src/backend/postmaster/bgworker.c:BackgroundWorkerMain` — worker 入口
+- `src/backend/postmaster/bgworker.c:RegisterBackgroundWorker` — 静态注册
+- `src/backend/postmaster/bgworker.c:RegisterDynamicBackgroundWorker` — 动态注册
+- `src/backend/postmaster/postmaster.c:StartBackgroundWorker` — fork 入口
+- `src/backend/postmaster/postmaster.c:bgworker_should_start_now` — pmState 检查
+- `src/backend/postmaster/postmaster.c:ServerLoop` (maybe_start_background_workers) — ServerLoop 调用
 
 **逻辑复制 worker：**
-- `src/backend/replication/logical/launcher.c:50-52 (3 个 GUC 默认值)` — 资源限制
-- `src/backend/replication/logical/launcher.c:56-69 (LogicalRepCtxStruct)` — 共享内存结构
-- `src/backend/replication/logical/launcher.c:310 (logicalrep_worker_launch)` — 启动 worker 入口
-- `src/backend/replication/logical/launcher.c:323-324 (worker type 判断)` — 类型分支
-- `src/backend/replication/logical/launcher.c:380-400 (garbage collection)` — 失败 slot 清理
-- `src/backend/replication/logical/launcher.c:435 (logicalrep_pa_worker_count)` — parallel apply 计数
-- `src/backend/replication/logical/launcher.c:477-501 (bgw.bgw_function_name 分发)` — 4 种 worker 入口
-- `src/backend/replication/logical/launcher.c:514 (RegisterDynamicBackgroundWorker 调用)` — 动态注册
-- `src/backend/replication/logical/launcher.c:947 (ApplyLauncherMain 静态注册)` — launcher 自己
-- `src/backend/replication/logical/launcher.c:1132 (ApplyLauncherMain)` — launcher 主循环
-- `src/backend/replication/logical/worker.c:4546 (run_apply_worker)` — apply state machine 入口
-- `src/backend/replication/logical/worker.c:4777 (SetupApplyOrSyncWorker)` — apply/tablesync 共用初始化
-- `src/backend/replication/logical/worker.c:4818 (ApplyWorkerMain)` — leader apply 入口
-- `src/backend/replication/logical/worker.c:4840 (DisableSubscriptionAndExit)` — 失败时 disable subscription
-- `src/include/replication/worker_internal.h:29-35 (LogicalRepWorkerType)` — 4 种类型枚举
-- `src/include/replication/worker_internal.h:37 (LogicalRepWorker)` — 单 worker 状态
-- `src/include/replication/worker_internal.h:245 (logicalrep_worker_launch 声明)` — launcher API
-- `src/include/replication/worker_internal.h:330 (am_parallel_apply_worker)` — 类型判定
-- `src/include/replication/worker_internal.h:332 (am_tablesync_worker)` — 类型判定
-- `src/include/replication/worker_internal.h:344 (am_leader_apply_worker)` — 类型判定
+- `src/backend/replication/logical/launcher.c:max_logical_replication_workers` (3 个 GUC 默认值) — 资源限制
+- `src/backend/replication/logical/launcher.c:LogicalRepCtxStruct` — 共享内存结构
+- `src/backend/replication/logical/launcher.c:logicalrep_worker_launch` — 启动 worker 入口
+- `logicalrep_worker_launch()` (worker type 判断) — 类型分支
+- `logicalrep_worker_launch()` (garbage collection) — 失败 slot 清理
+- `src/backend/replication/logical/launcher.c:logicalrep_pa_worker_count` — parallel apply 计数
+- `logicalrep_worker_launch()` (bgw.bgw_function_name 分发) — 4 种 worker 入口
+- `logicalrep_worker_launch()` (RegisterDynamicBackgroundWorker 调用) — 动态注册
+- `src/backend/replication/logical/launcher.c:ApplyLauncherMain` (ApplyLauncherMain 静态注册) — launcher 自己
+- `ApplyLauncherMain()` — launcher 主循环
+- `src/backend/replication/logical/worker.c:run_apply_worker` — apply state machine 入口
+- `src/backend/replication/logical/worker.c:SetupApplyOrSyncWorker` — apply/tablesync 共用初始化
+- `src/backend/replication/logical/worker.c:ApplyWorkerMain` — leader apply 入口
+- `src/backend/replication/logical/worker.c:DisableSubscriptionAndExit` — 失败时 disable subscription
+- `src/include/replication/worker_internal.h:LogicalRepWorkerType` — 4 种类型枚举
+- `src/include/replication/worker_internal.h:LogicalRepWorker` — 单 worker 状态
+- `src/include/replication/worker_internal.h:logicalrep_worker_launch` (logicalrep_worker_launch 声明) — launcher API
+- `src/include/replication/worker_internal.h:am_parallel_apply_worker` — 类型判定
+- `src/include/replication/worker_internal.h:am_tablesync_worker` — 类型判定
+- `src/include/replication/worker_internal.h:am_leader_apply_worker` — 类型判定
 
 ---
 

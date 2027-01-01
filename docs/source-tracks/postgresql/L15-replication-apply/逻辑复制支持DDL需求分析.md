@@ -100,9 +100,9 @@ with参数用于控制可选选项。
 ```sql
 WITH ( publication_parameter = value )
 ```
-| 参数                         | 含义     |
-| -------------------------- | ------ |
-| publish                    | 复制哪些操作 |
+| 参数 | 含义 |
+| --- | --- |
+| publish | 复制哪些操作 |
 | publish_via_partition_root | 分区复制方式，是否 |
 
 **如果要在发布端对是否同步DDL做控制，可以在with选项里增加ddl控制项。**
@@ -205,15 +205,15 @@ PUBLICATION publication_name [, ...]
 
 ##### WITH 参数（subscription_parameter）
 
-| 参数                 | 默认    | 说明                    |
-| ------------------ | ----- | --------------------- |
-| copy_data          | true  | 是否复制初始数据              |
-| enabled            | true  | 是否立即启动                |
-| create_slot        | true  | 是否创建 replication slot |
-| slot_name          | 自动    | 使用哪个 slot             |
-| synchronous_commit | off   | 同步提交策略                |
-| binary             | false | 是否二进制复制               |
-| streaming          | on    | 是否流式复制                |
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| copy_data | true | 是否复制初始数据 |
+| enabled | true | 是否立即启动 |
+| create_slot | true | 是否创建 replication slot |
+| slot_name | 自动 | 使用哪个 slot |
+| synchronous_commit | off | 同步提交策略 |
+| binary | false | 是否二进制复制 |
+| streaming | on | 是否流式复制 |
 
 当前逻辑复制的两个前提条件：
 
@@ -242,10 +242,10 @@ pglogical采用的是postgresql插件机制实现的，通过利用postgresql里
 
 pglogical与postgresql的逻辑复制时间线关系如下：
 
-| 时间   | 事件                                     |
-| ---- | -------------------------------------- |
-| 2014 | PostgreSQL 9.4 引入 logical decoding     |
-| 2015 | 2ndQuadrant 发布 pglogical               |
+| 时间 | 事件 |
+| --- | --- |
+| 2014 | PostgreSQL 9.4 引入 logical decoding |
+| 2015 | 2ndQuadrant 发布 pglogical |
 | 2017 | PostgreSQL 10 引入原生 logical replication |
 
 pglogical 比 PG 内置逻辑复制更早，pglogical是PostgreSQL 逻辑复制的“实验版本”。
@@ -261,12 +261,12 @@ PG10 的逻辑复制就是把 pglogical 的一部分能力合入内核。
 
 关键步骤如下：
 
-| 步骤                  | 描述                                                     |
-| ------------------- | ------------------------------------------------------ |
-| 1. 捕获 DDL           | 在 `ProcessUtility()` 内核里判断 stmt 类型，拦截 DDL              |
-| 2. 写 WAL            | 写入 LogicalMessage，定义 `DDL_MESSAGE` type                |
+| 步骤 | 描述 |
+| --- | --- |
+| 1. 捕获 DDL | 在 `ProcessUtility()` 内核里判断 stmt 类型，拦截 DDL |
+| 2. 写 WAL | 写入 LogicalMessage，定义 `DDL_MESSAGE` type |
 | 3. logical decoding | 内核 decoder 读取 WAL record，并把 DDL 发送到 replication stream |
-| 4. apply worker     | 订阅端收到 DDL message，调用 `ProcessUtility` 执行 DDL           |
+| 4. apply worker | 订阅端收到 DDL message，调用 `ProcessUtility` 执行 DDL |
 
 ```shell
 Publisher Core (PostgreSQL 15)

@@ -42,7 +42,7 @@ flowchart TB
 
 ## 二、接口层：publish 列表不动，另加开关
 
-PG 的 publication 只有一组动作参数。`parse_publication_options()`（`src/backend/commands/publicationcmds.c:77`）认识三个选项：`publish`、`publish_via_partition_root`、`publish_generated_columns`。`publish` 的值解析是这样的：
+PG 的 publication 只有一组动作参数。`parse_publication_options()` 认识三个选项：`publish`、`publish_via_partition_root`、`publish_generated_columns`。`publish` 的值解析是这样的：
 
 ```c
 // src/backend/commands/publicationcmds.c:143-156
@@ -62,7 +62,7 @@ PG 的 publication 只有一组动作参数。`parse_publication_options()`（`s
 			}
 ```
 
-写 `WITH (publish = 'insert, update, delete, ddl')` 走不通——这里直接报错。而且就算把分支补上，`pubactions` 是 `PublicationActions` 结构（`src/include/catalog/pg_publication.h:78-84`），四个 bool 对应四种行变更，DDL 塞进去要动这个所有人共用的结构。
+写 `WITH (publish = 'insert, update, delete, ddl')` 走不通——这里直接报错。而且就算把分支补上，`pubactions` 是 `PublicationActions` 结构（`pg_publication.h:PublicationActions`），四个 bool 对应四种行变更，DDL 塞进去要动这个所有人共用的结构。
 
 设计因此走另一条路：publish 列表保持四种 DML 不变，另加一个独立开关。落点在选项解析的末尾——不认识的选项在这里报错：
 
@@ -88,9 +88,9 @@ else if (strcmp(defel->defname, "publish_ddl") == 0)
 }
 ```
 
-选独立开关而不是扩 publish 列表，有两个可核的理由。其一，publish 列表是「给定了就只发列出的动作」的语义（解析前先把四个 action 全置 false，`publicationcmds.c:115-122`），往里加非动作值会搅浑这层语义；其二，独立开关只加一个 bool，catalog 和内存结构各动一处。
+选独立开关而不是扩 publish 列表，有两个可核的理由。其一，publish 列表是「给定了就只发列出的动作」的语义（解析前先把四个 action 全置 false，`publicationcmds.c:parse_publication_options`），往里加非动作值会搅浑这层语义；其二，独立开关只加一个 bool，catalog 和内存结构各动一处。
 
-订阅端同理。`parse_subscription_options()`（`src/backend/commands/subscriptioncmds.c:124`）的选项集是这十六个：
+订阅端同理。`parse_subscription_options()`（`src/backend/commands/subscriptioncmds.c:parse_subscription_options`）的选项集是这十六个：
 
 ```c
 // src/backend/commands/subscriptioncmds.c:60-75
@@ -112,11 +112,11 @@ else if (strcmp(defel->defname, "publish_ddl") == 0)
 #define SUBOPT_ORIGIN				0x00008000
 ```
 
-`enable_ddl` 不在其中，未识别的参数走到 `subscriptioncmds.c:360-364` 的 `unrecognized subscription parameter`。设计加 `SUBOPT_ENABLE_DDL`，同样是一个位 + 一个 bool。
+`enable_ddl` 不在其中，未识别的参数走到 `subscriptioncmds.c:parse_subscription_options` 的 `unrecognized subscription parameter`。设计加 `SUBOPT_ENABLE_DDL`，同样是一个位 + 一个 bool。
 
 ## 三、catalog：一个字段，两处结构
 
-接口解析完要落库。`pg_publication` 的元组结构在 `src/include/catalog/pg_publication.h:29`，现有字段就这些：
+接口解析完要落库。`pg_publication` 的元组结构在 `src/include/catalog/pg_publication.h:CATALOG`，现有字段就这些：
 
 ```c
 // src/include/catalog/pg_publication.h:29-63
@@ -159,9 +159,9 @@ CATALOG(pg_publication,6104,PublicationRelationId)
 
 设计在 `pubgencols` 后加一行 `bool pubddl;`。改动本身一行，连带成本三点：catalog 列变更要 bump CATVERSION；`pg_dump` 的 publication 导出要跟上；系统表里多个 bool 列对所有 publication 各占一个字节，存储代价可以忽略。
 
-读侧要把这个字段带出来，位置在 `GetPublication()`（`src/backend/catalog/pg_publication.c:1074`）。
+读侧要把这个字段带出来，位置在 `GetPublication()`（`src/backend/catalog/pg_publication.c:GetPublication`）。
 
-它把元组逐字段拷进内存结构 `Publication`（`pg_publication.h:127-135`）——这个内存结构今天只有 oid、name、alltables、pubviaroot、pubgencols_type 和 pubactions 六样：
+它把元组逐字段拷进内存结构 `Publication`（`pg_publication.h:Publication`）——这个内存结构今天只有 oid、name、alltables、pubviaroot、pubgencols_type 和 pubactions 六样：
 
 ```c
 // src/backend/catalog/pg_publication.c:1086-1095
@@ -177,11 +177,11 @@ CATALOG(pg_publication,6104,PublicationRelationId)
 	pub->pubgencols_type = pubform->pubgencols;
 ```
 
-设计要跟着补 `pub->pubddl = pubform->pubddl;`，并且内存结构 `Publication`（`src/include/catalog/pg_publication.h:127-135`）也加一个 bool。捕获逻辑后面判断「这个 publication 带不带 DDL」靠的就是它——这里漏了，捕获侧永远拿不到开关。
+设计要跟着补 `pub->pubddl = pubform->pubddl;`，并且内存结构 `Publication`（`src/include/catalog/pg_publication.h:Publication`）也加一个 bool。捕获逻辑后面判断「这个 publication 带不带 DDL」靠的就是它——这里漏了，捕获侧永远拿不到开关。
 
 ## 四、捕获：ProcessUtility 的两个下手点
 
-DDL 的总入口是 `ProcessUtility()`（`src/backend/tcop/utility.c:499`）。它提供一个钩子变量，让可加载扩展在标准处理之前拿到控制权：
+DDL 的总入口是 `ProcessUtility()`（`src/backend/tcop/utility.c:ProcessUtility`）。它提供一个钩子变量，让可加载扩展在标准处理之前拿到控制权：
 
 ```c
 // src/backend/tcop/utility.c:518-526
@@ -196,7 +196,7 @@ DDL 的总入口是 `ProcessUtility()`（`src/backend/tcop/utility.c:499`）。�
 }
 ```
 
-standard 路径里，带事件触发器支持的 DDL 走 `ProcessUtilitySlow()`（`utility.c:1092`），每条完整 DDL 执行前挂 `EventTriggerDDLCommandStart()`（`utility.c:1115`）。设计的捕获点因此有两个候选：上面的 hook 层，或 ProcessUtilitySlow 内部。
+standard 路径里，带事件触发器支持的 DDL 走 `ProcessUtilitySlow()`，每条完整 DDL 执行前挂 `EventTriggerDDLCommandStart()`（`utility.c:ProcessUtilitySlow`）。设计的捕获点因此有两个候选：上面的 hook 层，或 ProcessUtilitySlow 内部。
 
 hook 层的好处是 queryString 直接在手、不碰内核文件就能写（扩展形式）；坏处在头注释里写得明明白白：
 
@@ -220,7 +220,7 @@ hook 层的好处是 queryString 直接在手、不碰内核文件就能写（�
 
 ## 五、写 WAL：通道是现成的，语义要对齐
 
-不用发明任何 WAL 记录类型。PG 有一条把任意文本写进 WAL 并能解出来的机制：`LogLogicalMessage()`（`src/backend/replication/logical/message.c:43`）。设计在捕获点之后直接调它：
+不用发明任何 WAL 记录类型。PG 有一条把任意文本写进 WAL 并能解出来的机制：`LogLogicalMessage()`（`src/backend/replication/logical/message.c:LogLogicalMessage`）。设计在捕获点之后直接调它：
 
 ```c
 // src/backend/replication/logical/message.c:49-79
@@ -259,9 +259,9 @@ hook 层的好处是 queryString 直接在手、不碰内核文件就能写（�
 
 三个语义点决定了它适不适合装 DDL。
 
-其一，`transactional=true` 时强制分配事务 id（`message.c:49-56`），消息挂进当前事务：DDL 提交则消息生效，DDL 回滚则消息作废。装 DDL 必须传 true——传 false 的话 DDL 失败了消息也已经出去，订阅端会执行一条源端根本没成功的 DDL。
+其一，`transactional=true` 时强制分配事务 id（`message.c:LogLogicalMessage`），消息挂进当前事务：DDL 提交则消息生效，DDL 回滚则消息作废。装 DDL 必须传 true——传 false 的话 DDL 失败了消息也已经出去，订阅端会执行一条源端根本没成功的 DDL。
 
-其二，消息有独立的资源管理器。`RM_LOGICALMSG_ID` 在 rmgr 清单里占一位（`src/include/access/rmgrlist.h:49`）：
+其二，消息有独立的资源管理器。`RM_LOGICALMSG_ID` 在 rmgr 清单里占一位（`src/include/access/rmgrlist.h`）：
 
 ```c
 // src/include/access/rmgrlist.h:49
@@ -270,11 +270,11 @@ PG_RMGR(RM_LOGICALMSG_ID, "LogicalMessage", logicalmsg_redo, logicalmsg_desc, lo
 
 DDL 本身没有 WAL 记录类型，但 message 有。这条通道不是借道别的记录格式硬挤，是内核预留的通用出口。
 
-其三，`XLOG_INCLUDE_ORIGIN`（`message.c:70`）让消息带上 origin 标记，双向复制时对端发来的 DDL 不会被再发回去。
+其三，`XLOG_INCLUDE_ORIGIN`（`message.c:LogLogicalMessage`）让消息带上 origin 标记，双向复制时对端发来的 DDL 不会被再发回去。
 
 三个点合起来：设计的调用形状是 `LogLogicalMessage("pg_ddl_replication", queryString, strlen(queryString), true, false)`——prefix 标来源，transactional 钉死 true。
 
-SQL 层还有一个现成入口可以拿来做对照实验：`pg_logical_emit_message_bytea()`（`src/backend/replication/logical/logicalfuncs.c:368`）把同样的函数包成 SQL 函数，参数 transactional、prefix、data、flush 逐一对应：
+SQL 层还有一个现成入口可以拿来做对照实验：`pg_logical_emit_message_bytea()`（`src/backend/replication/logical/logicalfuncs.c:pg_logical_emit_message_bytea`）把同样的函数包成 SQL 函数，参数 transactional、prefix、data、flush 逐一对应：
 
 ```c
 // src/backend/replication/logical/logicalfuncs.c:364-379
@@ -302,7 +302,7 @@ pg_logical_emit_message_bytea(PG_FUNCTION_ARGS)
 
 WAL 里的消息记录到订阅端之前要过三道闸门，每一道默认状态都不是为 DDL 开的。
 
-第一道，解码侧接住记录的是 `logicalmsg_decode()`（`src/backend/replication/logical/decode.c:586`）。函数头两段先立规矩：记录类型不对直接报错，快照没建够直接不接：
+第一道，解码侧接住记录的是 `logicalmsg_decode()`（`src/backend/replication/logical/decode.c:logicalmsg_decode`）。函数头两段先立规矩：记录类型不对直接报错，快照没建够直接不接：
 
 ```c
 // src/backend/replication/logical/decode.c:585-603
@@ -327,7 +327,7 @@ logicalmsg_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 		return;
 ```
 
-过了校验，事务型消息进 `ReorderBufferQueueMessage()`（`src/backend/replication/logical/reorderbuffer.c:874`）排队。原文一目了然：消息被拷进 change，按事务入队——这个入队动作正是「DDL 与 DML 保序」的来源：
+过了校验，事务型消息进 `ReorderBufferQueueMessage()`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueMessage`）排队。原文一目了然：消息被拷进 change，按事务入队——这个入队动作正是「DDL 与 DML 保序」的来源：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:874-905
@@ -367,7 +367,7 @@ ReorderBufferQueueMessage(ReorderBuffer *rb, TransactionId xid,
 
 `change->action = REORDER_BUFFER_CHANGE_MESSAGE`——消息在 ReorderBuffer 里就是一种 change，和行变更排在同一个事务队列里，按 LSN 定序。DDL 在事务里先于哪条 INSERT，重放时就先于它。
 
-第二道，输出插件侧的 `pgoutput_message()`（`src/backend/replication/pgoutput/pgoutput.c:1722`）开头有一道默认关着的门：
+第二道，输出插件侧的 `pgoutput_message()`（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_message`）开头有一道默认关着的门：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1722-1749
@@ -401,9 +401,9 @@ pgoutput_message(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 	}
 ```
 
-`messages` 选项默认 false（`pgoutput.c:303`），开关的解析分支在 `pgoutput.c:367-376`。注意事务型消息会自动补发 BEGIN——message 自己不破坏协议的事务边界。
+`messages` 选项默认 false，开关的解析分支在 `pgoutput.c:parse_output_parameters`。注意事务型消息会自动补发 BEGIN——message 自己不破坏协议的事务边界。
 
-第三道闸门最难绕，也是初稿完全没看见的：**原生订阅端拼不出 messages 选项**。apply worker 启动复制流时组装的选项来自 `set_stream_options()`（`src/backend/replication/logical/worker.c:4475`），那里只有五个字段：
+第三道闸门最难绕，也是初稿完全没看见的：**原生订阅端拼不出 messages 选项**。apply worker 启动复制流时组装的选项来自 `set_stream_options()`（`src/backend/replication/logical/worker.c:set_stream_options`），那里只有五个字段：
 
 ```c
 // src/backend/replication/logical/worker.c:4485-4493
@@ -418,7 +418,7 @@ pgoutput_message(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 	options->proto.logical.binary = MySubscription->binary;
 ```
 
-这五个字段经 `libpqrcv_startstreaming()`（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:615`）拼成 START_REPLICATION 命令的选项列表：
+这五个字段经 `libpqrcv_startstreaming()`（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_startstreaming`）拼成 START_REPLICATION 命令的选项列表：
 
 ```c
 // src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:648-680
@@ -481,7 +481,7 @@ typedef enum LogicalRepMsgType
 	LOGICAL_REP_MSG_MESSAGE = 'M',
 ```
 
-`LOGICAL_REP_MSG_DELETE = 'D'`（`logicalproto.h:64`）。设计要换字节（比如 'L'），而换字节只是小事——真正要动的是协议版本。逻辑复制协议按版本协商能力，每个新能力都对应一个最小版本号：
+`LOGICAL_REP_MSG_DELETE = 'D'`（`logicalproto.h:LOGICAL_REP_MSG_DELETE`）。设计要换字节（比如 'L'），而换字节只是小事——真正要动的是协议版本。逻辑复制协议按版本协商能力，每个新能力都对应一个最小版本号：
 
 ```c
 // src/include/replication/logicalproto.h:40-45
@@ -493,7 +493,7 @@ typedef enum LogicalRepMsgType
 #define LOGICALREP_PROTO_MAX_VERSION_NUM LOGICALREP_PROTO_STREAM_PARALLEL_VERSION_NUM
 ```
 
-新增 DDL 消息类型意味着 v5：发布端按版本决定发不发，订阅端按版本决定收不收，两端必须成对升级——一套混跑的集群里，旧订阅端对未知消息字节的处理是报错退出，不是忽略（`apply_dispatch` 的 default 分支，`worker.c:3501-3505`）。
+新增 DDL 消息类型意味着 v5：发布端按版本决定发不发，订阅端按版本决定收不收，两端必须成对升级——一套混跑的集群里，旧订阅端对未知消息字节的处理是报错退出，不是忽略（`apply_dispatch` 的 default 分支，`worker.c`）。
 
 复用 message 通道（字节 `'M'`）则完全不碰版本。消息载荷本身就够装 DDL：
 
@@ -542,7 +542,7 @@ flowchart LR
 
 ## 八、订阅端：空分支补上，事务边界不能破
 
-订阅端 apply worker 的主循环 `LogicalRepApplyLoop()`（`src/backend/replication/logical/worker.c:3612`）收到字节流后，按消息首字节分派。`apply_dispatch()`（`worker.c:3406`）的 switch 就是上一篇说的那个断点：
+订阅端 apply worker 的主循环 `LogicalRepApplyLoop()`（`src/backend/replication/logical/worker.c:LogicalRepApplyLoop`）收到字节流后，按消息首字节分派。`apply_dispatch()`（`worker.c`）的 switch 就是上一篇说的那个断点：
 
 ```c
 // src/backend/replication/logical/worker.c:3445-3464
@@ -568,7 +568,7 @@ flowchart LR
 			break;
 ```
 
-`case LOGICAL_REP_MSG_MESSAGE: break`（`worker.c:3457-3464`）——无论传输通道选 'M' 还是新增 'D'，这里都要补一个 case。设计按方案 B 写：进这个 case，读 prefix，是 `pg_ddl_replication` 就交 `apply_handle_ddl()`，不是就维持 break。
+`case LOGICAL_REP_MSG_MESSAGE: break`（`worker.c`）——无论传输通道选 'M' 还是新增 'D'，这里都要补一个 case。设计按方案 B 写：进这个 case，读 prefix，是 `pg_ddl_replication` 就交 `apply_handle_ddl()`，不是就维持 break。
 
 事务边界是执行侧的硬约束。事务型消息一定夹在这条事务的 BEGIN 和 COMMIT 之间到达，apply worker 对事务内每个步骤用统一的事务纪律：
 
@@ -592,7 +592,7 @@ begin_replication_step(void)
 
 `apply_handle_ddl()` 的设计就搭在这个纪律上：消息到达时事务已由 `apply_handle_begin` 打开，DDL 在这个事务里执行，到 `apply_handle_commit` 时一起提交——DDL 与它前面的 DML 天然同事务、保序。
 
-初稿的 `apply_handle_ddl` 伪代码里，`ProcessUtility` 的调用签名已经过期：PG 18 的 `ProcessUtility()`（`utility.c:499`）收八个参数，初稿那六参数调用是旧版本的形状。设计示意（调用形状按 PG 18 对齐，符号不在树中）：
+初稿的 `apply_handle_ddl` 伪代码里，`ProcessUtility` 的调用签名已经过期：PG 18 的 `ProcessUtility()`（`utility.c:ProcessUtility`）收八个参数，初稿那六参数调用是旧版本的形状。设计示意（调用形状按 PG 18 对齐，符号不在树中）：
 
 ```sql
 # 设计示意：apply_handle_ddl，REL_18_7 树中无此函数
@@ -612,7 +612,7 @@ apply_handle_ddl(StringInfo s)
 }
 ```
 
-执行失败的后果要按订阅行为算清楚。apply worker 的错误出口在 `start_apply()`（`worker.c:4544`）的 PG_CATCH 里：
+执行失败的后果要按订阅行为算清楚。apply worker 的错误出口在 `start_apply()`（`worker.c`）的 PG_CATCH 里：
 
 ```c
 // src/backend/replication/logical/worker.c:4544-4576
@@ -651,7 +651,7 @@ start_apply(XLogRecPtr origin_startpos)
 }
 ```
 
-默认行为是 `PG_RE_THROW`——worker 进程退出，launcher 拉起重启，从上次位点重放（origin 先被 reset，见 `worker.c:4558`）。
+默认行为是 `PG_RE_THROW`——worker 进程退出，launcher 拉起重启，从上次位点重放（origin 先被 reset，见 `worker.c`）。
 
 DDL 重放不是幂等的：`CREATE TABLE` 第二次执行报 `already exists`，错误 → 重启 → 重放 → 再错，订阅卡死在循环里，直到 `disable_on_error` 触发把订阅禁掉。所以冲突策略不是可选项，是这条设计的生存条件——第九节展开。
 
@@ -680,7 +680,7 @@ sequenceDiagram
     Sub->>Sub: apply_handle_ddl 在同一事务重放 SQL<br/>先建表再插行，与源端保序
 ```
 
-时序里有一个容易漏掉的环节：RELATION 消息。订阅端对行变更的处理要先知道表结构——`pgoutput` 发数据前会先发 schema（`maybe_send_schema`，`pgoutput.c:725`，经 `logicalrep_write_rel()` 序列化，`proto.c:667`）。
+时序里有一个容易漏掉的环节：RELATION 消息。订阅端对行变更的处理要先知道表结构——`pgoutput` 发数据前会先发 schema（`maybe_send_schema`，`pgoutput.c:maybe_send_schema`，经 `logicalrep_write_rel()` 序列化，`proto.c:logicalrep_write_rel`）。
 
 DDL 消息不承担这个职责：建表的消息到订阅端执行完，表结构自然就在了；但 DDL 之外，RELATION 机制照旧工作，两者不冲突。
 
@@ -688,7 +688,7 @@ DDL 消息不承担这个职责：建表的消息到订阅端执行完，表结�
 
 「逻辑复制不要求两端表结构一致」是真的，但它的成立方式有精确边界，初稿的表述「必须要有主键」不准确。逐条对着源码钉。
 
-订阅端建映射靠列名。RELATION 消息把列名逐个送过来（写入侧 `logicalrep_write_attrs`，`proto.c:921`；读侧还原成 attnames 与 attkeys，`proto.c:985-1019`），订阅端拿远端列名对本地表逐列匹配：
+订阅端建映射靠列名。RELATION 消息把列名逐个送过来（写入侧 `logicalrep_write_attrs`，`proto.c:logicalrep_write_attrs`；读侧还原成 attnames 与 attkeys，`proto.c:logicalrep_read_attrs`），订阅端拿远端列名对本地表逐列匹配：
 
 ```c
 // src/backend/replication/logical/relation.c:442-465
@@ -720,9 +720,9 @@ DDL 消息不承担这个职责：建表的消息到订阅端执行完，表结�
 
 远端有而本地没有的列，进 `missingatts` 报错；本地多出的列不影响（按名匹配，多余列不参与）。这就是「结构可以不一致」的确切含义——差异限定在「订阅端比发布端多列」的方向上。
 
-RELATION 消息里还带一个 flag 位标出哪些列属于 replica identity（`proto.c:960-964`），订阅端把它还原成 `attkeys`——下一节键列校验用的就是它。
+RELATION 消息里还带一个 flag 位标出哪些列属于 replica identity（`proto.c:logicalrep_write_attrs`），订阅端把它还原成 `attkeys`——下一节键列校验用的就是它。
 
-主键也不是必须的，必须的是 replica identity，而且检查在两端各有一次。发布端在执行 UPDATE/DELETE 时查（`CheckCmdReplicaIdentity`，`src/backend/executor/execReplication.c:842`）：
+主键也不是必须的，必须的是 replica identity，而且检查在两端各有一次。发布端在执行 UPDATE/DELETE 时查（`CheckCmdReplicaIdentity`，`src/backend/executor/execReplication.c:CheckCmdReplicaIdentity`）：
 
 ```c
 // src/backend/executor/execReplication.c:919-943
@@ -774,21 +774,21 @@ RELATION 消息里还带一个 flag 位标出哪些列属于 replica identity（
 	}
 ```
 
-`updatable=false` 的表收到 UPDATE/DELETE 时，`check_relation_updatable()`（`worker.c:2521`）报 `publisher did not send replica identity column` 或 `neither REPLICA IDENTITY index nor PRIMARY KEY`。
+`updatable=false` 的表收到 UPDATE/DELETE 时，`check_relation_updatable()`（`worker.c`）报 `publisher did not send replica identity column` 或 `neither REPLICA IDENTITY index nor PRIMARY KEY`。
 
 现在把 DDL 复制叠上去，初稿列的四类冲突全部能落到上面两个检查点上：
 
 | DDL 场景 | 两端状态 | 命中的检查 | 结果 |
 | --- | --- | --- | --- |
 | 发布端加 PRIMARY KEY | 订阅端有重复数据 | 建索引唯一性冲突 | apply 报错，worker 重启循环 |
-| 发布端加 PRIMARY KEY | 订阅端无此列或键列不一致 | `relation.c:316-317` updatable=false | 后续 UPDATE 报错 |
-| 发布端 DROP COLUMN | 订阅端该列还在且被 RI 引用 | `worker.c:2521` 键列映射失败 | 后续 UPDATE/DELETE 报错 |
+| 发布端加 PRIMARY KEY | 订阅端无此列或键列不一致 | `relation.c` updatable=false | 后续 UPDATE 报错 |
+| 发布端 DROP COLUMN | 订阅端该列还在且被 RI 引用 | `worker.c` 键列映射失败 | 后续 UPDATE/DELETE 报错 |
 | 发布端 ADD COLUMN | 订阅端已有同名列 | 列名匹配成功 | 不报错但语义错位：同名列类型可能不同 |
 | 发布端 DROP TABLE | 订阅端还有依赖 | 无对应重放检查 | 重放报错，worker 循环 |
 
 最后一行暴露的是这条设计的边界：DDL 重放端没有「这条 DDL 我该不该执行」的判定逻辑，任何冲突都以 SQL 错误的形态爆出来。所以初稿的 strict 模式设计是对的方向，落点可以更准。
 
-订阅端建映射的位置（`logicalrep_rel_open()`，`relation.c:349`）就是现成的校验点：strict 模式下在这里比两端列清单与键列，不一致直接报错，把「行变更到达时才发现」提前到「映射建立时」。
+订阅端建映射的位置（`logicalrep_rel_open()`，`relation.c`）就是现成的校验点：strict 模式下在这里比两端列清单与键列，不一致直接报错，把「行变更到达时才发现」提前到「映射建立时」。
 
 配套的三个设计件按初稿保留，都归到同一个原则上——把冲突从运行时挪到建立时。
 
@@ -806,16 +806,16 @@ PG 保守的根源上一篇钉过：解码器的 change 类型集合里没有 DD
 
 | 段 | 模块 | 动作 | 树内证据 |
 | --- | --- | --- | --- |
-| 接口层 | publicationcmds.c / subscriptioncmds.c | 加 `publish_ddl` / `enable_ddl` 选项解析 | 解析函数 `publicationcmds.c:77`、`subscriptioncmds.c:124` |
-| catalog | pg_publication.h / pg_publication.c | `pubddl bool` + CATVERSION + pg_dump | 结构 `pg_publication.h:29-63`，读侧 `pg_publication.c:1086` |
-| 捕获 | hook 扩展或 utility.c | 判 DDL 语句类型，去重，调 LogLogicalMessage | 入口 `utility.c:518`，递归警告 `utility.c:489-496` |
-| WAL | 复用 | `LogLogicalMessage(prefix, sql, len, true, false)` | `message.c:49-79` |
-| 解码 | 复用 | 无改动，消息按事务入队 | `decode.c:586`、`reorderbuffer.c:874` |
-| 选项组装 | worker.c / libpqwalreceiver.c | 选项结构加 messages 透传 | `worker.c:4485-4493`、`libpqwalreceiver.c:648-680` |
-| 协议 | 复用 'M' | 不新增类型，不动版本 | 枚举 `logicalproto.h:57-68`，版本 `logicalproto.h:40-45` |
-| apply | worker.c | `case 'M'` 读 prefix，分发 `apply_handle_ddl` | 断点 `worker.c:3457-3464`，事务纪律 `worker.c:500-513` |
-| 重放 | worker.c | 8 参数 ProcessUtility + 冲突策略 | 错误出口 `worker.c:4544-4576` |
-| schema | relation.c | strict 模式校验挂在映射建立处 | 列名映射 `relation.c:442-465`，键列判定 `relation.c:304-318` |
+| 接口层 | publicationcmds.c / subscriptioncmds.c | 加 `publish_ddl` / `enable_ddl` 选项解析 | 解析函数 `publicationcmds.c:parse_publication_options`、`subscriptioncmds.c:parse_subscription_options` |
+| catalog | pg_publication.h / pg_publication.c | `pubddl bool` + CATVERSION + pg_dump | 结构 `pg_publication.h:CATALOG`，读侧 `pg_publication.c:GetPublication` |
+| 捕获 | hook 扩展或 utility.c | 判 DDL 语句类型，去重，调 LogLogicalMessage | 入口 `utility.c:ProcessUtility`，递归警告 `utility.c` |
+| WAL | 复用 | `LogLogicalMessage(prefix, sql, len, true, false)` | `message.c:LogLogicalMessage` |
+| 解码 | 复用 | 无改动，消息按事务入队 | `decode.c:logicalmsg_decode`、`reorderbuffer.c:ReorderBufferQueueMessage` |
+| 选项组装 | worker.c / libpqwalreceiver.c | 选项结构加 messages 透传 | `worker.c`、`libpqwalreceiver.c:libpqrcv_startstreaming` |
+| 协议 | 复用 'M' | 不新增类型，不动版本 | 枚举 `logicalproto.h:LogicalRepMsgType`，版本 `logicalproto.h:LOGICALREP_PROTO_MIN_VERSION_NUM` |
+| apply | worker.c | `case 'M'` 读 prefix，分发 `apply_handle_ddl` | 断点 `worker.c`，事务纪律 `worker.c` |
+| 重放 | worker.c | 8 参数 ProcessUtility + 冲突策略 | 错误出口 `worker.c` |
+| schema | relation.c | strict 模式校验挂在映射建立处 | 列名映射 `relation.c`，键列判定 `relation.c` |
 
 自检三步照上一篇的路子走：建 slot 用 pgoutput 并想办法开 messages（或用 test_decoding 直接验解码），`pg_logical_emit_message` 发一条 prefix 为 `pg_ddl_replication` 的伪 DDL，确认解码与输出两段通。
 

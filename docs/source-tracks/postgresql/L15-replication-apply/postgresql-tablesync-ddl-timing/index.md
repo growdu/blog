@@ -21,7 +21,7 @@ difficulty: 3
 
 先把问题立住。发布端 `CREATE PUBLICATION` 完成那一刻起,到订阅端所有表置 READY 之前,中间隔着整条表同步路径。大表 copy 数小时并不稀奇,这段时间里两端都可能有人执行 DDL。
 
-本文的问题:DDL 落在哪些窗口里,各自出什么事。先给两个可以当场核对的事实。逻辑复制协议的消息类型枚举一共十九种,没有一种是 DDL(`src/include/replication/logicalproto.h:57-78`);tablesync.c 全文 1827 行,没有一行执行 ProcessUtility,连建表语句的影子都没有。
+本文的问题:DDL 落在哪些窗口里,各自出什么事。先给两个可以当场核对的事实。逻辑复制协议的消息类型枚举一共十九种,没有一种是 DDL(`src/include/replication/logicalproto.h:LogicalRepMsgType`);tablesync.c 全文 1827 行,没有一行执行 ProcessUtility,连建表语句的影子都没有。
 
 所以上游的契约是:本地表必须预先存在,建表是订阅者在订阅之前自己完成的事——手工执行、pg_dump/restore,或未来某个 DDL 同步系统。主线章已把协议层证据钉死,本文不重复;仓库里三份 DDL 同步设计稿也都把「tablesync worker 不处理 DDL」写成硬决策(§7)。
 
@@ -54,7 +54,7 @@ difficulty: 3
 
 这个分组决定了崩溃恢复能靠什么:落盘的状态丢了能查出来,内存的状态丢了就重来一遍。也决定了排障先看哪里:任何时刻,`select srrelid, srsubstate from pg_subscription_rel` 都是表同步现场的第一手记录。
 
-写入台账的是订阅自己的 DDL。`CREATE SUBSCRIPTION` 连上发布端校验 publication、抓表清单,按 copy_data 决定初始状态,一行一张表落账(`src/backend/commands/subscriptioncmds.c:753-777`):
+写入台账的是订阅自己的 DDL。`CREATE SUBSCRIPTION` 连上发布端校验 publication、抓表清单,按 copy_data 决定初始状态,一行一张表落账(`src/backend/commands/subscriptioncmds.c:CreateSubscription`):
 
 ```c
 /* src/backend/commands/subscriptioncmds.c:753-777 */
@@ -85,7 +85,7 @@ difficulty: 3
 			}
 ```
 
-`copy_data=true`(默认)→ INIT;false → 直接 READY,这张表根本没有初始同步。REFRESH 路径同款,只多一道增量判断:表已在台账里(bsearch 命中)就不重复登记(`src/backend/commands/subscriptioncmds.c:941-950`):
+`copy_data=true`(默认)→ INIT;false → 直接 READY,这张表根本没有初始同步。REFRESH 路径同款,只多一道增量判断:表已在台账里(bsearch 命中)就不重复登记(`src/backend/commands/subscriptioncmds.c:AlterSubscription_refresh`):
 
 ```c
 /* src/backend/commands/subscriptioncmds.c:941-950 */
@@ -101,9 +101,9 @@ difficulty: 3
 			}
 ```
 
-消费台账的是 apply worker 的主循环:不在远端事务里的每一轮空闲都跑一遍 process_syncing_tables(`src/backend/replication/logical/worker.c:3762`),发现 INIT 且 worker 配额有空,就拉起一张表的 tablesync worker。
+消费台账的是 apply worker 的主循环:不在远端事务里的每一轮空闲都跑一遍 process_syncing_tables(`src/backend/replication/logical/worker.c:LogicalRepApplyLoop`),发现 INIT 且 worker 配额有空,就拉起一张表的 tablesync worker。
 
-配额上限是 max_sync_workers_per_subscription,默认 2(`src/backend/replication/logical/launcher.c:51`);到顶时静默返回,下轮再试:
+配额上限是 max_sync_workers_per_subscription,默认 2(`src/backend/replication/logical/launcher.c:max_sync_workers_per_subscription`);到顶时静默返回,下轮再试:
 
 ```c
 /* src/backend/replication/logical/launcher.c:404-413 */
@@ -148,7 +148,7 @@ stateDiagram-v2
 
 ### 2.1 worker 起步:台账说了算
 
-tablesync worker 一进来先读台账,决定自己要不要干活(`src/backend/replication/logical/tablesync.c:1334-1340`):
+tablesync worker 一进来先读台账,决定自己要不要干活(`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1334-1340 */
@@ -164,7 +164,7 @@ tablesync worker 一进来先读台账,决定自己要不要干活(`src/backend/
 
 ### 2.2 第一道关卡:表存在吗
 
-目录写入之后,worker 要打开它要搬运的目标表(`src/backend/replication/logical/tablesync.c:1460-1468`):
+目录写入之后,worker 要打开它要搬运的目标表(`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1460-1468 */
@@ -183,7 +183,7 @@ tablesync worker 一进来先读台账,决定自己要不要干活(`src/backend/
 
 其二,锁只拿 RowExclusiveLock。注释明说了理由:强锁固然能隔离同步窗口,但会挡住 leader apply worker 重开表映射。同步期间不挡增量 apply 的优先级更高,这个选择在 §3 的互堵分析里还会回来。
 
-重试的节奏源码也写明了。拉起同一张表的 worker 之前至少等一个 wal_retrieve_retry_interval(`src/backend/replication/logical/tablesync.c:396-408`):
+重试的节奏源码也写明了。拉起同一张表的 worker 之前至少等一个 wal_retrieve_retry_interval(`src/backend/replication/logical/tablesync.c`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:396-408 */
@@ -202,7 +202,7 @@ tablesync worker 一进来先读台账,决定自己要不要干活(`src/backend/
  * at least wal_retrieve_retry_interval.
 ```
 
-wal_retrieve_retry_interval 默认 5000ms(`src/backend/utils/misc/guc_tables.c:3506-3508`),可在线调小让循环快一点,但调不掉循环本身——窗口一的出口只有人工。整套循环一张图:
+wal_retrieve_retry_interval 默认 5000ms(`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`),可在线调小让循环快一点,但调不掉循环本身——窗口一的出口只有人工。整套循环一张图:
 
 ```mermaid
 flowchart TB
@@ -216,7 +216,7 @@ flowchart TB
     RET --> MAIN
 ```
 
-测试套件自己也按这个契约办事。`007_ddl.pl` 在 CREATE SUBSCRIPTION 之前,先在两端各建一遍表——套件从不指望订阅端表会被自动建出来(`src/test/subscription/t/007_ddl.pl:19-21`):
+测试套件自己也按这个契约办事。`007_ddl.pl` 在 CREATE SUBSCRIPTION 之前,先在两端各建一遍表——套件从不指望订阅端表会被自动建出来(`src/test/subscription/t/007_ddl.pl`):
 
 ```perl
 # src/test/subscription/t/007_ddl.pl:19-21
@@ -227,7 +227,7 @@ $node_subscriber->safe_psql('postgres', $ddl);
 
 ### 2.3 第二道关卡:列对得上吗
 
-表存在还不够。copy 用的列清单来自发布端目录快照——fetch_remote_table_info 的第一发查询就是查 pg_class 拿 oid、relreplident、relkind(`src/backend/replication/logical/tablesync.c:845-854`):
+表存在还不够。copy 用的列清单来自发布端目录快照——fetch_remote_table_info 的第一发查询就是查 pg_class 拿 oid、relreplident、relkind(`src/backend/replication/logical/tablesync.c:fetch_remote_table_info`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:845-854 */
@@ -243,7 +243,7 @@ $node_subscriber->safe_psql('postgres', $ddl);
 					  lengthof(tableRow), tableRow);
 ```
 
-本地按列名映射,缺列或多了不兼容的生成列,映射阶段直接报错(`src/backend/replication/logical/relation.c:254-268`):
+本地按列名映射,缺列或多了不兼容的生成列,映射阶段直接报错(`src/backend/replication/logical/relation.c:logicalrep_report_missing_or_gen_attrs`):
 
 ```c
 /* src/backend/replication/logical/relation.c:254-268 */
@@ -264,7 +264,7 @@ logicalrep_report_missing_or_gen_attrs(LogicalRepRelation *remoterel,
 													   missingatts)));
 ```
 
-`missing replicated column(s)` 是表同步失败日志里最常见的错误之一。测试套件对这条报错有逐字的断言:订阅端少建两列,REFRESH 之后等日志出现这句(`src/test/subscription/t/008_diff_schema.pl:129-134`):
+`missing replicated column(s)` 是表同步失败日志里最常见的错误之一。测试套件对这条报错有逐字的断言:订阅端少建两列,REFRESH 之后等日志出现这句(`src/test/subscription/t/008_diff_schema.pl:safe_psql`):
 
 ```perl
 # src/test/subscription/t/008_diff_schema.pl:129-134
@@ -280,7 +280,7 @@ $node_subscriber->wait_for_log(
 
 ### 2.4 第三道关卡:权限与 RLS
 
-表在、列齐,还可能卡在写入资格上。copy 之前 worker 检查 INSERT 权限,再检查行级安全——COPY FROM 不吃 RLS 策略,非特权角色对开了 RLS 的表直接拒绝(`src/backend/replication/logical/tablesync.c:1524-1543`):
+表在、列齐,还可能卡在写入资格上。copy 之前 worker 检查 INSERT 权限,再检查行级安全——COPY FROM 不吃 RLS 策略,非特权角色对开了 RLS 的表直接拒绝(`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1524-1543 */
@@ -306,13 +306,13 @@ $node_subscriber->wait_for_log(
 						RelationGetRelationName(rel))));
 ```
 
-默认情况下 copy 以表属主身份执行(`src/backend/replication/logical/tablesync.c:1514-1517`,除非订阅写了 run_as_owner=false)。三道关卡合起来,窗口一的全部失败形态都是「报错、退出、隔 5 秒再来」,台账坐标不丢。
+默认情况下 copy 以表属主身份执行(`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`,除非订阅写了 run_as_owner=false)。三道关卡合起来,窗口一的全部失败形态都是「报错、退出、隔 5 秒再来」,台账坐标不丢。
 
 ## 3. 窗口二:copy 进行中——一个长事务的两端
 
 ### 3.1 事务边界:两端各一个
 
-copy 的两端各有一个事务。订阅端从 table_open 之前那个 StartTransactionCommand 起,到 FINISHEDCOPY 落账后的 CommitTransactionCommand 止(`src/backend/replication/logical/tablesync.c:1570-1576`),整个搬运装在一个本地事务里:
+copy 的两端各有一个事务。订阅端从 table_open 之前那个 StartTransactionCommand 起,到 FINISHEDCOPY 落账后的 CommitTransactionCommand 止(`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`),整个搬运装在一个本地事务里:
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1570-1576 */
@@ -325,7 +325,7 @@ copy 的两端各有一个事务。订阅端从 table_open 之前那个 StartTra
 	CommitTransactionCommand();
 ```
 
-发布端同样是一个显式事务:先发 BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ,再在这个事务里建槽——先后顺序就是数据一致性的合同(`src/backend/replication/logical/tablesync.c:1470-1493`):
+发布端同样是一个显式事务:先发 BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ,再在这个事务里建槽——先后顺序就是数据一致性的合同(`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1470-1493 */
@@ -357,11 +357,11 @@ copy 的两端各有一个事务。订阅端从 table_open 之前那个 StartTra
 
 三个点逐字读。其一,copy 看到的世界与槽的一致性点天然对齐:不丢不重,靠的是事务快照,不是任何锁。其二,`false /* permanent */`——槽是持久的,PG 16 起改持久扛崩溃重入(§4)。
 
-持久的代价:每张同步中的表在发布端占一个真槽、压着 WAL,直到 SYNCDONE 才删。其三,槽名由订阅 OID、表 OID 与 system_identifier 拼成,防跨集群撞名(`src/backend/replication/logical/tablesync.c:1288-1292`)。
+持久的代价:每张同步中的表在发布端占一个真槽、压着 WAL,直到 SYNCDONE 才删。其三,槽名由订阅 OID、表 OID 与 system_identifier 拼成,防跨集群撞名(`src/backend/replication/logical/tablesync.c`)。
 
 ### 3.2 发布端被堵:DDL 排在 copy 后面
 
-copy 在发布端就是一条普通 COPY TO STDOUT 语句,由 walsender 执行。它拿的锁与方向有关(`src/backend/commands/copy.c:113-125`):
+copy 在发布端就是一条普通 COPY TO STDOUT 语句,由 walsender 执行。它拿的锁与方向有关(`src/backend/commands/copy.c:DoCopy`):
 
 ```c
 /* src/backend/commands/copy.c:113-125 */
@@ -392,7 +392,7 @@ copy 在发布端就是一条普通 COPY TO STDOUT 语句,由 walsender 执行�
 
 ### 3.4 本地写入:走普通 COPY FROM 路径
 
-字节流到了订阅端,不走协议消息分发,而是喂给真正的 COPY FROM 执行器——BeginCopyFrom 挂一个读回调,CopyFrom 走普通批量插入路径(`src/backend/replication/logical/tablesync.c:1271-1283`):
+字节流到了订阅端,不走协议消息分发,而是喂给真正的 COPY FROM 执行器——BeginCopyFrom 挂一个读回调,CopyFrom 走普通批量插入路径(`src/backend/replication/logical/tablesync.c:copy_table`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1271-1283 */
@@ -411,7 +411,7 @@ copy 在发布端就是一条普通 COPY TO STDOUT 语句,由 walsender 执行�
 }
 ```
 
-索引维护、去重、WAL 全按本地写入的标准语义来。回调 copy_read_data 从 walreceiver 连接收字节,凑不够就等 socket 可读,等待事件登记为 LogicalSyncData(`src/backend/replication/logical/tablesync.c:804-807`)。
+索引维护、去重、WAL 全按本地写入的标准语义来。回调 copy_read_data 从 walreceiver 连接收字节,凑不够就等 socket 可读,等待事件登记为 LogicalSyncData(`src/backend/replication/logical/tablesync.c:copy_read_data`)。
 
 所以「表同步期间订阅端在干嘛」的底层实相是:一个长事务里的批量 COPY FROM。它不是 apply,没有逐条分发,也没有冲突检测——数据对不对,全押在 §3.1 的快照合同上。两侧的分工一张图:
 
@@ -433,7 +433,7 @@ flowchart LR
 
 ### 4.1 'd' 半路死:删槽重搬
 
-tablesync 是长活,「干到一半死了再活过来」是常态路径。台账停在 'd' 意味着 copy 没干完,上次的槽可能还挂在发布端占着 WAL,重入先把它删掉,整个 copy 从头再来(`src/backend/replication/logical/tablesync.c:1394-1408`):
+tablesync 是长活,「干到一半死了再活过来」是常态路径。台账停在 'd' 意味着 copy 没干完,上次的槽可能还挂在发布端占着 WAL,重入先把它删掉,整个 copy 从头再来(`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1394-1408 */
@@ -458,7 +458,7 @@ tablesync 是长活,「干到一半死了再活过来」是常态路径。台账
 
 ### 4.2 'f' 死在收尾前:绝不重搬
 
-反过来,台账停在 'f' 说明 copy 已完成、只是握手前死了,数据已经落库——重搬是灾难,源码直接捡起 origin 进度续跑(`src/backend/replication/logical/tablesync.c:1409-1429`):
+反过来,台账停在 'f' 说明 copy 已完成、只是握手前死了,数据已经落库——重搬是灾难,源码直接捡起 origin 进度续跑(`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1409-1429 */
@@ -485,7 +485,7 @@ tablesync 是长活,「干到一半死了再活过来」是常态路径。台账
 	}
 ```
 
-这两条恢复路径成立的前提,是状态与进度都持久在订阅端的目录里。worker 给自己建 replication origin 时,特意把「目录里插一行」和「共享内存里启用」拆成两个事务,防回滚不一致(`src/backend/replication/logical/tablesync.c:1440-1457`):
+这两条恢复路径成立的前提,是状态与进度都持久在订阅端的目录里。worker 给自己建 replication origin 时,特意把「目录里插一行」和「共享内存里启用」拆成两个事务,防回滚不一致(`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1440-1457 */
@@ -509,7 +509,7 @@ tablesync 是长活,「干到一半死了再活过来」是常态路径。台账
 	CommitTransactionCommand();
 ```
 
-写台账前的锁序也钉死在这里:订阅对象的共享锁加 pg_subscription_rel 的行级写锁,谁都不能跳(`src/backend/catalog/pg_subscription.c:320-347`):
+写台账前的锁序也钉死在这里:订阅对象的共享锁加 pg_subscription_rel 的行级写锁,谁都不能跳(`src/backend/catalog/pg_subscription.c:UpdateSubscriptionRelState`):
 
 ```c
 /* src/backend/catalog/pg_subscription.c:320-347 */
@@ -549,7 +549,7 @@ UpdateSubscriptionRelState(Oid subid, Oid relid, char state,
 
 ### 5.1 握手:两个 worker 在共享内存里传状态
 
-copy 完成,worker 把共享内存状态置成 SYNCWAIT,睡等 leader 发话(`src/backend/replication/logical/tablesync.c:239-246`):
+copy 完成,worker 把共享内存状态置成 SYNCWAIT,睡等 leader 发话(`src/backend/replication/logical/tablesync.c:wait_for_worker_state_change`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:239-246 */
@@ -563,9 +563,9 @@ copy 完成,worker 把共享内存状态置成 SYNCWAIT,睡等 leader 发话(`sr
 			return true;
 ```
 
-leader 在远端事务之外才会处理表同步:主循环里不在事务中时跑一遍(§1 的 worker.c:3762),每条 commit 回调末尾也跑一遍(`src/backend/replication/logical/worker.c:1043`)。
+leader 在远端事务之外才会处理表同步:主循环里不在事务中时跑一遍(§1 的 `worker.c`),每条 commit 回调末尾也跑一遍(`src/backend/replication/logical/worker.c:apply_handle_commit`)。
 
-发现 SYNCWAIT 就翻成 CATCHUP,追赶坐标取两者较大值——sync 可能已经跑到 leader 前面,不能往回拨(`src/backend/replication/logical/tablesync.c:536-549`):
+发现 SYNCWAIT 就翻成 CATCHUP,追赶坐标取两者较大值——sync 可能已经跑到 leader 前面,不能往回拨(`src/backend/replication/logical/tablesync.c:process_syncing_tables_for_apply`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:536-549 */
@@ -589,7 +589,7 @@ leader 在远端事务之外才会处理表同步:主循环里不在事务中时
 
 ### 5.2 化身 apply:同一套重放路径
 
-追到坐标前,worker 改用 apply 的重放路径:起流,然后直接进 start_apply——apply worker 的主入口(`src/backend/replication/logical/tablesync.c:1721-1744`):
+追到坐标前,worker 改用 apply 的重放路径:起流,然后直接进 start_apply——apply worker 的主入口(`src/backend/replication/logical/tablesync.c:run_tablesync_worker`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1721-1744 */
@@ -619,7 +619,7 @@ run_tablesync_worker()
 }
 ```
 
-从槽的一致性点开始,走与 apply worker 同一条解码、分发、执行的路径。哪些变更由它重放、哪些被 leader 跳过,分界函数是 should_apply_changes_for_rel(`src/backend/replication/logical/worker.c:459-490`):
+从槽的一致性点开始,走与 apply worker 同一条解码、分发、执行的路径。哪些变更由它重放、哪些被 leader 跳过,分界函数是 should_apply_changes_for_rel(`src/backend/replication/logical/worker.c:should_apply_changes_for_rel`):
 
 ```c
 /* src/backend/replication/logical/worker.c:459-482 */
@@ -651,7 +651,7 @@ should_apply_changes_for_rel(LogicalRepRelMapEntry *rel)
 
 三个分支各管一类 worker。tablesync 只认自己那张表;leader(WORKERTYPE_APPLY)只 apply READY,或 SYNCDONE 且坐标已过。
 
-非 READY 表的变更,leader 在 apply_handle_insert 等入口直接跳过(`src/backend/replication/logical/worker.c:2429`),留给 tablesync 自己去重放。
+非 READY 表的变更,leader 在 apply_handle_insert 等入口直接跳过(`src/backend/replication/logical/worker.c:apply_handle_insert`),留给 tablesync 自己去重放。
 
 这是窗口三的关键分工:同一张表同一时刻只有一个执行单元在重放。copy 窗口里业务写进的 WAL,由 catchup 从槽坐标起补齐,最终与 leader 汇合。
 
@@ -661,7 +661,7 @@ DDL 依然没有消息承载。窗口内 `ALTER TABLE ADD COLUMN` 改变后续�
 
 ### 5.3 收尾:SYNCDONE 落账,槽当场退场
 
-追到坐标,worker 自己置 SYNCDONE、落账,然后停流删槽(`src/backend/replication/logical/tablesync.c:305-320`):
+追到坐标,worker 自己置 SYNCDONE、落账,然后停流删槽(`src/backend/replication/logical/tablesync.c:process_syncing_tables_for_sync`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:305-320 */
@@ -705,7 +705,7 @@ DDL 依然没有消息承载。窗口内 `ALTER TABLE ADD COLUMN` 改变后续�
 		ReplicationSlotDropAtPubNode(LogRepWorkerWalRcvConn, syncslotname, false);
 ```
 
-删槽必须放在状态落账之后:万一后面出错要回滚,槽不能已经被删掉。`missing_ok=false` 保证删不掉就报错,不留「订阅删了槽还在、WAL 永远压着」的尾巴。最后一步 SYNCDONE 到 READY 由 leader 完成:过坐标、删 origin、置 READY(`src/backend/replication/logical/tablesync.c:496-519`):
+删槽必须放在状态落账之后:万一后面出错要回滚,槽不能已经被删掉。`missing_ok=false` 保证删不掉就报错,不留「订阅删了槽还在、WAL 永远压着」的尾巴。最后一步 SYNCDONE 到 READY 由 leader 完成:过坐标、删 origin、置 READY(`tablesync.c:process_syncing_tables_for_apply`):
 
 ```c
 /* src/backend/replication/logical/tablesync.c:498-519 */
@@ -737,7 +737,7 @@ DDL 依然没有消息承载。窗口内 `ALTER TABLE ADD COLUMN` 改变后续�
 
 ### 5.4 谁在等 READY:two_phase 的 PENDING 关卡
 
-READY 不只是终态,还是另一些机制的前置条件。订阅开了 two_phase=on 时,内核先按 tri-state 的 PENDING 起步,直到所有表都 READY 才真启用——apply worker 检测到全员 READY 就重启自己(`src/backend/replication/logical/worker.c:4652-4657`):
+READY 不只是终态,还是另一些机制的前置条件。订阅开了 two_phase=on 时,内核先按 tri-state 的 PENDING 起步,直到所有表都 READY 才真启用——apply worker 检测到全员 READY 就重启自己(`src/backend/replication/logical/worker.c:run_apply_worker`):
 
 ```c
 /* src/backend/replication/logical/worker.c:4652-4657 */
@@ -749,9 +749,9 @@ READY 不只是终态,还是另一些机制的前置条件。订阅开了 two_ph
 		walrcv_startstreaming(LogRepWorkerWalRcvConn, &options);
 ```
 
-判定函数 AllTablesyncsReady 就是查台账:有表且 table_states_not_ready 为空才返回真(`src/backend/replication/logical/tablesync.c:1782-1786`)。
+判定函数 AllTablesyncsReady 就是查台账:有表且 table_states_not_ready 为空才返回真(`src/backend/replication/logical/tablesync.c:AllTablesyncsReady`)。
 
-设计动机在 worker.c 头注释里:两阶段事务若在初始同步期间到达,apply 侧会跳过、tablesync 侧又可能收不到,只能整机制推迟到同步结束(`src/backend/replication/logical/worker.c:64-77`)。
+设计动机在 worker.c 头注释里:两阶段事务若在初始同步期间到达,apply 侧会跳过、tablesync 侧又可能收不到,只能整机制推迟到同步结束(`src/backend/replication/logical/worker.c`)。
 
 所以订阅 two_phase=on 时,「同步没追平」的可见症状不止数据滞后:两阶段提交整体按 off 行为。这给出一个实用的等待姿势——查 `pg_subscription.subtwophasestate` 从 PENDING 变 ENABLED,等于查到了「所有表 READY」的那一刻。三个窗口的时序一张图收拢:
 
@@ -778,7 +778,7 @@ sequenceDiagram
 
 ## 6. 不看时间轴的相遇:订阅自己的 DDL
 
-前三窗按时间轴走,还有一类 DDL 不看时间轴:ALTER SUBSCRIPTION REFRESH PUBLICATION 随时可能进来重算表清单。不再发布的表被摘台账,源码对这段并发写得极重(`src/backend/commands/subscriptioncmds.c:971-996`):
+前三窗按时间轴走,还有一类 DDL 不看时间轴:ALTER SUBSCRIPTION REFRESH PUBLICATION 随时可能进来重算表清单。不再发布的表被摘台账,源码对这段并发写得极重(`src/backend/commands/subscriptioncmds.c:AlterSubscription_refresh`):
 
 ```c
 /* src/backend/commands/subscriptioncmds.c:971-996 */
@@ -812,7 +812,7 @@ sequenceDiagram
 
 注释把两个 race 都堵了。其一,REFRESH 持 AE 期间,apply worker 重拉同一个表的 worker 也无害:worker 一进来读台账查不到这行(§2.1 的 UNKNOWN 早退),直接走人。其二,同步中的表若幸存,状态原样保留,同步继续。
 
-摘表的收尾分两步走。origin 当场删(非 READY 才需要,missing_ok=true,因为 worker 侧可能并发删过了);同步槽却压到事务末尾才删——和 §5.3 的顺序理由一样,防中途出错回滚不掉(`src/backend/commands/subscriptioncmds.c:1029-1037`)。
+摘表的收尾分两步走。origin 当场删(非 READY 才需要,missing_ok=true,因为 worker 侧可能并发删过了);同步槽却压到事务末尾才删——和 §5.3 的顺序理由一样,防中途出错回滚不掉(`src/backend/commands/subscriptioncmds.c:AlterSubscription_refresh`)。
 
 REFRESH 与 READY 收尾之所以能共存,靠的是 §5.3 那段同锁序注释:两个写方都按「订阅共享锁 → pg_subscription_rel 行锁」的顺序拿,死锁检测器永远用不上。
 

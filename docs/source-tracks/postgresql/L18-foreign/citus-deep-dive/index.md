@@ -100,7 +100,7 @@ timeline
 ### 2.2 关键人物
 
 | 人物 | 角色 |
-|---|---|
+| --- | --- |
 | **Ozgun Erdogan** | Co-founder / Tech lead |
 | **Craig Kersteins** | Co-founder |
 | **Marco Slot** | Citus architect |
@@ -191,9 +191,9 @@ CREATE TABLE admins (
 ### 4.4 表型对比
 
 | 类型 | 存储 | JOIN | 适合 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **distributed** | 分片到 N worker | 跨节点 | 大表 |
-| **reference** | 每个 worker 副本 | 本地 JOIN | 小表（< 100MB）|
+| **reference** | 每个 worker 副本 | 本地 JOIN | 小表（< 100MB） |
 | **local** | 只在 coordinator | 不跨节点 | 配置 / admin |
 
 ---
@@ -257,10 +257,10 @@ flowchart LR
 ### 6.2 JOIN 类型
 
 | JOIN 类型 | 路由策略 |
-|---|---|
-| 共置 JOIN | 单 worker JOIN（快）|
-| reference JOIN | 每个 worker 用本地副本（快）|
-| 跨分片 JOIN | 重新分布 + 二次 JOIN（慢）|
+| --- | --- |
+| 共置 JOIN | 单 worker JOIN（快） |
+| reference JOIN | 每个 worker 用本地副本（快） |
+| 跨分片 JOIN | 重新分布 + 二次 JOIN（慢） |
 
 ### 6.3 优化：colocation
 
@@ -322,10 +322,10 @@ SELECT rebalance_table_shards();
 ### 7.3 shard transfer mode
 
 | 模式 | 速度 | 锁 |
-|---|---|---|
+| --- | --- | --- |
 | `auto` | 自动选 | 视情况 |
 | `force_logical` | 慢 | 短 |
-| `block_writes` | 极快 | 长（不可写）|
+| `block_writes` | 极快 | 长（不可写） |
 
 ---
 
@@ -386,7 +386,7 @@ OPTIONS (compression 'pglz', filename 'events.cstore');
 ### 9.3 列存 vs 行存对比
 
 | 维度 | row 表 | columnar (cstore) |
-|---|---|---|
+| --- | --- | --- |
 | 写 | 快 | 慢（批量写） |
 | 范围查 | 中 | 极快（10x） |
 | 聚合 | 中 | 极快（10x） |
@@ -439,7 +439,7 @@ flowchart TB
 ### 11.2 性能基准
 
 | 场景 | 1 worker | 4 worker | 16 worker |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 亿 INSERT | 30 min | 8 min | 2 min |
 | 范围查询 | 5 s | 1.5 s | 0.4 s |
 | JOIN events+orders | 10 s | 3 s | 1 s |
@@ -451,7 +451,7 @@ flowchart TB
 ### 12.1 对比矩阵
 
 | 维度 | Citus + PG | CockroachDB | YugabyteDB | TiDB |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 部署 | PG + 扩展 | 独立 | 独立 | 独立 |
 | SQL 兼容 | 100% PG | 99% PG | 95% PG | 95% MySQL |
 | 一致性 | async PG | Raft strong | Raft strong | Raft strong |

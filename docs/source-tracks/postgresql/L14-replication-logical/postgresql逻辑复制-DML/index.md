@@ -47,19 +47,19 @@ CREATE PUBLICATION name
     [ WITH ( publication_parameter [= value] [, ... ] ) ]
 ```
 
-要发的动作由 `PublicationActions` 承载，就四个布尔位 `pubinsert` / `pubupdate` / `pubdelete` / `pubtruncate`，定义在 `src/include/catalog/pg_publication.h:78`。这四个位在 pgoutput 里各闸各的动作——后面会看到 UPDATE 被行过滤改写后，闸的开关跟着动作换位。
+要发的动作由 `PublicationActions` 承载，就四个布尔位 `pubinsert` / `pubupdate` / `pubdelete` / `pubtruncate`，定义在 `pg_publication.h:PublicationActions`。这四个位在 pgoutput 里各闸各的动作——后面会看到 UPDATE 被行过滤改写后，闸的开关跟着动作换位。
 
 订阅端创建 subscription，指向一个或多个 publication，两者是多对多。每个订阅必须用一个逻辑槽记录复制进度（LSN），状态在 `pg_stat_subscription` 视图里。
 
-PG18 创建订阅时 `streaming` 默认为 parallel（`src/backend/commands/subscriptioncmds.c:154`）。目录中 p 表示允许分配并行进程，t 表示 on，f 表示 off。只有实际产生流式片段后，才会进入流式分派路径。
+PG18 创建订阅时 `streaming` 默认为 parallel（`src/backend/commands/subscriptioncmds.c:parse_subscription_options`）。目录中 p 表示允许分配并行进程，t 表示 on，f 表示 off。只有实际产生流式片段后，才会进入流式分派路径。
 
 ## 进程全景：链上只有三个常驻者
 
-walsender 在发布端读 WAL、跑解码、调插件；apply worker 在订阅端收消息、落库。中间的调度者是发布端的 replication launcher，按订阅拉起 worker，入口是 `logicalrep_worker_launch()`（`src/backend/replication/logical/launcher.c:310`）。
+walsender 在发布端读 WAL、跑解码、调插件；apply worker 在订阅端收消息、落库。中间的调度者是发布端的 replication launcher，按订阅拉起 worker，入口是 `logicalrep_worker_launch()`。
 
-apply worker 的主循环是 `LogicalRepApplyLoop()`（`src/backend/replication/logical/worker.c:3612`），进程入口是 `ApplyWorkerMain()`（`src/backend/replication/logical/worker.c:4852`）。
+apply worker 的主循环是 `LogicalRepApplyLoop()`（`src/backend/replication/logical/worker.c:LogicalRepApplyLoop`），进程入口是 `ApplyWorkerMain()`（`src/backend/replication/logical/worker.c:ApplyWorkerMain`）。
 
-初次同步时每张表另有一个 tablesync worker，真正执行 COPY 的是 `copy_table()`（`src/backend/replication/logical/tablesync.c:1143`），存量数据与增量数据不是一套协议。进程怎么拉起、看管，系列里进程模型那两篇拆过，往下进数据面。
+初次同步时每张表另有一个 tablesync worker，真正执行 COPY 的是 `copy_table()`（`src/backend/replication/logical/tablesync.c:copy_table`），存量数据与增量数据不是一套协议。进程怎么拉起、看管，系列里进程模型那两篇拆过，往下进数据面。
 
 ## WAL 与解码层：三类语句拆出三种 change
 
@@ -69,11 +69,11 @@ WAL 里没有「一条 INSERT」这种东西，只有堆的存储操作。INSERT
 
 `ALTER TABLE` 也一样——在 WAL 里是一串系统表的堆变更加一条提交记录，不存在「一条 DDL 记录」，这是原生逻辑复制带不了 DDL 的根。
 
-`wal_level = logical` 下，堆写入把解码需要的元组写进记录：`XLogRegisterData()` 把元组串进 WAL（`src/backend/access/transam/xloginsert.c:364`），开关是 `heap_insert()` 的 `need_tuple_data`（`src/backend/access/heap/heapam.c:2394`）。
+`wal_level = logical` 下，堆写入把解码需要的元组写进记录：`XLogRegisterData()` 把元组串进 WAL（`xloginsert.c:XLogRegisterData`），开关是 `heap_insert()` 的 `need_tuple_data`（`src/backend/access/heap/heapam.c:heap_multi_insert`）。
 
-变更之外还有一条事务提交记录，由 `RecordTransactionCommit()` 写出（`src/backend/access/transam/xact.c:1316`）——只有看到它，解码器才把这批 change 发给下游。
+变更之外还有一条事务提交记录，由 `RecordTransactionCommit()` 写出（`src/backend/access/transam/xact.c:RecordTransactionCommit`）——只有看到它，解码器才把这批 change 发给下游。
 
-UPDATE 的 flags 定义值得整段看（`src/include/access/heapam_xlog.h:81-95`）：新值一个位，旧值拆成「全行」与「仅键」两个位。`PREFIX/SUFFIX_FROM_OLD` 是同页更新的前缀后缀压缩优化，`need_tuple_data` 为真时它直接关闭，因为解码器要从记录里独自还原完整新元组：
+UPDATE 的 flags 定义值得整段看（`heapam_xlog.h:XLH_UPDATE_OLD_ALL_VISIBLE_CLEARED`）：新值一个位，旧值拆成「全行」与「仅键」两个位。`PREFIX/SUFFIX_FROM_OLD` 是同页更新的前缀后缀压缩优化，`need_tuple_data` 为真时它直接关闭，因为解码器要从记录里独自还原完整新元组：
 
 ```c
 /* src/include/access/heapam_xlog.h:81-95 */
@@ -94,13 +94,13 @@ UPDATE 的 flags 定义值得整段看（`src/include/access/heapam_xlog.h:81-95
 #define XLH_UPDATE_CONTAINS_OLD						\
 ```
 
-DELETE 的 flags 同构（`src/include/access/heapam_xlog.h:103-110`）：旧值同样是「全行」与「仅键」两个位。INSERT 最简单，只有「含新元组」一个位（`src/include/access/heapam_xlog.h:73`）。
+DELETE 的 flags 同构（`src/include/access/heapam_xlog.h:XLH_DELETE_CONTAINS_OLD_TUPLE`）：旧值同样是「全行」与「仅键」两个位。INSERT 最简单，只有「含新元组」一个位（`src/include/access/heapam_xlog.h:XLH_INSERT_LAST_IN_MULTI`）。
 
 ### 解码层：flags 变成 change 里的两种元组
 
-解码入口是 `LogicalDecodingProcessRecord()`（`src/backend/replication/logical/decode.c:88`）；heap 记录在 `heap_decode()`（`src/backend/replication/logical/decode.c:469`）里分派到三个 Decode 函数。
+解码入口是 `LogicalDecodingProcessRecord()`；heap 记录在 `heap_decode()`（`src/backend/replication/logical/decode.c:heap_decode`）里分派到三个 Decode 函数。
 
-分派前有一道统一的闸：快照还没到 `SNAPBUILD_FULL_SNAPSHOT`（`src/include/replication/snapbuild.h:43`）就直接返回，一条变更都不解。
+分派前有一道统一的闸：快照还没到 `SNAPBUILD_FULL_SNAPSHOT`（`src/include/replication/snapbuild.h:SNAPBUILD_FULL_SNAPSHOT`）就直接返回，一条变更都不解。
 
 `DecodeInsert()` 的动作很朴素——三道过滤、分配 change、装新元组、入队：
 
@@ -160,7 +160,7 @@ DecodeInsert(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 }
 ```
 
-三道过滤各管一件事：`XLH_INSERT_CONTAINS_NEW_TUPLE` 决定这条记录有没有可解码的新值（TOAST 中间态的记录没有）；`dbOid` 决定是不是本 slot 所属的库；`FilterByOrigin()`（`src/backend/replication/logical/decode.c:574`）决定这个 origin 的变更发不发——第三道是双向复制不成环的关键。
+三道过滤各管一件事：`XLH_INSERT_CONTAINS_NEW_TUPLE` 决定这条记录有没有可解码的新值（TOAST 中间态的记录没有）；`dbOid` 决定是不是本 slot 所属的库；`FilterByOrigin()` 决定这个 origin 的变更发不发——第三道是双向复制不成环的关键。
 
 `DecodeUpdate()` 是三类里唯一装两种元组的。新值分支与 INSERT 同构，旧值分支单独一个 flag 判定：
 
@@ -228,17 +228,17 @@ DecodeInsert(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 
 change 里没有列信息，只有元组字节与表的物理定位符。列名、类型、身份列全靠解码时读系统表还原——这是快照必须存在的理由。
 
-快照怎么构建，SnapBuild 两篇深挖文拆过：`SnapBuildBuildSnapshot()`（`src/backend/replication/logical/snapbuild.c:366`）拿 RUNNING_XACTS 拼 MVCC 快照。
+快照怎么构建，SnapBuild 两篇深挖文拆过：`SnapBuildBuildSnapshot()`（`src/backend/replication/logical/snapbuild.c:SnapBuildBuildSnapshot`）拿 RUNNING_XACTS 拼 MVCC 快照。
 
-驱动它的是 `SnapBuildProcessRunningXacts()`（`src/backend/replication/logical/snapbuild.c:1176`），由 WAL 里的 RUNNING_XACTS 记录触发。
+驱动它的是 `SnapBuildProcessRunningXacts()`（`src/backend/replication/logical/snapbuild.c:SnapBuildProcessRunningXacts`），由 WAL 里的 RUNNING_XACTS 记录触发。
 
-每个事务还会领一个 base 快照（`ReorderBufferSetBaseSnapshot()`，`src/backend/replication/logical/reorderbuffer.c:3445`），同一事务内 DDL 与 DML 混排的可见性靠 combo CID 处理。
+每个事务还会领一个 base 快照（`ReorderBufferSetBaseSnapshot()`，`src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetBaseSnapshot`），同一事务内 DDL 与 DML 混排的可见性靠 combo CID 处理。
 
-攒 change 的是 ReorderBuffer：同一事务的记录按 LSN 顺序拼成事务对象，commit 到了再经 `ReorderBufferProcessTXN()`（`src/backend/replication/logical/reorderbuffer.c:2214`）整体吐给插件。它的内存配额与 spill 分界在系列专题里，本文不进。
+攒 change 的是 ReorderBuffer：同一事务的记录按 LSN 顺序拼成事务对象，commit 到了再经 `ReorderBufferProcessTXN()`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN`）整体吐给插件。它的内存配额与 spill 分界在系列专题里，本文不进。
 
 ### 旧值记多少：REPLICA IDENTITY 的档位
 
-UPDATE 和 DELETE 的旧值记录收敛到同一个函数 `ExtractReplicaIdentity()`（`src/backend/access/heap/heapam.c:9440`）。它的接口注释把三类语句的差异说尽了：
+UPDATE 和 DELETE 的旧值记录收敛到同一个函数 `ExtractReplicaIdentity()`（`src/backend/access/heap/heapam.c:ExtractReplicaIdentity`）。它的接口注释把三类语句的差异说尽了：
 
 ```c
 /* src/backend/access/heap/heapam.c:9426-9441 */
@@ -296,7 +296,7 @@ UPDATE 侧的计算在 `heap_update()` 里：身份列被改了，或身份列�
 	}
 ```
 
-DELETE 侧没有计算：删除必须带定位依据，`heap_delete()` 恒传 `key_required = true`（`src/backend/access/heap/heapam.c:3082`）。唯一让它返回 NULL 的路径是身份位图为空——表没主键也没身份索引。这样的 DELETE 在发布端就发不出去，下一节 pgoutput 的闸门会看到。
+DELETE 侧没有计算：删除必须带定位依据，`heap_delete()` 恒传 `key_required = true`（`src/backend/access/heap/heapam.c:heap_delete`）。唯一让它返回 NULL 的路径是身份位图为空——表没主键也没身份索引。这样的 DELETE 在发布端就发不出去，下一节 pgoutput 的闸门会看到。
 
 语句类型、档位、key_required 三个变量收拢成一张分支图：
 
@@ -314,9 +314,9 @@ flowchart TB
 
 ## pgoutput：动作过滤、行过滤改写与三种消息
 
-change 攒够一个事务后，output plugin 才开始把它变字节。解码器不直接调插件回调，先过一层 wrapper 补齐 error context 与 write_location，再进 `ctx->callbacks.change_cb`（`src/backend/replication/logical/logical.c:1215`）。
+change 攒够一个事务后，output plugin 才开始把它变字节。解码器不直接调插件回调，先过一层 wrapper 补齐 error context 与 write_location，再进 `ctx->callbacks.change_cb`（`src/backend/replication/logical/logical.c:change_cb_wrapper`）。
 
-插件接口定义在 `src/include/replication/output_plugin.h:216`。逻辑复制用的是内置插件 pgoutput，它的 `pgoutput_change()`（`src/backend/replication/pgoutput/pgoutput.c:1482`）对三类动作各有一道闸：
+插件接口定义在 `src/include/replication/output_plugin.h:OutputPluginCallbacks`。逻辑复制用的是内置插件 pgoutput，它的 `pgoutput_change()`（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`）对三类动作各有一道闸：
 
 ```c
 /* src/backend/replication/pgoutput/pgoutput.c:1511-1535 */
@@ -382,7 +382,7 @@ INSERT 和 UPDATE 只看 publication 的动作开关；DELETE 多一条硬规则
 
 四种组合收拢成一条规则：行的进出穿过过滤边界时，UPDATE 被拆成 INSERT 或 DELETE，避免订阅端留下一行过滤器外状态的死数据——代码注释给的理由很实在：那行留在订阅端就没人再动它，下次同键插入会撞出约束冲突。
 
-改写之后动作就换了名字：改写成 INSERT 的 UPDATE 按 INSERT 编码，闸的却是 `pubinsert` 位——这就是「动作集在两端各闸一次」的另一半。UPDATE 的消息构造在 `logicalrep_write_update()`（`src/backend/replication/logical/proto.c:450`）。
+改写之后动作就换了名字：改写成 INSERT 的 UPDATE 按 INSERT 编码，闸的却是 `pubinsert` 位——这就是「动作集在两端各闸一次」的另一半。UPDATE 的消息构造在 `logicalrep_write_update()`（`src/backend/replication/logical/proto.c:logicalrep_write_update`）。
 
 三种消息的字节构成是本篇的对照核心。INSERT 最短，一个 `'N'` 带新元组：
 
@@ -442,25 +442,25 @@ UPDATE 是唯一带可选旧元组的，`'O'` 与 `'K'` 的分岔直接对应上
 }
 ```
 
-FULL 档发整行旧值（'O'），DEFAULT/INDEX 档只发身份列（'K'）。DELETE 同构——FULL 发 'O'，否则发 'K'，没有 'N' 段（`src/backend/replication/logical/proto.c:527-553`）。所以 **UPDATE 消息只有三种形状：K+N、O+N、只 N**；DELETE 只有 K、O 两种。
+FULL 档发整行旧值（'O'），DEFAULT/INDEX 档只发身份列（'K'）。DELETE 同构——FULL 发 'O'，否则发 'K'，没有 'N' 段（`proto.c:logicalrep_write_delete`）。所以 **UPDATE 消息只有三种形状：K+N、O+N、只 N**；DELETE 只有 K、O 两种。
 
-列还有「未变」标记：UPDATE 没动的大字段只留外部指针，发布端只发 `'u'`（`src/backend/replication/logical/proto.c:813-821`）。
+列还有「未变」标记：UPDATE 没动的大字段只留外部指针，发布端只发 `'u'`（`src/backend/replication/logical/proto.c:logicalrep_write_tuple`）。
 
-INSERT 不会有 'u'，它的 TOAST 值由 `ReorderBufferToastReplace()`（`src/backend/replication/logical/reorderbuffer.c:5186`）重组完整。
+INSERT 不会有 'u'，它的 TOAST 值由 `ReorderBufferToastReplace()`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferToastReplace`）重组完整。
 
-协议里传的是关系 OID，不是表名；订阅端靠先到的 `LOGICAL_REP_MSG_RELATION` 消息建立「远端 OID → 列名/类型/身份列」的映射（`logicalrep_rel_open()`，`src/backend/replication/logical/relation.c:349`）。schema 不一致不报错——订阅端按本地列序解码，解出来的是错位的列值。
+协议里传的是关系 OID，不是表名；订阅端靠先到的 `LOGICAL_REP_MSG_RELATION` 消息建立「远端 OID → 列名/类型/身份列」的映射（`src/backend/replication/logical/relation.c:logicalrep_rel_open`）。schema 不一致不报错——订阅端按本地列序解码，解出来的是错位的列值。
 
 ## 订阅端：三条 apply 分支、三种失败面
 
-订阅端按消息首字节分派，`apply_dispatch()`（`src/backend/replication/logical/worker.c:3406`）把 I 交给 `apply_handle_insert()`，U 交给 `apply_handle_update()`，D 交给 `apply_handle_delete()`，T 交给 truncate，R 是关系映射。
+订阅端按消息首字节分派，`apply_dispatch()`（`src/backend/replication/logical/worker.c:apply_dispatch`）把 I 交给 `apply_handle_insert()`，U 交给 `apply_handle_update()`，D 交给 `apply_handle_delete()`，T 交给 truncate，R 是关系映射。
 
 通用逻辑消息（`pg_logical_emit_message` 发出的 `LOGICAL_REP_MSG_MESSAGE`）能走通解码和输出，但进分派后什么都不做——第三方方案想把 DDL 编进消息流，就得在订阅端另做一条执行路径，指望不上原生 apply worker。
 
 ### INSERT：不找行，撞上才算冲突
 
-`apply_handle_insert()`（`src/backend/replication/logical/worker.c:2405`）没有定位这一步：远端元组装进 slot、缺省列由 `slot_fill_defaults()` 补齐，直接进 `ExecSimpleRelationInsert()`；分区表改走 `apply_handle_tuple_routing()` 路由到叶子。
+`apply_handle_insert()` 没有定位这一步：远端元组装进 slot、缺省列由 `slot_fill_defaults()` 补齐，直接进 `ExecSimpleRelationInsert()`；分区表改走 `apply_handle_tuple_routing()` 路由到叶子。
 
-INSERT 的冲突是**事后检测**：先插，建索引时才发现唯一约束撞了。检测点在 `ExecSimpleRelationInsert()`（`src/backend/executor/execReplication.c:638`）里：
+INSERT 的冲突是**事后检测**：先插，建索引时才发现唯一约束撞了。检测点在 `ExecSimpleRelationInsert()`（`src/backend/executor/execReplication.c:ExecSimpleRelationInsert`）里：
 
 ```c
 /* src/backend/executor/execReplication.c:687-704 */
@@ -488,7 +488,7 @@ INSERT 的冲突是**事后检测**：先插，建索引时才发现唯一约束
 
 ### UPDATE：先找行，找不到只记账
 
-`apply_handle_update()`（`src/backend/replication/logical/worker.c:2559`）先读消息、开本地表，然后处理一个 INSERT 没有的问题——搜索元组用哪个：
+`apply_handle_update()`（`src/backend/replication/logical/worker.c:apply_handle_update`）先读消息、开本地表，然后处理一个 INSERT 没有的问题——搜索元组用哪个：
 
 ```c
 /* src/backend/replication/logical/worker.c:2650-2654 */
@@ -501,9 +501,9 @@ INSERT 的冲突是**事后检测**：先插，建索引时才发现唯一约束
 
 旧元组有就用旧的；没有就退而用新元组。能这么退，是因为「没记旧值」的唯一场景是键列没被改——新元组里身份列的值和旧值相同。FULL 档永远有旧元组，这条退化路径只在 DEFAULT/INDEX 档键列未动时发生。
 
-执行前还有一道 UPDATE/DELETE 共用的闸 `check_relation_updatable()`（`src/backend/replication/logical/worker.c:2521`）：本地表既没有身份索引也没有主键、发布端又不是 FULL 档时直接报错。INSERT 不过这道闸。
+执行前还有一道 UPDATE/DELETE 共用的闸 `check_relation_updatable()`（`src/backend/replication/logical/worker.c:check_relation_updatable`）：本地表既没有身份索引也没有主键、发布端又不是 FULL 档时直接报错。INSERT 不过这道闸。
 
-找行走 `FindReplTupleInLocalRel()`（`src/backend/replication/logical/worker.c:2939`）：有身份索引或主键走索引扫，否则顺序扫：
+找行走 `FindReplTupleInLocalRel()`（`src/backend/replication/logical/worker.c:FindReplTupleInLocalRel`）：有身份索引或主键走索引扫，否则顺序扫：
 
 ```c
 /* src/backend/replication/logical/worker.c:2988-2997 */
@@ -539,13 +539,13 @@ INSERT 的冲突是**事后检测**：先插，建索引时才发现唯一约束
 	}
 ```
 
-两处都是 LOG 不是 ERROR：官方文档明确说 UPDATE/DELETE 的行缺失算冲突但不报错、直接跳过（`doc/src/sgml/logical-replication.sgml:1746`）。订阅端与发布端就此分叉，靠行数比对才能发现。
+两处都是 LOG 不是 ERROR：官方文档明确说 UPDATE/DELETE 的行缺失算冲突但不报错、直接跳过（`doc/src/sgml/logical-replication.sgml`）。订阅端与发布端就此分叉，靠行数比对才能发现。
 
 ### DELETE：只有找行，没有新值
 
-`apply_handle_delete()`（`src/backend/replication/logical/worker.c:2774`）与 UPDATE 骨架相同，两处差别：搜索元组只用旧元组（协议里 DELETE 只有 K/O 没有 N）；找到后执行 `ExecSimpleRelationDelete()`，找不到记 `delete_missing` 后跳过。
+`apply_handle_delete()` 与 UPDATE 骨架相同，两处差别：搜索元组只用旧元组（协议里 DELETE 只有 K/O 没有 N）；找到后执行 `ExecSimpleRelationDelete()`，找不到记 `delete_missing` 后跳过。
 
-origin 差异的判定与 UPDATE 同一套：`GetTupleTransactionInfo()` 读本地行的提交 origin（`src/backend/replication/logical/worker.c:2897`）。
+origin 差异的判定与 UPDATE 同一套：`GetTupleTransactionInfo()` 读本地行的提交 origin（`src/backend/replication/logical/worker.c:apply_handle_delete_internal`）。
 
 三类语句的 apply 分支收拢成一张图：
 
@@ -568,11 +568,11 @@ flowchart TB
 
 ### 分区表上多一层路由
 
-分区父表上的三类语句先走 `apply_handle_tuple_routing()`（`src/backend/replication/logical/worker.c:3004`）路由到叶子。差别又一次出现在 UPDATE：改完的元组若不再满足当前叶子约束，要从旧分区搬去新分区——发布端一次 UPDATE 在订阅端变成删一处、插一处的组合动作。分区时序是系列分区两篇的领地，本文不进。
+分区父表上的三类语句先走 `apply_handle_tuple_routing()` 路由到叶子。差别又一次出现在 UPDATE：改完的元组若不再满足当前叶子约束，要从旧分区搬去新分区——发布端一次 UPDATE 在订阅端变成删一处、插一处的组合动作。分区时序是系列分区两篇的领地，本文不进。
 
 ### 冲突按类型分级
 
-七种冲突类型收在 `src/include/replication/conflict.h` 的 `ConflictType` 枚举里（`src/include/replication/conflict.h:34`），三类 DML 各领两到三个。
+七种冲突类型收在 `src/include/replication/conflict.h` 的 `ConflictType` 枚举里（`src/include/replication/conflict.h:CT_INSERT_EXISTS`），三类 DML 各领两到三个。
 
 级别两档：唯一约束类（insert_exists / update_exists / multiple_unique_conflicts）走 ERROR 停订阅，行缺失与 origin 差异类只记 LOG——撞约束是 UPDATE 更新后的新值才可能撞出来的失败面，INSERT/DELETE 没有。
 
@@ -586,7 +586,7 @@ flowchart TB
 | delete_origin_differs | 要删的行被别的 origin 改过 | LOG，照常删除 |
 | delete_missing | 要删的行在本地不存在 | LOG，跳过 |
 
-上报统一走 `ReportApplyConflict()`（`src/backend/replication/logical/conflict.c:103`）：
+上报统一走 `ReportApplyConflict()`（`src/backend/replication/logical/conflict.c:ReportApplyConflict`）：
 
 ```c
 /* src/backend/replication/logical/conflict.c:102-131 */
@@ -636,11 +636,11 @@ PG 18 的现状：冲突被检测并计数（`pg_stat_subscription_stats` 的 `c
 
 代价是可见性延迟：源端事务跑十分钟，订阅端就十分钟看不到这批数据。streaming 模式下原子性还在、实现变了——change 先落订阅端临时文件，COMMIT 才 apply，ABORT 就把文件扔掉。
 
-解码内存超 `logical_decoding_work_mem`（默认 64MB，`src/backend/utils/misc/guc_tables.c:2613`）触发 spill 或 stream，检查点在 `ReorderBufferCheckMemoryLimit()`（`src/backend/replication/logical/reorderbuffer.c:4025`）。
+解码内存超 `logical_decoding_work_mem`（默认 64MB，`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）触发 spill 或 stream，检查点在 `ReorderBufferCheckMemoryLimit()`。
 
 顺序按提交顺序保留，而且是**提交顺序不是语句顺序**：两个并发事务改同一行，谁后 commit 谁说了算，与谁先发出语句无关。
 
-并行 apply 会打破跨表顺序——parallel apply worker 按流并行（`LogicalParallelApplyLoop()`，`src/backend/replication/logical/applyparallelworker.c:734`），同表内仍保序，跨表可能乱。
+并行 apply 会打破跨表顺序——parallel apply worker 按流并行（`LogicalParallelApplyLoop()`，`src/backend/replication/logical/applyparallelworker.c:LogicalParallelApplyLoop`），同表内仍保序，跨表可能乱。
 
 ### 快照与长事务：与语句类型无关的卡点
 
@@ -656,9 +656,9 @@ FROM pg_replication_slots WHERE slot_type = 'logical';
 
 ### 用 SQL 接口直接看解码结果
 
-`pg_logical_slot_peek_changes()`（`src/backend/replication/logical/logicalfuncs.c:340`）看不消费，`pg_logical_slot_get_changes()`（`src/backend/replication/logical/logicalfuncs.c:331`）看并消费。
+`pg_logical_slot_peek_changes()` 看不消费，`pg_logical_slot_get_changes()`（`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes`）看并消费。
 
-两者共享实现 `pg_logical_slot_get_changes_guts()`（`src/backend/replication/logical/logicalfuncs.c:99`），靠 confirm 参数区分：
+两者共享实现 `pg_logical_slot_get_changes_guts()`（`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts`），靠 confirm 参数区分：
 
 ```sql
 -- 发布端：peek 反复看，get 会推进 slot
@@ -671,7 +671,7 @@ WAL 层用 `pg_waldump -s <lsn> -n 20` 看：`rmgr: Heap` 的三类记录加 `rm
 
 ### 用 test_decoding 分层定位
 
-test_decoding 输出的是解码器看到的 change，比 pgoutput 少一层协议封装（插件本体在 `contrib/test_decoding/test_decoding.c:65`）：
+test_decoding 输出的是解码器看到的 change，比 pgoutput 少一层协议封装（插件本体在 `contrib/test_decoding/test_decoding.c:pg_decode_change`）：
 
 ```sql
 SELECT plugin FROM pg_create_logical_replication_slot('debug_slot', 'test_decoding');

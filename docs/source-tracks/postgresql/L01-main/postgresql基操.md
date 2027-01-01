@@ -35,7 +35,7 @@ description: "postgresql基本操作与基本对象：从 psql 连库、查数�
   
   视图是表的一部分在内存中的缓存，并不会写入文件。
 
-> 订正一处：原文说视图是「内存中的缓存」，这在 PG 18 里并不准确。视图确实不占数据文件，但它的**定义**是持久化在系统目录里的 —— `CREATE VIEW` 会调用 `StoreViewQuery()`（`src/backend/commands/view.c:511`），后者走 `DefineViewRules()`（`src/backend/commands/view.c:332`）把查询树写成一条名为 `_RETURN` 的重写规则存进 `pg_rewrite`（规则名常量见 `src/include/rewrite/rewriteSupport.h:18`）。所以视图不是内存里的临时物，而是「一条存在目录里的查询」。
+> 订正一处：原文说视图是「内存中的缓存」，这在 PG 18 里并不准确。视图确实不占数据文件，但它的**定义**是持久化在系统目录里的 —— `CREATE VIEW` 会调用 `StoreViewQuery()`（`src/backend/commands/view.c:StoreViewQuery`），后者走 `DefineViewRules()`（`src/backend/commands/view.c:DefineViewRules`）把查询树写成一条名为 `_RETURN` 的重写规则存进 `pg_rewrite`（规则名常量见 `src/include/rewrite/rewriteSupport.h:ViewSelectRuleName`）。所以视图不是内存里的临时物，而是「一条存在目录里的查询」。
 
 数据最终以表的形式写入到文件里，每一个数据库有一个目录，每一张表是一个文件或多个文件（表的数据小于1gb时是一个文件，大于1gb会按照1gb文件拆分）。
 
@@ -57,7 +57,7 @@ description: "postgresql基本操作与基本对象：从 psql 连库、查数�
 
 服务端并不直接用 OID 拼路径，而是先查系统目录 `pg_class`，拿到 `reltablespace` / `relfilenode` / `relpersistence`，再拼成 `RelFileLocator`。
 
-`pg_relation_filepath()` 的实现就是这条链的标准示范（`src/backend/utils/adt/dbsize.c:972`）：
+`pg_relation_filepath()` 的实现就是这条链的标准示范（`src/backend/utils/adt/dbsize.c:pg_relation_filepath`）：
 
 ```c
 // src/backend/utils/adt/dbsize.c:972-1000
@@ -92,9 +92,9 @@ pg_relation_filepath(PG_FUNCTION_ARGS)
 			rlocator.relNumber = RelationMapOidToFilenumber(relid,
 ```
 
-注意两个分支：`relfilenode` 非零就直接用；为零则回落到 relation mapper（`src/backend/utils/cache/relmapper.c:165` 的 `RelationMapOidToFilenumber()`）—— 这套映射主要服务于 initdb 早期建的那批系统表。
+注意两个分支：`relfilenode` 非零就直接用；为零则回落到 relation mapper（`src/backend/utils/cache/relmapper.c:RelationMapOidToFilenumber` 的 `RelationMapOidToFilenumber()`）—— 这套映射主要服务于 initdb 早期建的那批系统表。
 
-真正拼路径的是 `GetRelationPath()`（`src/common/relpath.c:143`），`relpath()` 宏（`src/include/common/relpath.h:151`）是它的包装：
+真正拼路径的是 `GetRelationPath()`（`src/common/relpath.c:GetRelationPath`），`relpath()` 宏（`src/include/common/relpath.h:relpath`）是它的包装：
 
 ```c
 // src/common/relpath.c:143-161
@@ -128,17 +128,17 @@ GetRelationPath(Oid dbOid, Oid spcOid, RelFileNumber relNumber,
 | 自定义表空间 | `pg_tblspc/<spcOid>/PG_18_<catver>/<dbOid>/<relNumber>` | 最后一个 else 分支 |
 | 临时表 | `base/<dbOid>/t<procNumber>_<relNumber>` | `procNumber != INVALID_PROC_NUMBER` |
 
-fork（分叉文件）的后缀由 `forkNames[]` 决定（`src/common/relpath.c:33`）：主 fork 无后缀，FSM 是 `_fsm`，可见性映射是 `_vm`，init fork 是 `_init`。所以 `base/16384/16387` 旁边还会出现 `base/16384/16387_fsm` 和 `base/16384/16387_vm`。
+fork（分叉文件）的后缀由 `forkNames[]` 决定（`src/common/relpath.c:forkNames`）：主 fork 无后缀，FSM 是 `_fsm`，可见性映射是 `_vm`，init fork 是 `_init`。所以 `base/16384/16387` 旁边还会出现 `base/16384/16387_fsm` 和 `base/16384/16387_vm`。
 
 ### 1GB 拆分是怎么发生的
 
-原文说「大于1gb会按照1gb文件拆分」是对的，机制在 `RELSEG_SIZE`。`src/include/pg_config.h.in:637` 的注释说得很直白：
+原文说「大于1gb会按照1gb文件拆分」是对的，机制在 `RELSEG_SIZE`。`src/include/pg_config.h.in` 的注释说得很直白：
 
 > RELSEG_SIZE is the maximum number of blocks allowed in one disk file. Thus, the maximum size of a single file is RELSEG_SIZE * BLCKSZ; relations bigger than that are divided into multiple files.
 
-默认取 1GB：`meson.build:472` 把 `segsize` 选项（`meson_options.txt:15` 默认值为 1，单位 GB）写进 `RELSEG_SIZE`；configure 路径同理，见 `configure.ac:302` 的算式。
+默认取 1GB：`meson.build` 把 `segsize` 选项（`meson_options.txt` 默认值为 1，单位 GB）写进 `RELSEG_SIZE`；configure 路径同理，见 `configure.ac` 的算式。
 
-超出之后不是「一个大文件里再分」，而是**一串带序号的独立文件**：`16387`、`16387.1`、`16387.2`。拼装这串后缀的地方在 `src/backend/storage/smgr/md.c:434`：
+超出之后不是「一个大文件里再分」，而是**一串带序号的独立文件**：`configure.ac`、`16387.1`、`16387.2`。拼装这串后缀的地方在 `src/backend/storage/smgr/md.c:mdunlinkfork`：
 
 ```c
 // src/backend/storage/smgr/md.c:430-438
@@ -188,7 +188,7 @@ SELECT oid, relfilenode, relname FROM pg_class WHERE relname = 'student';
    16387 |       16420 | student
 ```
 
-取舍：`pg_relation_filepath()` 永远给当前真实路径（它每次都现查 `pg_class`），而 `pg_relation_filenode()`（`src/backend/utils/adt/dbsize.c:897`）给的是 relfilenode 本身。
+取舍：`pg_relation_filepath()` 永远给当前真实路径（它每次都现查 `pg_class`），而 `pg_relation_filenode()`（`src/backend/utils/adt/dbsize.c:pg_relation_filenode`）给的是 relfilenode 本身。
   
 做备份/巡检脚本时**不要**把 OID 硬编码进脚本 —— 用 `pg_relation_filepath()` 现算，或查 `relfilenode`。
 
@@ -211,11 +211,11 @@ SELECT oid, relfilenode, relname FROM pg_class WHERE relname = 'student';
   test=#
   ```
 
-  背后：走 `pg_relation_filepath()`（`src/backend/utils/adt/dbsize.c:972`），查 `pg_class` 拿到 relfilenode，再由 `GetRelationPath()` 拼成 `base/<dbOid>/<relNumber>`。
+  背后：走 `pg_relation_filepath()`（`src/backend/utils/adt/dbsize.c:pg_relation_filepath`），查 `pg_class` 拿到 relfilenode，再由 `GetRelationPath()` 拼成 `base/<dbOid>/<relNumber>`。
   
   什么时候用：怀疑「数据到底写到哪个文件了」「磁盘占用涨在哪个对象上」「备份脚本要拷哪些文件」时。
   
-  坑：返回的是**相对 `$PGDATA`** 的路径，不是绝对路径；要拼绝对路径得自己加前缀。视图这类无存储的对象返回 NULL（`RELKIND_HAS_STORAGE()` 为假，见 `src/include/catalog/pg_class.h:200`）。
+  坑：返回的是**相对 `$PGDATA`** 的路径，不是绝对路径；要拼绝对路径得自己加前缀。视图这类无存储的对象返回 NULL（`RELKIND_HAS_STORAGE()` 为假，见 `src/include/catalog/pg_class.h:RELKIND_HAS_STORAGE`）。
 
 ### 如何查找数据库对应的oid
 
@@ -241,9 +241,9 @@ SELECT oid, relfilenode, relname FROM pg_class WHERE relname = 'student';
   test=# \d+
   ```
   
-  背后：psql 的 `\d` 是**客户端**命令，不是 SQL。`exec_command_d()`（`src/bin/psql/command.c:1023`）解析参数后转给 `describeTableDetails()`；不带参数时列出当前 schema 下的对象。
+  背后：psql 的 `\d` 是**客户端**命令，不是 SQL。`exec_command_d()`（`src/bin/psql/command.c:exec_command_d`）解析参数后转给 `describeTableDetails()`；不带参数时列出当前 schema 下的对象。
   
-  真正的元数据查询走 `pg_catalog` 里那套视图（`pg_class` / `pg_attribute` / `pg_index`），`listTables()` 的入口在 `src/bin/psql/describe.c:4011`。
+  真正的元数据查询走 `pg_catalog` 里那套视图（`pg_class` / `pg_attribute` / `pg_index`），`listTables()` 的入口在 `src/bin/psql/describe.c:listTables`。
   
   什么时候用：`\d` 看当前 search_path 下的表和视图；`\d+` 额外给出索引、约束、注释、存储参数等。
   
@@ -302,11 +302,11 @@ SELECT oid, relfilenode, relname FROM pg_class WHERE relname = 'student';
 
 原文说「客户端想要访问数据需要服务器ip、服务器端口、用户名、密码、数据库名称」。这五个参数最终由 libpq 拼成一条连接串发给服务端。
 
-psql 侧：`src/bin/psql/startup.c:277` 调 `PQconnectdbParams()`，传的 keyword 数组就是 host / port / user / password / dbname。
+psql 侧：`src/bin/psql/startup.c:main` 调 `PQconnectdbParams()`，传的 keyword 数组就是 host / port / user / password / dbname。
 
-服务端侧：连接被 accept 之后，postmaster fork 出一个 backend，backend 走 `ProcessStartupPacket()`（`src/backend/tcop/backend_startup.c:516`）读启动包，再做 HBA 检查与认证。
+服务端侧：连接被 accept 之后，postmaster fork 出一个 backend，backend 走 `ProcessStartupPacket()`（`src/backend/tcop/backend_startup.c:ProcessStartupPacket`）读启动包，再做 HBA 检查与认证。
   
-HBA 判定在 `check_hba()`（`src/backend/libpq/hba.c:2531`），认证方法选择在 `hba_getauthmethod()`（`src/backend/libpq/hba.c:3110`），实际认证在 `ClientAuthentication()`（`src/backend/libpq/auth.c:379`）。
+HBA 判定在 `check_hba()`（`src/backend/libpq/hba.c:check_hba`），认证方法选择在 `hba_getauthmethod()`（`src/backend/libpq/hba.c:hba_getauthmethod`），实际认证在 `ClientAuthentication()`。
 
 链路简化成一条：
 
@@ -375,7 +375,7 @@ FROM pg_hba_file_rules ORDER BY line_number;
 
 绕过 SQL 直接 `cat` 数据文件当然快，但会绕过 MVCC、绕过共享缓冲区、绕过权限检查，读到的是「磁盘上的那一瞬间」，可能和任何事务的视图都不一致。
   
-官方推荐的是 `pg_read_binary_file()` 这类受控接口，实现在 `src/backend/utils/adt/genfile.c:260` 的 `pg_read_binary_file_common()`，还要过 `pg_read_server_files` 角色权限检查（见同文件 `src/backend/utils/adt/genfile.c:47` 的说明）。
+官方推荐的是 `pg_read_binary_file()` 这类受控接口，实现在 `genfile.c:pg_read_binary_file_common` 的 `pg_read_binary_file_common()`，还要过 `pg_read_server_files` 角色权限检查（见同文件 `convert_and_check_filename` 的说明）。
   
 日常运维用 `pg_relation_filepath()` + 常规工具就够了；只有在做数据恢复级别的取证时才值得上受控接口。
 

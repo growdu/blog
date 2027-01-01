@@ -31,12 +31,12 @@ postgresql流复制主要是四个进程的交互。
 
 | 进程 | 关键位置 | 在同步复制里干什么 |
 | --- | --- | --- |
-| backend（主） | `src/backend/access/transam/xact.c:1567` | 提交时把自己挂进 `SyncRepQueue` 等待 |
-| backend（主） | `src/backend/access/transam/xlog.c:3085` | 写完 WAL 后唤醒 walsender |
-| walsender（主） | `src/backend/replication/walsender.c:2455` | 解析备库的 `'r'` 报文，更新三个 LSN |
-| walsender（主） | `src/backend/replication/walsender.c:2547` | 调 `SyncRepReleaseWaiters()` 唤醒等待中的 backend |
-| walreceiver（备） | `src/backend/replication/walreceiver.c:1219` | 发出 `'r'` 报文，回报 write/flush/apply |
-| startup（备） | `src/backend/access/transam/xlogrecovery.c:3918` | 追不上归档时喊 walreceiver 起来拉 WAL |
+| backend（主） | `src/backend/access/transam/xact.c:RecordTransactionCommit` | 提交时把自己挂进 `SyncRepQueue` 等待 |
+| backend（主） | `src/backend/access/transam/xlog.c:XLogBackgroundFlush` | 写完 WAL 后唤醒 walsender |
+| walsender（主） | `src/backend/replication/walsender.c:ProcessStandbyReplyMessage` | 解析备库的 `'r'` 报文，更新三个 LSN |
+| walsender（主） | 同上 | 调 `SyncRepReleaseWaiters()` 唤醒等待中的 backend |
+| walreceiver（备） | `src/backend/replication/walreceiver.c:XLogWalRcvSendReply` | 发出 `'r'` 报文，回报 write/flush/apply |
+| startup（备） | `src/backend/access/transam/xlogrecovery.c:WaitForWALToBecomeAvailable` | 追不上归档时喊 walreceiver 起来拉 WAL |
 
 backend 不是「等 walsender 唤醒」这么简单：它写完 WAL 释放 `WALWriteLock` 之后才调 `WalSndWakeupProcessRequests()`，然后才在 `SyncRepWaitForLSN()` 里挂起等自己的 LSN 被确认。
 
@@ -89,7 +89,7 @@ static const struct config_enum_entry synchronous_commit_options[] = {
 
 配置不同的值代表不同的同步模式。
 
-这里有个容易踩的细节：**`on` 不是独立的一档**。看 `src/include/access/xact.h:80`：
+这里有个容易踩的细节：**`on` 不是独立的一档**。看 `src/include/access/xact.h:SYNCHRONOUS_COMMIT_ON`：
 
 ```c
 // src/include/access/xact.h:68-80
@@ -137,7 +137,7 @@ assign_synchronous_commit(int newval, void *extra)
 }
 ```
 
-`default` 分支覆盖了 `off` 和 `local`：两者都是 `SYNC_REP_NO_WAIT`，也就是**根本不在同步等待队列里排队**。三档 `SYNC_REP_WAIT_*` 的定义在 `src/include/replication/syncrep.h:22`：
+`default` 分支覆盖了 `off` 和 `local`：两者都是 `SYNC_REP_NO_WAIT`，也就是**根本不在同步等待队列里排队**。三档 `SYNC_REP_WAIT_*` 的定义在 `src/include/replication/syncrep.h:SYNC_REP_NO_WAIT`：
 
 ```c
 // src/include/replication/syncrep.h:18-27
@@ -349,7 +349,7 @@ SyncRepGetCandidateStandbys-->|非优先级模式计算ptr,第n个|SyncRepGetNth
 
 对于SYNC_REP_WAIT_APPLY，使用的是applyPtr唤醒后端进程。
 
-需要强调：上面这段 `switch` 来自 `assign_synchronous_commit()`（`src/backend/replication/syncrep.c:1124`），它只是**设定档位**，真正决定「等不等」的是 `SyncRepWaitForLSN()`。
+需要强调：上面这段 `switch` 来自 `assign_synchronous_commit()`（`src/backend/replication/syncrep.c:assign_synchronous_commit`），它只是**设定档位**，真正决定「等不等」的是 `SyncRepWaitForLSN()`。
 
 ## 等待链路：backend 到底在等什么
 
@@ -403,9 +403,9 @@ SyncRepGetCandidateStandbys-->|非优先级模式计算ptr,第n个|SyncRepGetNth
 	LWLockRelease(SyncRepLock);
 ```
 
-队列按 LSN 排序（`SyncRepQueueInsert()` 在 `src/backend/replication/syncrep.c:372`），所以唤醒的时候可以从队头一路摘到底，摘到第一个 LSN 还没被覆盖的就停。
+队列按 LSN 排序（`SyncRepQueueInsert()` 在 `src/backend/replication/syncrep.c:SyncRepQueueInsert`），所以唤醒的时候可以从队头一路摘到底，摘到第一个 LSN 还没被覆盖的就停。
 
-等待期间 backend 会把自己的进程标题改成 `waiting for X/X`（`src/backend/replication/syncrep.c:261`），`ps` 上一眼能看出来谁卡在同步复制上。
+等待期间 backend 会把自己的进程标题改成 `waiting for X/X`（`src/backend/replication/syncrep.c:SyncRepWaitForLSN`），`ps` 上一眼能看出来谁卡在同步复制上。
 
 ## 优先级模式 vs quorum 模式
 
@@ -569,7 +569,7 @@ pg_create_physical_replication_slot(PG_FUNCTION_ARGS)
 									 InvalidXLogRecPtr);
 ```
 
-（原文写的是 `src/backend/replication/physicalslot.c` 里的 `pg_create_physical_replication_slot`，PG 18 里这个文件已经没有了，函数搬到了 `src/backend/replication/slotfuncs.c:65`。）
+（原文写的是 `src/backend/replication/physicalslot.c` 里的 `pg_create_physical_replication_slot`，PG 18 里这个文件已经没有了，函数搬到了 `src/backend/replication/slotfuncs.c:pg_create_physical_replication_slot`。）
 
 `immediately_reserve` 为真时，建槽就立刻把 `restart_lsn` 钉住，不等第一次 `START_REPLICATION`。生产环境建物理槽基本都要开这个参数，否则建完槽到备库连上来的这段时间里 WAL 可能被回收。
 
@@ -583,7 +583,7 @@ pg_create_physical_replication_slot(PG_FUNCTION_ARGS)
 | 本地已落盘、备库未收到 | 异步复制的一切情况 | 备库落后主库的这段时间 |
 | 备库已收到、未 apply | 备库 IO 慢或被长查询卡住 | 备库上「已收到但查不到」的窗口 |
 
-第一个窗口的代码在 `src/backend/access/transam/xact.c:1523`：
+第一个窗口的代码在 `src/backend/access/transam/xact.c:RecordTransactionCommit`：
 
 ```c
 	else
@@ -615,9 +615,9 @@ WHERE application_name = 'standby1';
 
 第三个窗口是「同步复制也消不掉」的部分：`remote_apply` 能保证备库已经 apply，但备库上的查询能不能立刻看到，取决于备库的 MVCC 快照——长事务会挡住 vacuum，进而挡住 apply 推进。这也是 `hot_standby_feedback` 存在的原因。
 
-PG 17 以后还有一个专门对付 failover 丢数据的机制：`sync_replication_slots`（备库上开，`src/backend/utils/misc/guc_tables.c:2138`）让备库把自己的槽同步到主库。
+PG 17 以后还有一个专门对付 failover 丢数据的机制：`sync_replication_slots`（备库上开，`src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`）让备库把自己的槽同步到主库。
 
-主库侧再用 `synchronized_standby_slots`（`src/backend/utils/misc/guc_tables.c:4959`）声明「这些槽要等备库确认才允许推进」。`StandbySlotsHaveCaughtup()`（`src/backend/replication/slot.c:2911`）就是主库等备库槽追上来的那个函数。
+主库侧再用 `synchronized_standby_slots`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesString`）声明「这些槽要等备库确认才允许推进」。`StandbySlotsHaveCaughtup()` 就是主库等备库槽追上来的那个函数。
 
 ## 怎么验证
 
@@ -652,7 +652,7 @@ CREATE VIEW pg_stat_replication AS
         LEFT JOIN pg_authid AS U ON (S.usesysid = U.oid);
 ```
 
-`sync_state` 列有四种取值，是判断同步是否真的生效的**权威依据**（取值逻辑在 `src/backend/replication/walsender.c:4133`）：
+`sync_state` 列有四种取值，是判断同步是否真的生效的**权威依据**（取值逻辑在 `src/backend/replication/walsender.c:pg_stat_get_wal_senders`）：
 
 | `sync_state` | 含义 |
 | --- | --- |
@@ -693,7 +693,7 @@ ps -eo pid,args | grep "waiting for" | head
 LOG:  standby "standby1" is now a synchronous standby with priority 1
 ```
 
-quorum 模式下则是 `standby "standby1" is now a candidate for quorum synchronous standby`（`src/backend/replication/syncrep.c:532`）。
+quorum 模式下则是 `standby "standby1" is now a candidate for quorum synchronous standby`（`src/backend/replication/syncrep.c:SyncRepReleaseWaiters`）。
 
 ## 取舍与代价
 
@@ -726,7 +726,7 @@ COMMIT;
 
 **以为 `remote_flush` 是合法取值**。GUC 层面没有 `remote_flush` 这个值，`on` 已经是它的别名了。写 `SET synchronous_commit = 'remote_flush';` 会报 `invalid value for parameter "synchronous_commit"`。
 
-**以为 `synchronous_commit = off` 只是「不等备库」**。它比这更激进：本地 WAL 都不 fsync（`src/backend/access/transam/xact.c:1523` 起走异步提交分支），主库自己 crash 也会丢这笔提交。要「不等备库但保证本地落盘」，应该用 `local`。
+**以为 `synchronous_commit = off` 只是「不等备库」**。它比这更激进：本地 WAL 都不 fsync（`src/backend/access/transam/xact.c:RecordTransactionCommit` 起走异步提交分支），主库自己 crash 也会丢这笔提交。要「不等备库但保证本地落盘」，应该用 `local`。
 
 **级联复制里的同步备库**。`SyncRepGetStandbyPriority()` 开头就 `if (am_cascading_walsender) return 0;`——级联的 walsender 永远不是同步备库。想要级联也同步，得在中间那一层配。
 
