@@ -1,0 +1,31 @@
+{
+  "order": 1,
+  "series": "L2",
+  "name": "消息批次",
+  "question": "同一线程收到九条消息，第一次 poll 会把它们都跑完吗？",
+  "options": [
+    "每轮最多 8 条",
+    "每轮最多 4 条"
+  ],
+  "control": {
+    "label": "普通消息积压条数",
+    "min": 1,
+    "max": 16,
+    "initial": 9
+  },
+  "predict": "排在最后的消息在哪一轮被处理？",
+  "answers": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "hint": "普通消息一次只取一批，剩余消息等待下一次线程轮询。",
+  "boundary": "同一 spdk_thread，队列先进先出，不再入队，无 critical message，消息回调不会嵌套轮询。轮次不是时间单位。",
+  "code": [
+    "remaining = queued",
+    "take = min(batch, remaining)",
+    "invoke callbacks; remaining -= take",
+    "run pollers; return to reactor"
+  ]
+}
