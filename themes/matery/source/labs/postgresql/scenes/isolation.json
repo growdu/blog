@@ -1,0 +1,30 @@
+{
+  "order": 19,
+  "series": "L22",
+  "name": "并发测试排列",
+  "question": "两个会话各锁一行，下一条 UPDATE 等待就说明死锁了吗？",
+  "options": [
+    "交叉申请另一行",
+    "B 先提交"
+  ],
+  "control": {
+    "label": "执行到第几步",
+    "min": 1,
+    "max": 4,
+    "initial": 4
+  },
+  "predict": "此时等待图是什么形状？",
+  "answers": [
+    "没有等待",
+    "单向等待",
+    "形成环"
+  ],
+  "hint": "先出现等待边，再看另一端是否反过来等自己。",
+  "boundary": "事务已开启，两行互异，只看行锁冲突。停在死锁检测器选择牺牲者之前；提交后假定等待者立即获锁。",
+  "code": [
+    "A locks 1",
+    "B locks 2",
+    "A requests 2",
+    "B commits or requests 1"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "order": 5,
+  "series": "L05",
+  "name": "MVCC 与隔离级别",
+  "question": "同一事务查两次，会看到另一会话刚提交的修改吗？",
+  "options": [
+    "READ COMMITTED",
+    "REPEATABLE READ",
+    "写事务回滚"
+  ],
+  "predict": "读事务第二次 SELECT 看到多少？",
+  "answers": [
+    "100",
+    "120"
+  ],
+  "hint": "写事务的最终状态与它在读快照中的状态要分开看。",
+  "boundary": "普通 SELECT，无自身写入。写事务 42 在第一次读取时仍活跃，旧版本的插入者早已提交；不涉及子事务或 XID 回绕。",
+  "code": [
+    "UPDATE: old.xmax = new.xmin = 42",
+    "S1: inProgress = {42}",
+    "finish writer",
+    "S2 = repeatable ? S1 : fresh()",
+    "visible = committed && !inProgress(42)"
+  ]
+}

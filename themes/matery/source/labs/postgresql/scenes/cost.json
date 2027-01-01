@@ -1,0 +1,29 @@
+{
+  "order": 12,
+  "series": "L11",
+  "name": "选择率与扫描成本",
+  "question": "有索引，为什么还可能选顺序扫描？",
+  "options": [
+    "随机页代价 4",
+    "随机页代价 1.1"
+  ],
+  "control": {
+    "label": "估计命中率（%）",
+    "min": 1,
+    "max": 100,
+    "initial": 30
+  },
+  "predict": "按这个简化模型，哪个方案代价低？",
+  "answers": [
+    "顺序扫描",
+    "索引扫描"
+  ],
+  "hint": "命中越多，逐页访问的成本可能超过整表扫描。",
+  "boundary": "仅为算术演示，不是 PostgreSQL 的 cost_index 公式。假设 100 个堆页各一行、索引启动成本 3、顺序页成本 1，不计缓存与 CPU；平局选顺序扫描。",
+  "code": [
+    "seq = 100 × 1",
+    "pages = 100 × selectivity",
+    "index = 3 + pages × random_page_cost",
+    "prefer index if index < seq"
+  ]
+}

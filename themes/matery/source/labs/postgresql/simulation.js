@@ -1,13 +1,29 @@
 'use strict';
+// 由 tools/build-lab-scenes.cjs 从 scenes/ 聚合生成，请勿手改。
 const scenes = {
   slots: {
-    series:'L01', name:'连接槽位', question:'还有空闲连接槽，普通客户端为什么进不去？',
-    options:['普通角色','有 pg_use_reserved_connections 权限','超级用户'],
-    control:{label:'连接前的空闲槽数',min:0,max:8,initial:4},
-    predict:'新连接能完成启动吗？', answers:['接受','拒绝'],hint:'保留配额是入场门槛，不是另外增加的连接数。',
-    boundary:'只看普通数据库连接。设 reserved_connections=2、superuser_reserved_connections=3，忽略角色连接上限、认证失败与并发变化。',
-    code:['count free slots','reserve = superuser ? 0 : privileged ? 3 : 5','if free > reserve: free--'],
-    run(n, free, step) {
+    series: "L01",
+    name: "连接槽位",
+    question: "还有空闲连接槽，普通客户端为什么进不去？",
+    options: [
+      "普通角色",
+      "有 pg_use_reserved_connections 权限",
+      "超级用户"
+    ],
+    control: {"label":"连接前的空闲槽数","min":0,"max":8,"initial":4},
+    predict: "新连接能完成启动吗？",
+    answers: [
+      "接受",
+      "拒绝"
+    ],
+    hint: "保留配额是入场门槛，不是另外增加的连接数。",
+    boundary: "只看普通数据库连接。设 reserved_connections=2、superuser_reserved_connections=3，忽略角色连接上限、认证失败与并发变化。",
+    code: [
+      "count free slots",
+      "reserve = superuser ? 0 : privileged ? 3 : 5",
+      "if free > reserve: free--"
+    ],
+    run: function run(n, free, step) {
       const reserve = [5,3,0][n];
       const state = {'空闲槽':free,'须留给其他角色':'待定','新连接':'等待'};
       step(0,'检查可用名额','已有连接占据的槽不参与这次分配。',state);
@@ -21,12 +37,30 @@ const scenes = {
     }
   },
   bgwriter: {
-    series:'L02',name:'后台写脏页',question:'扫过四个缓冲区，bgwriter 就要写四页吗？',
-    options:['A、B、C、D 都冷','B 被固定，C 刚用过'],control:{label:'bgwriter_lru_maxpages',min:0,max:5,initial:3},
-    predict:'这一轮能写完四个脏页吗？',answers:['停写','写了一部分','全部写完'],hint:'上限管写出的页，不管跳过的页。',
-    boundary:'只走一圈。四页都脏，可复用页目标足够大，不模拟分配速率估计、并发和 WAL 等待。',
-    code:['written = 0','if limit == 0: stop','skip pinned or recently used','write page; written++','stop at limit or end of scan'],
-    run(n, limit, step) {
+    series: "L02",
+    name: "后台写脏页",
+    question: "扫过四个缓冲区，bgwriter 就要写四页吗？",
+    options: [
+      "A、B、C、D 都冷",
+      "B 被固定，C 刚用过"
+    ],
+    control: {"label":"bgwriter_lru_maxpages","min":0,"max":5,"initial":3},
+    predict: "这一轮能写完四个脏页吗？",
+    answers: [
+      "停写",
+      "写了一部分",
+      "全部写完"
+    ],
+    hint: "上限管写出的页，不管跳过的页。",
+    boundary: "只走一圈。四页都脏，可复用页目标足够大，不模拟分配速率估计、并发和 WAL 等待。",
+    code: [
+      "written = 0",
+      "if limit == 0: stop",
+      "skip pinned or recently used",
+      "write page; written++",
+      "stop at limit or end of scan"
+    ],
+    run: function run(n, limit, step) {
       const state = {'扫描位置':'起点','上限':limit,'已写':0,'仍脏':4};
       step(0,'估算后开始扫描','本例的目标是尽量攒够四个可复用页。',state);
       if (!limit) {
@@ -48,13 +82,31 @@ const scenes = {
     }
   },
   clock: {
-    series:'L03', name:'缓冲区时钟扫描', question:'一个页面刚被访问过，扫描指针会选中它吗？',
-    options:['B 被固定','B 已释放','全部被固定'], control:{label:'A 的初始 usage_count',min:0,max:5,initial:2},
-    predict:'先选中哪个缓冲区？',answers:['A','B','C','没有可用缓冲区'],
-    hint:'先看引用计数。未固定且使用计数已经是零，才能当轮选中。',
-    boundary:'假设三个缓冲区均有效、无并发变化，指针从 A 开始。不模拟访问策略环、脏页写回及重新检查。',
-    code:['i = next clock position','if pinned: skip','else if usage > 0: usage--','else: choose victim'],
-    run(n, usage, step) {
+    series: "L03",
+    name: "缓冲区时钟扫描",
+    question: "一个页面刚被访问过，扫描指针会选中它吗？",
+    options: [
+      "B 被固定",
+      "B 已释放",
+      "全部被固定"
+    ],
+    control: {"label":"A 的初始 usage_count","min":0,"max":5,"initial":2},
+    predict: "先选中哪个缓冲区？",
+    answers: [
+      "A",
+      "B",
+      "C",
+      "没有可用缓冲区"
+    ],
+    hint: "先看引用计数。未固定且使用计数已经是零，才能当轮选中。",
+    boundary: "假设三个缓冲区均有效、无并发变化，指针从 A 开始。不模拟访问策略环、脏页写回及重新检查。",
+    code: [
+      "i = next clock position",
+      "if pinned: skip",
+      "else if usage > 0: usage--",
+      "else: choose victim"
+    ],
+    run: function run(n, usage, step) {
       const slots = ['A','B','C'], counts = [usage,0,1];
       const pinned = slots.map(k=>n===2 || (n===0 && k==='B'));
       let skipped = 0;
@@ -79,13 +131,28 @@ const scenes = {
     }
   },
   hot: {
-    series:'L04', name:'HOT 更新',question:'更新的列没有索引，新版本一定能走 HOT 吗？',
-    options:['改备注','改 B-tree 键'],control:{label:'原页可用空间（字节）',min:72,max:120,initial:96},
-    predict:'这次要给普通索引新增条目吗？',answers:['需要','不需要'],
-    hint:'原页能容纳新版本，且未改变阻止 HOT 的索引属性，才可沿原索引入口查找。',
-    boundary:'假设新版本含对齐和行指针共需 96 字节，可用空间已考虑清理及保留空间；只有一个普通 B-tree 索引，不含表达式和部分索引。',
-    code:['old = (7,1)','samePage = free ≥ 96','hot = samePage && !indexedChange','if !hot: insert index entry'],
-    run(n, free, step) {
+    series: "L04",
+    name: "HOT 更新",
+    question: "更新的列没有索引，新版本一定能走 HOT 吗？",
+    options: [
+      "改备注",
+      "改 B-tree 键"
+    ],
+    control: {"label":"原页可用空间（字节）","min":72,"max":120,"initial":96},
+    predict: "这次要给普通索引新增条目吗？",
+    answers: [
+      "需要",
+      "不需要"
+    ],
+    hint: "原页能容纳新版本，且未改变阻止 HOT 的索引属性，才可沿原索引入口查找。",
+    boundary: "假设新版本含对齐和行指针共需 96 字节，可用空间已考虑清理及保留空间；只有一个普通 B-tree 索引，不含表达式和部分索引。",
+    code: [
+      "old = (7,1)",
+      "samePage = free ≥ 96",
+      "hot = samePage && !indexedChange",
+      "if !hot: insert index entry"
+    ],
+    run: function run(n, free, step) {
       const state = {'原页空间':free,'旧元组 t_ctid':'(7,1)','新版本':'无','索引入口':'(7,1)'};
       step(0,'从唯一的索引入口开始','读者先定位到第 7 页的第 1 个行指针。',state);
       const same = free>=96, tid = same?'(7,2)':'(8,1)';
@@ -101,13 +168,29 @@ const scenes = {
     }
   },
   mvcc: {
-    series:'L05', name:'MVCC 与隔离级别',question:'同一事务查两次，会看到另一会话刚提交的修改吗？',
-    options:['READ COMMITTED','REPEATABLE READ','写事务回滚'],
-    predict:'读事务第二次 SELECT 看到多少？',answers:['100','120'],
-    hint:'写事务的最终状态与它在读快照中的状态要分开看。',
-    boundary:'普通 SELECT，无自身写入。写事务 42 在第一次读取时仍活跃，旧版本的插入者早已提交；不涉及子事务或 XID 回绕。',
-    code:['UPDATE: old.xmax = new.xmin = 42','S1: inProgress = {42}','finish writer','S2 = repeatable ? S1 : fresh()','visible = committed && !inProgress(42)'],
-    run(n, value, step) {
+    series: "L05",
+    name: "MVCC 与隔离级别",
+    question: "同一事务查两次，会看到另一会话刚提交的修改吗？",
+    options: [
+      "READ COMMITTED",
+      "REPEATABLE READ",
+      "写事务回滚"
+    ],
+    predict: "读事务第二次 SELECT 看到多少？",
+    answers: [
+      "100",
+      "120"
+    ],
+    hint: "写事务的最终状态与它在读快照中的状态要分开看。",
+    boundary: "普通 SELECT，无自身写入。写事务 42 在第一次读取时仍活跃，旧版本的插入者早已提交；不涉及子事务或 XID 回绕。",
+    code: [
+      "UPDATE: old.xmax = new.xmin = 42",
+      "S1: inProgress = {42}",
+      "finish writer",
+      "S2 = repeatable ? S1 : fresh()",
+      "visible = committed && !inProgress(42)"
+    ],
+    run: function run(n, value, step) {
       const state = {'旧版 100':'xmax=42','新版 120':'xmin=42','事务 42':'进行中','读快照':'未取得','查询结果':'—'};
       step(0,'写事务生成新元组','旧版仍在，更新者尚未提交。',state);
       state['读快照']='S1 · 包含活跃 42'; state['查询结果']=100;
@@ -123,13 +206,31 @@ const scenes = {
     }
   },
   locks: {
-    series:'L05',name:'行锁与等待',question:'A 持有 FOR UPDATE，B 的查询一定要等吗？',
-    options:['普通 SELECT','FOR UPDATE','FOR UPDATE NOWAIT','FOR UPDATE SKIP LOCKED'],
-    predict:'B 第一次尝试的结果？',answers:['读到一行','等待','立即报错','跳过此行'],
-    hint:'普通快照读不请求冲突行锁；锁定读取还要看等待策略。',
-    boundary:'READ COMMITTED，仅一行，A 只加锁未修改数据。假定表级锁兼容，不含锁超时或死锁。',
-    code:['A: SELECT FOR UPDATE','B: read or try lock','if conflict: apply wait policy','A: COMMIT; wake waiter'],
-    run(n, value, step) {
+    series: "L05",
+    name: "行锁与等待",
+    question: "A 持有 FOR UPDATE，B 的查询一定要等吗？",
+    options: [
+      "普通 SELECT",
+      "FOR UPDATE",
+      "FOR UPDATE NOWAIT",
+      "FOR UPDATE SKIP LOCKED"
+    ],
+    predict: "B 第一次尝试的结果？",
+    answers: [
+      "读到一行",
+      "等待",
+      "立即报错",
+      "跳过此行"
+    ],
+    hint: "普通快照读不请求冲突行锁；锁定读取还要看等待策略。",
+    boundary: "READ COMMITTED，仅一行，A 只加锁未修改数据。假定表级锁兼容，不含锁超时或死锁。",
+    code: [
+      "A: SELECT FOR UPDATE",
+      "B: read or try lock",
+      "if conflict: apply wait policy",
+      "A: COMMIT; wake waiter"
+    ],
+    run: function run(n, value, step) {
       const state = {'A':'持有排他行锁','B':'未开始','锁的持有者':'A'};
       step(0,'A 锁住目标行','A 还没有结束事务。',state);
       state.B=n?'请求行锁':'读到一行';
@@ -146,12 +247,31 @@ const scenes = {
     }
   },
   visibility: {
-    series:'L06',name:'索引与回表',question:'执行计划是 Index Only Scan，Heap Fetches 为什么不一定为零？',
-    options:['覆盖查询列','还要读非索引列'],control:{label:'四个命中页中标为 all-visible 的页数',min:0,max:4,initial:3},
-    predict:'需要访问几个堆页？',answers:[0,1,2,3,4],hint:'索引能提供列值与可以免做元组可见性检查，是两个条件。',
-    boundary:'B-tree，四条命中记录在不同堆页且对本快照可见。只比较 Index Only Scan 与普通 Index Scan，不估计物理读次数。',
-    code:['choose scan according to projection','for each matching TID:','  if covered and VM[page]: use index','  else: fetch heap tuple'],
-    run(n, visible, step) {
+    series: "L06",
+    name: "索引与回表",
+    question: "执行计划是 Index Only Scan，Heap Fetches 为什么不一定为零？",
+    options: [
+      "覆盖查询列",
+      "还要读非索引列"
+    ],
+    control: {"label":"四个命中页中标为 all-visible 的页数","min":0,"max":4,"initial":3},
+    predict: "需要访问几个堆页？",
+    answers: [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    hint: "索引能提供列值与可以免做元组可见性检查，是两个条件。",
+    boundary: "B-tree，四条命中记录在不同堆页且对本快照可见。只比较 Index Only Scan 与普通 Index Scan，不估计物理读次数。",
+    code: [
+      "choose scan according to projection",
+      "for each matching TID:",
+      "  if covered and VM[page]: use index",
+      "  else: fetch heap tuple"
+    ],
+    run: function run(n, visible, step) {
       const state = {'扫描':n?'Index Scan':'Index Only Scan','堆页':'—','VM 位':'—','回表次数':0};
       step(0,'核对输出列',n?'索引给不出全部字段。':'索引能提供所有字段，接下来还要判断可见性。',state);
       for (let i=0;i<4;i++) {
@@ -164,13 +284,29 @@ const scenes = {
     }
   },
   btree: {
-    series:'L07',name:'B-tree 页分裂',question:'父页还没更新，读者怎样找到刚移到右页的键？',
-    options:['查 20','查 50','查 60'],
-    predict:'从旧父页出发，在哪里命中？',answers:['左页','右页','未命中'],
-    hint:'单列唯一键示例中，目标严格大于左页 high key 时向右移动。',
-    boundary:'演示已有叶页的非最右侧并发查找规则。简化为等长键、示意分裂点，不模拟真实页容量、重复键或后缀截断。',
-    code:['leaf = descend(oldParent)','split; install high key and right link','if target > highKey: move right','search leaf; finish parent insertion'],
-    run(n, value, step) {
+    series: "L07",
+    name: "B-tree 页分裂",
+    question: "父页还没更新，读者怎样找到刚移到右页的键？",
+    options: [
+      "查 20",
+      "查 50",
+      "查 60"
+    ],
+    predict: "从旧父页出发，在哪里命中？",
+    answers: [
+      "左页",
+      "右页",
+      "未命中"
+    ],
+    hint: "单列唯一键示例中，目标严格大于左页 high key 时向右移动。",
+    boundary: "演示已有叶页的非最右侧并发查找规则。简化为等长键、示意分裂点，不模拟真实页容量、重复键或后缀截断。",
+    code: [
+      "leaf = descend(oldParent)",
+      "split; install high key and right link",
+      "if target > highKey: move right",
+      "search leaf; finish parent insertion"
+    ],
+    run: function run(n, value, step) {
       const target = [20,50,60][n], left=[10,20,30,40];
       const state = {'目标':target,'左页':left.join(' '),'右页':'无','左页 high key':'无','读者':'左页'};
       step(0,'读者记住旧下行链接','父页此刻还只指向原来的叶页。',state);
@@ -187,12 +323,29 @@ const scenes = {
     }
   },
   path: {
-    series:'L08',name:'同名表解析',question:'同样是 SELECT * FROM t，调换 search_path 会读哪一张表？',
-    options:['app 在前','public 在前','app 缺少 USAGE'],control:{label:'app、public、archive 中前几个已建 t',min:0,max:3,initial:2},
-    predict:'最终命中哪个 schema？',answers:['app','public','没有找到'],hint:'先确定有效路径，再按序寻找第一个匹配；建表顺序不决定优先级。',
-    boundary:'只找未限定的关系名。archive 不在路径上，临时命名空间和 pg_catalog 没有 t，假设表的 SELECT 权限充足。',
-    code:['path = configured schemas with USAGE','for schema in path: look up t','return first match or error'],
-    run(n, count, step) {
+    series: "L08",
+    name: "同名表解析",
+    question: "同样是 SELECT * FROM t，调换 search_path 会读哪一张表？",
+    options: [
+      "app 在前",
+      "public 在前",
+      "app 缺少 USAGE"
+    ],
+    control: {"label":"app、public、archive 中前几个已建 t","min":0,"max":3,"initial":2},
+    predict: "最终命中哪个 schema？",
+    answers: [
+      "app",
+      "public",
+      "没有找到"
+    ],
+    hint: "先确定有效路径，再按序寻找第一个匹配；建表顺序不决定优先级。",
+    boundary: "只找未限定的关系名。archive 不在路径上，临时命名空间和 pg_catalog 没有 t，假设表的 SELECT 权限充足。",
+    code: [
+      "path = configured schemas with USAGE",
+      "for schema in path: look up t",
+      "return first match or error"
+    ],
+    run: function run(n, count, step) {
       const schemas=['app','public','archive'], tables=schemas.slice(0,count);
       const path=[['app','public'],['public','app'],['public']][n];
       const state={'有 t 的 schema':tables.join(', ')||'无','有效候选':path.join(' → '),'检查':'—','结果':'待定'};
@@ -209,13 +362,31 @@ const scenes = {
     }
   },
   wal: {
-    series:'L09',name:'WAL 崩溃恢复',question:'堆页写过了，崩溃重启后这笔更新就可见吗？',
-    options:['只有更新日志','堆页已写，提交未刷','提交已刷，堆页未写','提交与堆页均已刷'],
-    predict:'恢复后的新查询看到多少？',answers:['100','120'],
-    hint:'页 LSN 决定是否需要重做，提交记录决定事务是否提交。这是两个问题。',
-    boundary:'示意记录末端 LSN。最近完成的检查点 REDO 起点为 10，忽略全页镜像、其他事务和部分写入；假定持久化设备可靠。',
-    code:['checkpoint.redo = 10','flush WAL through update(20)','write data page only after WAL','if committed: flush commit(30)','if pageLSN < 20: redo update','check transaction status'],
-    run(n, value, step) {
+    series: "L09",
+    name: "WAL 崩溃恢复",
+    question: "堆页写过了，崩溃重启后这笔更新就可见吗？",
+    options: [
+      "只有更新日志",
+      "堆页已写，提交未刷",
+      "提交已刷，堆页未写",
+      "提交与堆页均已刷"
+    ],
+    predict: "恢复后的新查询看到多少？",
+    answers: [
+      "100",
+      "120"
+    ],
+    hint: "页 LSN 决定是否需要重做，提交记录决定事务是否提交。这是两个问题。",
+    boundary: "示意记录末端 LSN。最近完成的检查点 REDO 起点为 10，忽略全页镜像、其他事务和部分写入；假定持久化设备可靠。",
+    code: [
+      "checkpoint.redo = 10",
+      "flush WAL through update(20)",
+      "write data page only after WAL",
+      "if committed: flush commit(30)",
+      "if pageLSN < 20: redo update",
+      "check transaction status"
+    ],
+    run: function run(n, value, step) {
       const state = {'持久 WAL 末端':10,'磁盘页 LSN':10,'提交记录':'无','查询':'—'};
       step(0,'从检查点开始','初始可见金额为 100。',state);
       state['持久 WAL 末端']=20;
@@ -237,12 +408,33 @@ const scenes = {
     }
   },
   join: {
-    series:'L10',name:'连接执行',question:'两边都有重复键，三种内连接会返回相同行数吗？',
-    options:['Nested Loop','Hash Join','Merge Join'],control:{label:'右表中键 2 的行数',min:0,max:4,initial:2},
-    predict:'最后输出几行？',answers:[0,2,4,6,8],hint:'左表有两个 2，每一个都要配对右表中全部的 2。',
-    boundary:'等值内连接，非空整数，输入已按键排序；忽略内存溢出、哈希冲突和并行。批量展示重复键分组。',
-    code:['left = [1,2,2,4]; right = [2…2,3]','nested: rescan right for each left row','hash: build right buckets; probe left','merge: align keys; expand equal groups','return matched pairs'],
-    run(n, copies, step) {
+    series: "L10",
+    name: "连接执行",
+    question: "两边都有重复键，三种内连接会返回相同行数吗？",
+    options: [
+      "Nested Loop",
+      "Hash Join",
+      "Merge Join"
+    ],
+    control: {"label":"右表中键 2 的行数","min":0,"max":4,"initial":2},
+    predict: "最后输出几行？",
+    answers: [
+      0,
+      2,
+      4,
+      6,
+      8
+    ],
+    hint: "左表有两个 2，每一个都要配对右表中全部的 2。",
+    boundary: "等值内连接，非空整数，输入已按键排序；忽略内存溢出、哈希冲突和并行。批量展示重复键分组。",
+    code: [
+      "left = [1,2,2,4]; right = [2…2,3]",
+      "nested: rescan right for each left row",
+      "hash: build right buckets; probe left",
+      "merge: align keys; expand equal groups",
+      "return matched pairs"
+    ],
+    run: function run(n, copies, step) {
       const left=[1,2,2,4],right=[...Array(copies).fill(2),3];
       let rows=0;
       const show=(line,action,reason,work)=>step(line,action,reason,{'左表':left.join(' '),'右表':right.join(' '),'当前操作':work,'已输出行数':rows});
@@ -280,13 +472,28 @@ const scenes = {
     }
   },
   cost: {
-    series:'L11',name:'选择率与扫描成本',question:'有索引，为什么还可能选顺序扫描？',
-    options:['随机页代价 4','随机页代价 1.1'],control:{label:'估计命中率（%）',min:1,max:100,initial:30},
-    predict:'按这个简化模型，哪个方案代价低？',answers:['顺序扫描','索引扫描'],
-    hint:'命中越多，逐页访问的成本可能超过整表扫描。',
-    boundary:'仅为算术演示，不是 PostgreSQL 的 cost_index 公式。假设 100 个堆页各一行、索引启动成本 3、顺序页成本 1，不计缓存与 CPU；平局选顺序扫描。',
-    code:['seq = 100 × 1','pages = 100 × selectivity','index = 3 + pages × random_page_cost','prefer index if index < seq'],
-    run(n, percent, step) {
+    series: "L11",
+    name: "选择率与扫描成本",
+    question: "有索引，为什么还可能选顺序扫描？",
+    options: [
+      "随机页代价 4",
+      "随机页代价 1.1"
+    ],
+    control: {"label":"估计命中率（%）","min":1,"max":100,"initial":30},
+    predict: "按这个简化模型，哪个方案代价低？",
+    answers: [
+      "顺序扫描",
+      "索引扫描"
+    ],
+    hint: "命中越多，逐页访问的成本可能超过整表扫描。",
+    boundary: "仅为算术演示，不是 PostgreSQL 的 cost_index 公式。假设 100 个堆页各一行、索引启动成本 3、顺序页成本 1，不计缓存与 CPU；平局选顺序扫描。",
+    code: [
+      "seq = 100 × 1",
+      "pages = 100 × selectivity",
+      "index = 3 + pages × random_page_cost",
+      "prefer index if index < seq"
+    ],
+    run: function run(n, percent, step) {
       const random=n?1.1:4;
       const state={'顺序成本':100,'估计访问页':'—','索引成本':'—','选择':'未定'};
       step(0,'先给全表扫描定价','本例无论命中几行，顺序扫描都读 100 页。',state);
@@ -301,12 +508,28 @@ const scenes = {
     }
   },
   drop: {
-    series:'L12',name:'级联删除',question:'表上既有索引又有视图，DROP TABLE 需要 CASCADE 吗？',
-    options:['RESTRICT','CASCADE'],control:{label:'依次引用上一层的视图数',min:0,max:4,initial:2},
-    predict:'语句结束后哪些对象还在？',answers:['全保留','全部删除'],hint:'索引随表自动删除；视图这样的普通依赖会拦住 RESTRICT。',
-    boundary:'只看一张表、一个普通索引和一串视图。将视图重写规则折叠到所属视图，不模拟锁与并发 DDL。',
-    code:['plan = [table, index]','follow normal dependencies recursively','if restricted and views: abort','delete dependent objects and table'],
-    run(n, depth, step) {
+    series: "L12",
+    name: "级联删除",
+    question: "表上既有索引又有视图，DROP TABLE 需要 CASCADE 吗？",
+    options: [
+      "RESTRICT",
+      "CASCADE"
+    ],
+    control: {"label":"依次引用上一层的视图数","min":0,"max":4,"initial":2},
+    predict: "语句结束后哪些对象还在？",
+    answers: [
+      "全保留",
+      "全部删除"
+    ],
+    hint: "索引随表自动删除；视图这样的普通依赖会拦住 RESTRICT。",
+    boundary: "只看一张表、一个普通索引和一串视图。将视图重写规则折叠到所属视图，不模拟锁与并发 DDL。",
+    code: [
+      "plan = [table, index]",
+      "follow normal dependencies recursively",
+      "if restricted and views: abort",
+      "delete dependent objects and table"
+    ],
+    run: function run(n, depth, step) {
       const plan=['t','idx'];
       const state={'待删':plan.join('、'),'仍存在':depth+2,'结果':'检查中'};
       step(0,'找到自动依赖','idx 不能独立于 t 存在。',state);
@@ -322,13 +545,31 @@ const scenes = {
     }
   },
   sync: {
-    series:'L13', name:'同步复制',question:'备库收到了 WAL，主库就能向客户端返回吗？',
-    options:['local','remote_write','on','remote_apply'],
-    predict:'提交最早在哪一步返回？',answers:['本地刷盘','备库写入','备库刷盘','备库回放'],
-    hint:'写入、持久化和回放是不同进度。只有 remote_apply 要等到回放。',
-    boundary:'假设已配置一个正常的同步备库，各进度依次到达并及时反馈，事务有写入。示例不含跨时间线切换。',
-    code:['flush primary WAL','standby write → OS','standby fsync','standby replay'],
-    run(n, value, step) {
+    series: "L13",
+    name: "同步复制",
+    question: "备库收到了 WAL，主库就能向客户端返回吗？",
+    options: [
+      "local",
+      "remote_write",
+      "on",
+      "remote_apply"
+    ],
+    predict: "提交最早在哪一步返回？",
+    answers: [
+      "本地刷盘",
+      "备库写入",
+      "备库刷盘",
+      "备库回放"
+    ],
+    hint: "写入、持久化和回放是不同进度。只有 remote_apply 要等到回放。",
+    boundary: "假设已配置一个正常的同步备库，各进度依次到达并及时反馈，事务有写入。示例不含跨时间线切换。",
+    code: [
+      "flush primary WAL",
+      "standby write → OS",
+      "standby fsync",
+      "standby replay"
+    ],
+    run: function run(n, value, step) {
       const names=['本地刷盘','备库写入','备库刷盘','备库回放'];
       names.forEach((name,i)=>step(i,name,[
         'local 只要求主库本地持久化。','备库操作系统已收到写入，断电保障尚不同于 fsync。',
@@ -338,12 +579,28 @@ const scenes = {
     }
   },
   context: {
-    series:'L16',name:'上下文重置',question:'每行都申请临时内存，为什么有的查询越跑占用越大？',
-    options:['在逐行上下文申请','在查询上下文申请'],control:{label:'处理的行数',min:1,max:8,initial:3},
-    predict:'最后一次逐行重置后，临时对象还在吗？',answers:['已释放','还在'],hint:'重置子上下文不会释放挂在父上下文的对象。',
-    boundary:'只计每行新增的 2 KiB 活对象，不计分配器保留块和进程 RSS。观测点在查询结束清理前。',
-    code:['create query → row context','allocate 2 KiB in selected context','reset(row)','inspect live allocations'],
-    run(n, rows, step) {
+    series: "L16",
+    name: "上下文重置",
+    question: "每行都申请临时内存，为什么有的查询越跑占用越大？",
+    options: [
+      "在逐行上下文申请",
+      "在查询上下文申请"
+    ],
+    control: {"label":"处理的行数","min":1,"max":8,"initial":3},
+    predict: "最后一次逐行重置后，临时对象还在吗？",
+    answers: [
+      "已释放",
+      "还在"
+    ],
+    hint: "重置子上下文不会释放挂在父上下文的对象。",
+    boundary: "只计每行新增的 2 KiB 活对象，不计分配器保留块和进程 RSS。观测点在查询结束清理前。",
+    code: [
+      "create query → row context",
+      "allocate 2 KiB in selected context",
+      "reset(row)",
+      "inspect live allocations"
+    ],
+    run: function run(n, rows, step) {
       const state={'行号':0,'查询 KiB':0,'逐行 KiB':0};
       step(0,'创建父子上下文','在谁名下申请，决定对象能活多久。',state);
       for (let i=1;i<=rows;i++) {
@@ -357,12 +614,28 @@ const scenes = {
     }
   },
   stats: {
-    series:'L17',name:'查询统计归并',question:'两次查询只改了常量，pg_stat_statements 会多一行吗？',
-    options:['相同用户与表','换用户','换到另一张表'],control:{label:'第二次查询的整数常量',min:1,max:9,initial:5},
-    predict:'完成两次执行后有几条统计？',answers:[1,2],hint:'常量值一般不参与查询标识，关系 OID 和统计键里的用户仍有影响。',
-    boundary:'同一数据库、顶层 SELECT、相同整数类型，两张表结构相同。Q1/Q2 代表不同结构标识，不模拟碰撞、淘汰或归一化文本细节。',
-    code:['record (user A, Q1)','resolve relation, ignore integer value','group by (db, user, queryid, toplevel)'],
-    run(n, value, step) {
+    series: "L17",
+    name: "查询统计归并",
+    question: "两次查询只改了常量，pg_stat_statements 会多一行吗？",
+    options: [
+      "相同用户与表",
+      "换用户",
+      "换到另一张表"
+    ],
+    control: {"label":"第二次查询的整数常量","min":1,"max":9,"initial":5},
+    predict: "完成两次执行后有几条统计？",
+    answers: [
+      1,
+      2
+    ],
+    hint: "常量值一般不参与查询标识，关系 OID 和统计键里的用户仍有影响。",
+    boundary: "同一数据库、顶层 SELECT、相同整数类型，两张表结构相同。Q1/Q2 代表不同结构标识，不模拟碰撞、淘汰或归一化文本细节。",
+    code: [
+      "record (user A, Q1)",
+      "resolve relation, ignore integer value",
+      "group by (db, user, queryid, toplevel)"
+    ],
+    run: function run(n, value, step) {
       const state={'条件':'t.id = 1','用户':'A','查询标识':'Q1','A / Q1 次数':1,'其他条目次数':0};
       step(0,'统计第一条查询','此时只有 A 的一条统计。',state);
       state['条件']=`${n===2?'u':'t'}.id = ${value}`;
@@ -375,12 +648,28 @@ const scenes = {
     }
   },
   pruning: {
-    series:'L18',name:'列块裁剪',question:'等值过滤没有匹配行，为什么仍要读一个列块？',
-    options:['按值聚集','交错存放'],control:{label:'要查找的值',min:0,max:10,initial:4},
-    predict:'有多少块需要读数据？',answers:[0,1,2],hint:'min/max 只能排除范围外的块，不能确认范围内一定有这个值。',
-    boundary:'两个非空块各有三个整数，区间端点来自真实块内容。只计算读取过滤列的块数，不计元数据与解压成本。',
-    code:['read block min, max','if x < min or x > max: skip','else: read block and test rows'],
-    run(n, x, step) {
+    series: "L18",
+    name: "列块裁剪",
+    question: "等值过滤没有匹配行，为什么仍要读一个列块？",
+    options: [
+      "按值聚集",
+      "交错存放"
+    ],
+    control: {"label":"要查找的值","min":0,"max":10,"initial":4},
+    predict: "有多少块需要读数据？",
+    answers: [
+      0,
+      1,
+      2
+    ],
+    hint: "min/max 只能排除范围外的块，不能确认范围内一定有这个值。",
+    boundary: "两个非空块各有三个整数，区间端点来自真实块内容。只计算读取过滤列的块数，不计元数据与解压成本。",
+    code: [
+      "read block min, max",
+      "if x < min or x > max: skip",
+      "else: read block and test rows"
+    ],
+    run: function run(n, x, step) {
       const blocks=n?[[1,3,8],[2,5,9]]:[[1,2,3],[5,8,9]];
       const state={'目标':x,'块范围':'—','读取内容':'—','已读块数':0,'命中行数':0};
       for (const [i,block] of blocks.entries()) {
@@ -398,12 +687,28 @@ const scenes = {
     }
   },
   samples: {
-    series:'L19',name:'采样栈归因',question:'父函数占了八成样本，先优化它自己的代码吗？',
-    options:['按含子调用的样本数','只按栈顶样本数'],control:{label:'8 个 A 样本中停在子函数 B 的个数',min:0,max:8,initial:6},
-    predict:'按选定口径，A 和 B 谁占得更多？',answers:['A','B','一样多'],hint:'B 运行时，调用栈上也有 A，但 CPU 没在执行 A 自己的指令。',
-    boundary:'十个等权 CPU 样本，另两个不经过 A 或 B。只比较样本数，不推断请求墙钟时间、调用次数或实际加速比。',
-    code:['collect stacks A, A→B, other','inclusive(A) = self(A) + self(B)','compare selected counts'],
-    run(n, child, step) {
+    series: "L19",
+    name: "采样栈归因",
+    question: "父函数占了八成样本，先优化它自己的代码吗？",
+    options: [
+      "按含子调用的样本数",
+      "只按栈顶样本数"
+    ],
+    control: {"label":"8 个 A 样本中停在子函数 B 的个数","min":0,"max":8,"initial":6},
+    predict: "按选定口径，A 和 B 谁占得更多？",
+    answers: [
+      "A",
+      "B",
+      "一样多"
+    ],
+    hint: "B 运行时，调用栈上也有 A，但 CPU 没在执行 A 自己的指令。",
+    boundary: "十个等权 CPU 样本，另两个不经过 A 或 B。只比较样本数，不推断请求墙钟时间、调用次数或实际加速比。",
+    code: [
+      "collect stacks A, A→B, other",
+      "inclusive(A) = self(A) + self(B)",
+      "compare selected counts"
+    ],
+    run: function run(n, child, step) {
       const state={'仅 A':8-child,'A → B':child,'其他':2,'A 计数':'—','B 计数':'—'};
       step(0,'按完整调用栈分桶','每个样本只进一个桶。',state);
       const a=n?8-child:8;
@@ -415,12 +720,29 @@ const scenes = {
     }
   },
   isolation: {
-    series:'L22',name:'并发测试排列',question:'两个会话各锁一行，下一条 UPDATE 等待就说明死锁了吗？',
-    options:['交叉申请另一行','B 先提交'],control:{label:'执行到第几步',min:1,max:4,initial:4},
-    predict:'此时等待图是什么形状？',answers:['没有等待','单向等待','形成环'],hint:'先出现等待边，再看另一端是否反过来等自己。',
-    boundary:'事务已开启，两行互异，只看行锁冲突。停在死锁检测器选择牺牲者之前；提交后假定等待者立即获锁。',
-    code:['A locks 1','B locks 2','A requests 2','B commits or requests 1'],
-    run(n, end, step) {
+    series: "L22",
+    name: "并发测试排列",
+    question: "两个会话各锁一行，下一条 UPDATE 等待就说明死锁了吗？",
+    options: [
+      "交叉申请另一行",
+      "B 先提交"
+    ],
+    control: {"label":"执行到第几步","min":1,"max":4,"initial":4},
+    predict: "此时等待图是什么形状？",
+    answers: [
+      "没有等待",
+      "单向等待",
+      "形成环"
+    ],
+    hint: "先出现等待边，再看另一端是否反过来等自己。",
+    boundary: "事务已开启，两行互异，只看行锁冲突。停在死锁检测器选择牺牲者之前；提交后假定等待者立即获锁。",
+    code: [
+      "A locks 1",
+      "B locks 2",
+      "A requests 2",
+      "B commits or requests 1"
+    ],
+    run: function run(n, end, step) {
       const state={'行 1':'空闲','行 2':'空闲','等待边':'无'};
       step(0,'开始排列','两会话尚未执行更新。',state);
       for (let i=0;i<end;i++) {
@@ -439,4 +761,4 @@ const scenes = {
   }
 };
 if (typeof module !== 'undefined') module.exports = scenes;
-else mountSystemsLab('postgresql',scenes);
+else mountSystemsLab('postgresql', scenes);

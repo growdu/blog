@@ -1,0 +1,29 @@
+{
+  "order": 13,
+  "series": "L12",
+  "name": "级联删除",
+  "question": "表上既有索引又有视图，DROP TABLE 需要 CASCADE 吗？",
+  "options": [
+    "RESTRICT",
+    "CASCADE"
+  ],
+  "control": {
+    "label": "依次引用上一层的视图数",
+    "min": 0,
+    "max": 4,
+    "initial": 2
+  },
+  "predict": "语句结束后哪些对象还在？",
+  "answers": [
+    "全保留",
+    "全部删除"
+  ],
+  "hint": "索引随表自动删除；视图这样的普通依赖会拦住 RESTRICT。",
+  "boundary": "只看一张表、一个普通索引和一串视图。将视图重写规则折叠到所属视图，不模拟锁与并发 DDL。",
+  "code": [
+    "plan = [table, index]",
+    "follow normal dependencies recursively",
+    "if restricted and views: abort",
+    "delete dependent objects and table"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "order": 9,
+  "series": "L08",
+  "name": "同名表解析",
+  "question": "同样是 SELECT * FROM t，调换 search_path 会读哪一张表？",
+  "options": [
+    "app 在前",
+    "public 在前",
+    "app 缺少 USAGE"
+  ],
+  "control": {
+    "label": "app、public、archive 中前几个已建 t",
+    "min": 0,
+    "max": 3,
+    "initial": 2
+  },
+  "predict": "最终命中哪个 schema？",
+  "answers": [
+    "app",
+    "public",
+    "没有找到"
+  ],
+  "hint": "先确定有效路径，再按序寻找第一个匹配；建表顺序不决定优先级。",
+  "boundary": "只找未限定的关系名。archive 不在路径上，临时命名空间和 pg_catalog 没有 t，假设表的 SELECT 权限充足。",
+  "code": [
+    "path = configured schemas with USAGE",
+    "for schema in path: look up t",
+    "return first match or error"
+  ]
+}
