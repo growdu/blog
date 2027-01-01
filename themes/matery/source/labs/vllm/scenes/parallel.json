@@ -1,0 +1,30 @@
+{
+  "order": 7,
+  "series": "L5",
+  "name": "TP 头切分",
+  "question": "张量并行度超过 KV 头数后，每卡 KV 还会继续变小吗？",
+  "options": [
+    "8 个 KV 头",
+    "2 个 KV 头"
+  ],
+  "control": {
+    "label": "张量并行度 TP",
+    "min": 1,
+    "max": 8,
+    "initial": 4
+  },
+  "predict": "这组头如何放到各 rank？",
+  "answers": [
+    "均分",
+    "复制 KV 头",
+    "不能等分"
+  ],
+  "hint": "32 个查询头必须整分；KV 头够多就分片，不够时按整数倍复制。",
+  "boundary": "采用常见 QKV 并行线性层的等分规则，假设 32 个查询头。每个 rank 至少持有一个 KV 头，不含不均匀分片。",
+  "code": [
+    "require 32 % TP == 0",
+    "if KV ≥ TP: require KV % TP == 0",
+    "else: require TP % KV == 0",
+    "localKV = max(1, KV / TP)"
+  ]
+}

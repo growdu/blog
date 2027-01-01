@@ -1,0 +1,25 @@
+{
+  "order": 1,
+  "series": "L1",
+  "name": "配置覆盖",
+  "question": "配置文件里的端口和启动参数冲突，监听哪个端口？",
+  "options": [
+    "只读配置文件",
+    "再传 --port 6381",
+    "传入非法端口"
+  ],
+  "predict": "启动结果是什么？",
+  "answers": [
+    "6380",
+    "6381",
+    "配置报错"
+  ],
+  "hint": "启动参数作为后续配置处理，非法值不会静默退回旧值。",
+  "boundary": "只演示一次普通启动的 port 指令，假设端口空闲且无其他配置。",
+  "code": [
+    "port = 6379",
+    "apply(file.port)",
+    "validate(cli.port); apply(cli.port)",
+    "listen(port)"
+  ]
+}

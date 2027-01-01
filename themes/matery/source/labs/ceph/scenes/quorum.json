@@ -1,0 +1,29 @@
+{
+  "order": 1,
+  "series": "L2",
+  "name": "MON 多数派",
+  "question": "网络分区后，两侧都能更新集群状态吗？",
+  "options": [
+    "MonMap 有 4 个成员",
+    "MonMap 有 5 个成员"
+  ],
+  "control": {
+    "label": "分区 A 的 MON 数",
+    "min": 1,
+    "max": 4,
+    "initial": 2
+  },
+  "predict": "哪侧单独具备多数票？",
+  "answers": [
+    "A",
+    "B",
+    "都没有"
+  ],
+  "hint": "门槛按整个 MonMap 计算，不能按当前看得见的成员重新算。",
+  "boundary": "所有 MON 均为有投票权的成员，分区内互通且状态齐全。只判断多数票条件，不模拟选举耗时、租约或 OSD 数据读写。",
+  "code": [
+    "majority = floor(total/2) + 1",
+    "check A against majority",
+    "check B against same majority"
+  ]
+}

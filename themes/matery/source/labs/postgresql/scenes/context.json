@@ -1,0 +1,29 @@
+{
+  "order": 15,
+  "series": "L16",
+  "name": "上下文重置",
+  "question": "每行都申请临时内存，为什么有的查询越跑占用越大？",
+  "options": [
+    "在逐行上下文申请",
+    "在查询上下文申请"
+  ],
+  "control": {
+    "label": "处理的行数",
+    "min": 1,
+    "max": 8,
+    "initial": 3
+  },
+  "predict": "最后一次逐行重置后，临时对象还在吗？",
+  "answers": [
+    "已释放",
+    "还在"
+  ],
+  "hint": "重置子上下文不会释放挂在父上下文的对象。",
+  "boundary": "只计每行新增的 2 KiB 活对象，不计分配器保留块和进程 RSS。观测点在查询结束清理前。",
+  "code": [
+    "create query → row context",
+    "allocate 2 KiB in selected context",
+    "reset(row)",
+    "inspect live allocations"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "order": 3,
+  "series": "L3",
+  "name": "渐进式 rehash",
+  "question": "搬过一部分桶之后，要去哪里找一个键？",
+  "options": [
+    "查 A",
+    "查 B",
+    "查不存在的 E"
+  ],
+  "control": {
+    "label": "本轮迁移的桶数",
+    "min": 1,
+    "max": 4,
+    "initial": 2
+  },
+  "predict": "哪张表能找到目标键？",
+  "answers": [
+    "旧表",
+    "新表",
+    "都没有"
+  ],
+  "hint": "比较键的旧桶号和迁移游标。旧桶已空时可以跳过旧表。",
+  "boundary": "示例指定哈希值 A=4、B=3、C=1、D=2、E=7。按低位分桶，忽略实际桶布局和查找触发的额外迁移。",
+  "code": [
+    "old[hash & 3] → new[hash & 7]",
+    "move bucket; cursor++",
+    "if oldIndex ≥ cursor: probe old",
+    "if not found: probe new"
+  ]
+}

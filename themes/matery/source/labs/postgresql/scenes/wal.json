@@ -1,0 +1,27 @@
+{
+  "order": 10,
+  "series": "L09",
+  "name": "WAL 崩溃恢复",
+  "question": "堆页写过了，崩溃重启后这笔更新就可见吗？",
+  "options": [
+    "只有更新日志",
+    "堆页已写，提交未刷",
+    "提交已刷，堆页未写",
+    "提交与堆页均已刷"
+  ],
+  "predict": "恢复后的新查询看到多少？",
+  "answers": [
+    "100",
+    "120"
+  ],
+  "hint": "页 LSN 决定是否需要重做，提交记录决定事务是否提交。这是两个问题。",
+  "boundary": "示意记录末端 LSN。最近完成的检查点 REDO 起点为 10，忽略全页镜像、其他事务和部分写入；假定持久化设备可靠。",
+  "code": [
+    "checkpoint.redo = 10",
+    "flush WAL through update(20)",
+    "write data page only after WAL",
+    "if committed: flush commit(30)",
+    "if pageLSN < 20: redo update",
+    "check transaction status"
+  ]
+}

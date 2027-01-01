@@ -516,7 +516,7 @@ Tag 的类型（`RdTag` / `WrTag` / `RdWrTag` / `WrPromoteTag` …）
 ```
 
 **把写方法误用到读操作上，编译不过。**
-`IoCtx::exec` 的同步版本也有同样的断言（`src/include/rados/librados.hpp:ObjectWriteOperation`）。
+`IoCtx::exec` 的同步版本也有同样的断言（`src/include/rados/librados.hpp:exec`）。
 
 老代码里这些信息是三份分离的字符串加一个手写的 flag 整数，
 写错了要等到运行时才发现。v22 把它变成了类型系统的一部分。
@@ -1053,7 +1053,7 @@ int cls_cxx_gather(cls_method_context_t hctx, const std::set<std::string> &src_o
 2. 把这次 gather 登记到 `cls_gather_ops`（`src/osd/PrimaryLogPG.h:cls_gather_ops`）；
 3. 等所有读回来之后，通过 `C_gather::finish()` 恢复原来的执行。
 
-对应的数据结构 `CLSGatherOp` 在 `src/osd/PrimaryLogPG.h:PrimaryLogPG`：
+对应的数据结构 `CLSGatherOp` 在 `src/osd/PrimaryLogPG.h:CLSGatherOp`：
 
 ```cpp
   struct CLSGatherOp {

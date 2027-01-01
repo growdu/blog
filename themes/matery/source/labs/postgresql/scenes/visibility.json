@@ -1,0 +1,32 @@
+{
+  "order": 7,
+  "series": "L06",
+  "name": "索引与回表",
+  "question": "执行计划是 Index Only Scan，Heap Fetches 为什么不一定为零？",
+  "options": [
+    "覆盖查询列",
+    "还要读非索引列"
+  ],
+  "control": {
+    "label": "四个命中页中标为 all-visible 的页数",
+    "min": 0,
+    "max": 4,
+    "initial": 3
+  },
+  "predict": "需要访问几个堆页？",
+  "answers": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "hint": "索引能提供列值与可以免做元组可见性检查，是两个条件。",
+  "boundary": "B-tree，四条命中记录在不同堆页且对本快照可见。只比较 Index Only Scan 与普通 Index Scan，不估计物理读次数。",
+  "code": [
+    "choose scan according to projection",
+    "for each matching TID:",
+    "  if covered and VM[page]: use index",
+    "  else: fetch heap tuple"
+  ]
+}

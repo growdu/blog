@@ -1,0 +1,31 @@
+{
+  "order": 7,
+  "series": "L6",
+  "name": "逐点算子融合",
+  "question": "计算 relu(2x+1)，中间结果写回多少次？",
+  "options": [
+    "三次独立发射",
+    "只融合乘加",
+    "三步融合"
+  ],
+  "control": {
+    "label": "FP32 张量元素数",
+    "min": 64,
+    "max": 512,
+    "step": 64,
+    "initial": 256
+  },
+  "predict": "全张量中间结果写回几次？",
+  "answers": [
+    "0",
+    "1",
+    "2"
+  ],
+  "hint": "每跨一次 kernel 边界，下一步就得重新读上一步写回的张量。",
+  "boundary": "假设给定融合方案合法，每个 kernel 读一个输入并写一个输出；常数在寄存器中。不模拟缓存、编译成本或 Inductor 实际打分。",
+  "code": [
+    "partition [mul, add, relu]",
+    "load N floats",
+    "compute group; store N floats"
+  ]
+}

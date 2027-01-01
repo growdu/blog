@@ -1,0 +1,29 @@
+{
+  "order": 3,
+  "series": "L2",
+  "name": "连续批处理",
+  "question": "短请求完成后，队尾请求什么时候能进场？",
+  "options": [
+    "固定批次",
+    "连续补位"
+  ],
+  "control": {
+    "label": "请求 A 的解码步数",
+    "min": 1,
+    "max": 7,
+    "initial": 5
+  },
+  "predict": "C 能否在 A 结束前开始解码？",
+  "answers": [
+    "能",
+    "不能"
+  ],
+  "hint": "每轮开始时检查空位。固定批次要等同批所有请求结束。",
+  "boundary": "两个槽位，按 A、B、C 排队，B 需要两步，C 需要三步。假设都已预填充，每步各生成一枚 token，忽略抢占与变长步骤耗时。",
+  "code": [
+    "queue = [A,B,C]",
+    "if continuous or empty: fill slots",
+    "decode one token each",
+    "remove finished requests"
+  ]
+}

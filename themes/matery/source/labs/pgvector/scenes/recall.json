@@ -1,0 +1,32 @@
+{
+  "order": 7,
+  "series": "L7",
+  "name": "过滤与召回率",
+  "question": "LIMIT 3 已经返回三行，为什么 Recall@3 还不到 100%？",
+  "options": [
+    "固定候选窗口",
+    "允许补扫至够三行",
+    "未漏 D，允许补扫"
+  ],
+  "control": {
+    "label": "首批候选数",
+    "min": 1,
+    "max": 6,
+    "initial": 3
+  },
+  "predict": "和同条件精确结果相比，能命中多少个 ID？",
+  "answers": [
+    "0",
+    "1",
+    "2",
+    "3"
+  ],
+  "hint": "分母用精确结果集大小，分子只数 ID 交集。补够行数不保证找齐最近邻。",
+  "boundary": "按 A 到 G 的顺序距离递增，租户只保留 B、D、E、G；前两组候选漏掉 D，第三组保留全部点。仅演示后过滤与补扫，不复刻索引迭代器。",
+  "code": [
+    "truth = exact.filter(tenant).take(3)",
+    "read first window; apply filter",
+    "while iterative && short: read next",
+    "recall = intersection.size / truth.size"
+  ]
+}

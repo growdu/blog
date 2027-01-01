@@ -1,0 +1,30 @@
+{
+  "order": 2,
+  "series": "L2",
+  "name": "SDS 追加",
+  "question": "还剩 4 字节空间，追加第 5 字节会申请多少容量？",
+  "options": [
+    "原长 12 B",
+    "原长 1 MiB − 8 B"
+  ],
+  "control": {
+    "label": "追加字节数",
+    "min": 1,
+    "max": 16,
+    "initial": 5
+  },
+  "predict": "哪种容量策略生效？",
+  "answers": [
+    "原地追加",
+    "需求翻倍",
+    "需求加 1 MiB"
+  ],
+  "hint": "剩余空间足够时不扩容；否则按新长度而非旧容量选策略。",
+  "boundary": "演示 SDS 贪心预分配的请求值，不含头部、结束符、分配器取整。",
+  "code": [
+    "need = len + append",
+    "if need > alloc:",
+    "  alloc = need < 1 MiB ? 2*need : need + 1 MiB",
+    "len = need"
+  ]
+}

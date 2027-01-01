@@ -1,0 +1,29 @@
+{
+  "order": 10,
+  "series": "L7",
+  "name": "Sentinel 选举",
+  "question": "已经客观下线，为什么仍不能切换？",
+  "options": [
+    "quorum = 2",
+    "quorum = 4"
+  ],
+  "control": {
+    "label": "同意下线且投给本候选者的 Sentinel 数",
+    "min": 1,
+    "max": 5,
+    "initial": 2
+  },
+  "predict": "候选者可以启动故障转移吗？",
+  "answers": [
+    "仅主观下线",
+    "客观下线但票不足",
+    "可以切换"
+  ],
+  "hint": "客观下线看 quorum，选举还需要全部已知 Sentinel 的多数票。",
+  "boundary": "共五个 Sentinel，含当前节点。假定本轮报告下线者都投给同一候选者，存在合格副本，不模拟后续提升是否成功。",
+  "code": [
+    "mark SDOWN",
+    "odown = reports ≥ quorum",
+    "leader = votes ≥ max(quorum, 3)"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "order": 7,
+  "series": "L6",
+  "name": "环形 AllReduce",
+  "question": "把 128 MiB 的梯度拆给更多卡，每卡发送量会减半吗？",
+  "options": [
+    "只做 ReduceScatter",
+    "完整 AllReduce"
+  ],
+  "control": {
+    "label": "环中 GPU 数",
+    "min": 2,
+    "max": 8,
+    "initial": 4
+  },
+  "predict": "每卡发送量相对原梯度是多少？",
+  "answers": [
+    "更少",
+    "相等",
+    "更多"
+  ],
+  "hint": "每轮发一片，每个阶段走卡数减一轮。",
+  "boundary": "理想单环，按等大分片估算，不计字节取整、协议头和拓扑。只算每卡发送量，不叠加接收量。",
+  "code": [
+    "chunk = 128 / ranks",
+    "send chunk for ranks−1 reduction rounds",
+    "if allReduce: repeat for gather"
+  ]
+}

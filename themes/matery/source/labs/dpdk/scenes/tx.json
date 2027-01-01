@@ -1,0 +1,33 @@
+{
+  "order": 2,
+  "series": "L7",
+  "name": "TX 所有权",
+  "question": "提交六个 mbuf，tx_burst 返回四个，哪些还归应用？",
+  "options": [
+    "未发部分留待重试",
+    "未发部分直接释放"
+  ],
+  "control": {
+    "label": "PMD 本次接收的包数",
+    "min": 0,
+    "max": 6,
+    "initial": 4
+  },
+  "predict": "应用最终保留几个待重试包？",
+  "answers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "hint": "驱动接管已接受的前缀，应用只处理返回值之后的后缀。",
+  "boundary": "六个独立、单段、单引用 mbuf。只看一次调用返回到应用处置完毕，不假定硬件已送出或驱动已回收。",
+  "code": [
+    "packets = [0..5]",
+    "sent = rte_eth_tx_burst(packets)",
+    "for i in [sent,6): retain or free"
+  ]
+}

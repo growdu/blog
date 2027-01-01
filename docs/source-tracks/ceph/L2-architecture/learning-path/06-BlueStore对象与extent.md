@@ -1119,7 +1119,7 @@ ceph-bluestore-tool repair --path /var/lib/ceph/osd/ceph-0
 | 写路径是 `BlueStore::Writer` | **默认不是**。默认是 `_do_write_data`（`BlueStore.cc:_do_write_data`）；`Writer` 走 write_v2（默认关） |
 | `bluestore_write_v2` 默认开 | **默认 false**（`global.yaml.in`） |
 | extent map 用 `interval_set` | **是 `boost::intrusive::set<Extent>`**（`BlueStore_objects.h:extent_map_t`） |
-| `bluestore_blob_t` 里存的是 extent 列表 | **存的是 `PExtentVector`**（物理区间，`bluestore_types.h:bluestore_blob_t`） |
+| `bluestore_blob_t` 里存的是 extent 列表 | **存的是 `PExtentVector`**（物理区间，`bluestore_types.h:extents`） |
 | allocator 自己把空闲区持久化 | **不持久化**。由 `BitmapFreelistManager` 落 RocksDB（`txn->merge` + XOR merge operator） |
 | 分配和释放是两套代码 | **同一个操作**。都走 `_xor()`（`BitmapFreelistManager.cc:_xor`）翻转同一批 bit |
 | 释放空间可以乱序 | **严格按 txc 序**。`BlueStore.cc:_txc_release_alloc` 注释 + `BlueStore.cc:_txc_finish` 的 FIFO 抽取 |

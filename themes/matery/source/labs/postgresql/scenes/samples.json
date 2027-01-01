@@ -1,0 +1,29 @@
+{
+  "order": 18,
+  "series": "L19",
+  "name": "采样栈归因",
+  "question": "父函数占了八成样本，先优化它自己的代码吗？",
+  "options": [
+    "按含子调用的样本数",
+    "只按栈顶样本数"
+  ],
+  "control": {
+    "label": "8 个 A 样本中停在子函数 B 的个数",
+    "min": 0,
+    "max": 8,
+    "initial": 6
+  },
+  "predict": "按选定口径，A 和 B 谁占得更多？",
+  "answers": [
+    "A",
+    "B",
+    "一样多"
+  ],
+  "hint": "B 运行时，调用栈上也有 A，但 CPU 没在执行 A 自己的指令。",
+  "boundary": "十个等权 CPU 样本，另两个不经过 A 或 B。只比较样本数，不推断请求墙钟时间、调用次数或实际加速比。",
+  "code": [
+    "collect stacks A, A→B, other",
+    "inclusive(A) = self(A) + self(B)",
+    "compare selected counts"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "order": 8,
+  "series": "L6",
+  "name": "PSYNC 续传",
+  "question": "只差一个字节，为什么要重新传整份数据？",
+  "options": [
+    "当前 ID",
+    "上任 ID",
+    "无关 ID",
+    "无积压缓冲区"
+  ],
+  "control": {
+    "label": "副本已处理到的偏移",
+    "min": 97,
+    "max": 111,
+    "initial": 99
+  },
+  "predict": "主节点会怎样回复？",
+  "answers": [
+    "CONTINUE",
+    "FULLRESYNC"
+  ],
+  "hint": "请求从已处理位置加一开始。上任 ID 还受第二复制 ID 截止位置约束。",
+  "boundary": "积压数据为字节 100–109，上任 ID 允许请求到 105。假设已完成握手且主节点可提供全量同步。",
+  "code": [
+    "request = processed + 1",
+    "valid = current || (previous && request ≤ 105)",
+    "available = backlog && 100 ≤ request ≤ 110",
+    "valid && available ? CONTINUE : FULLRESYNC"
+  ]
+}

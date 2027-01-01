@@ -1,0 +1,29 @@
+{
+  "order": 1,
+  "series": "L01",
+  "name": "连接槽位",
+  "question": "还有空闲连接槽，普通客户端为什么进不去？",
+  "options": [
+    "普通角色",
+    "有 pg_use_reserved_connections 权限",
+    "超级用户"
+  ],
+  "control": {
+    "label": "连接前的空闲槽数",
+    "min": 0,
+    "max": 8,
+    "initial": 4
+  },
+  "predict": "新连接能完成启动吗？",
+  "answers": [
+    "接受",
+    "拒绝"
+  ],
+  "hint": "保留配额是入场门槛，不是另外增加的连接数。",
+  "boundary": "只看普通数据库连接。设 reserved_connections=2、superuser_reserved_connections=3，忽略角色连接上限、认证失败与并发变化。",
+  "code": [
+    "count free slots",
+    "reserve = superuser ? 0 : privileged ? 3 : 5",
+    "if free > reserve: free--"
+  ]
+}

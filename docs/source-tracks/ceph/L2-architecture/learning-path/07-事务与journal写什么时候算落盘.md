@@ -255,7 +255,7 @@ flowchart TD
 | 物理事务对象诞生 | 同上（`ObjectStore::Transaction op_t{...}`） |
 | 挂上 commit 回调 | 同上 |
 | 交给 ObjectStore | 同上（`parent-&gt;queue_transactions(tls, op.op)`） |
-| 转手给 store | `src/osd/PrimaryLogPG.h:PrimaryLogPG`（`osd-&gt;store-&gt;queue_transactions(ch, tls, op, NULL)`） |
+| 转手给 store | `src/osd/PrimaryLogPG.h:queue_transactions`（`osd-&gt;store-&gt;queue_transactions(ch, tls, op, NULL)`） |
 
 注意 `src/osd/PrimaryLogPG.cc:do_osd_ops` 那个 `t` 是 `PGTransaction*`
 （`ctx-&gt;op_t.get()`），

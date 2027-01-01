@@ -1,0 +1,29 @@
+{
+  "order": 6,
+  "series": "L6",
+  "name": "KNN 下界",
+  "question": "能把质心距离当作整棵子树的下界吗？",
+  "options": [
+    "包围区间下界",
+    "误用质心距离"
+  ],
+  "control": {
+    "label": "未访问子树中较近的点",
+    "min": 1,
+    "max": 9,
+    "initial": 2
+  },
+  "predict": "按这个估计提前停止，会漏掉更近的点吗？",
+  "answers": [
+    "会",
+    "不会"
+  ],
+  "hint": "下界必须不大于所有真实距离。质心距离可能比其中一个点远很多。",
+  "boundary": "用一维最近邻解释 GiST 的下界条件。查询 0，已知候选 5，另一子树仅含滑块点和 14。误用分支是反例，不是 pgvector 的执行代码。",
+  "code": [
+    "best = 5",
+    "estimate = minPoint or centroid",
+    "if estimate ≤ best: visit subtree",
+    "compare with exhaustive minimum"
+  ]
+}

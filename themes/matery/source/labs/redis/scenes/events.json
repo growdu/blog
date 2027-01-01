@@ -1,0 +1,30 @@
+{
+  "order": 6,
+  "series": "L5",
+  "name": "事件循环",
+  "question": "定时任务到期了，为什么还要等客户端？",
+  "options": [
+    "仅 A 就绪",
+    "A、B 均就绪",
+    "没有文件事件"
+  ],
+  "control": {
+    "label": "A 回调耗时（ms）",
+    "min": 1,
+    "max": 12,
+    "initial": 4
+  },
+  "predict": "定时任务能按时开始吗？",
+  "answers": [
+    "按时",
+    "延迟"
+  ],
+  "hint": "检查定时事件前，会先完成这一批文件回调。",
+  "boundary": "单线程简化时钟，A、B 按此顺序就绪，B 耗时 3 ms。假定无其他回调或调度开销，定时器在 5 ms 到期。",
+  "code": [
+    "poll(until = 5)",
+    "for ready client: run callback",
+    "if now < 5: wait next poll",
+    "process time event"
+  ]
+}

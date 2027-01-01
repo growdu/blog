@@ -1,0 +1,25 @@
+{
+  "order": 9,
+  "series": "L7",
+  "name": "槽迁移",
+  "question": "请求仍发给 A，要永久改写槽位表吗？",
+  "options": [
+    "迁移中，键仍在 A",
+    "迁移中，键已到 B",
+    "B 已接管"
+  ],
+  "predict": "A 的响应是什么？",
+  "answers": [
+    "本地处理",
+    "ASK",
+    "MOVED"
+  ],
+  "hint": "ASK 只重试一次，MOVED 表示负责该槽的节点已经变化。",
+  "boundary": "经典单键 GET，忽略多键请求和原子迁移模式。此处假设没有其他配置变化。",
+  "code": [
+    "read cached owner",
+    "if owner != A: MOVED",
+    "else if migrating && missing: ASK",
+    "retry or read locally"
+  ]
+}

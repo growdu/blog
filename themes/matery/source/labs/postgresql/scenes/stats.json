@@ -1,0 +1,29 @@
+{
+  "order": 16,
+  "series": "L17",
+  "name": "查询统计归并",
+  "question": "两次查询只改了常量，pg_stat_statements 会多一行吗？",
+  "options": [
+    "相同用户与表",
+    "换用户",
+    "换到另一张表"
+  ],
+  "control": {
+    "label": "第二次查询的整数常量",
+    "min": 1,
+    "max": 9,
+    "initial": 5
+  },
+  "predict": "完成两次执行后有几条统计？",
+  "answers": [
+    1,
+    2
+  ],
+  "hint": "常量值一般不参与查询标识，关系 OID 和统计键里的用户仍有影响。",
+  "boundary": "同一数据库、顶层 SELECT、相同整数类型，两张表结构相同。Q1/Q2 代表不同结构标识，不模拟碰撞、淘汰或归一化文本细节。",
+  "code": [
+    "record (user A, Q1)",
+    "resolve relation, ignore integer value",
+    "group by (db, user, queryid, toplevel)"
+  ]
+}

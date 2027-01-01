@@ -1,0 +1,29 @@
+{
+  "order": 17,
+  "series": "L18",
+  "name": "列块裁剪",
+  "question": "等值过滤没有匹配行，为什么仍要读一个列块？",
+  "options": [
+    "按值聚集",
+    "交错存放"
+  ],
+  "control": {
+    "label": "要查找的值",
+    "min": 0,
+    "max": 10,
+    "initial": 4
+  },
+  "predict": "有多少块需要读数据？",
+  "answers": [
+    0,
+    1,
+    2
+  ],
+  "hint": "min/max 只能排除范围外的块，不能确认范围内一定有这个值。",
+  "boundary": "两个非空块各有三个整数，区间端点来自真实块内容。只计算读取过滤列的块数，不计元数据与解压成本。",
+  "code": [
+    "read block min, max",
+    "if x < min or x > max: skip",
+    "else: read block and test rows"
+  ]
+}

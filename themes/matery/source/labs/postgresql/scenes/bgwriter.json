@@ -1,0 +1,31 @@
+{
+  "order": 2,
+  "series": "L02",
+  "name": "后台写脏页",
+  "question": "扫过四个缓冲区，bgwriter 就要写四页吗？",
+  "options": [
+    "A、B、C、D 都冷",
+    "B 被固定，C 刚用过"
+  ],
+  "control": {
+    "label": "bgwriter_lru_maxpages",
+    "min": 0,
+    "max": 5,
+    "initial": 3
+  },
+  "predict": "这一轮能写完四个脏页吗？",
+  "answers": [
+    "停写",
+    "写了一部分",
+    "全部写完"
+  ],
+  "hint": "上限管写出的页，不管跳过的页。",
+  "boundary": "只走一圈。四页都脏，可复用页目标足够大，不模拟分配速率估计、并发和 WAL 等待。",
+  "code": [
+    "written = 0",
+    "if limit == 0: stop",
+    "skip pinned or recently used",
+    "write page; written++",
+    "stop at limit or end of scan"
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "order": 3,
+  "series": "L03",
+  "name": "缓冲区时钟扫描",
+  "question": "一个页面刚被访问过，扫描指针会选中它吗？",
+  "options": [
+    "B 被固定",
+    "B 已释放",
+    "全部被固定"
+  ],
+  "control": {
+    "label": "A 的初始 usage_count",
+    "min": 0,
+    "max": 5,
+    "initial": 2
+  },
+  "predict": "先选中哪个缓冲区？",
+  "answers": [
+    "A",
+    "B",
+    "C",
+    "没有可用缓冲区"
+  ],
+  "hint": "先看引用计数。未固定且使用计数已经是零，才能当轮选中。",
+  "boundary": "假设三个缓冲区均有效、无并发变化，指针从 A 开始。不模拟访问策略环、脏页写回及重新检查。",
+  "code": [
+    "i = next clock position",
+    "if pinned: skip",
+    "else if usage > 0: usage--",
+    "else: choose victim"
+  ]
+}

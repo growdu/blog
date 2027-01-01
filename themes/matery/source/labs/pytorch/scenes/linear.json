@@ -1,0 +1,30 @@
+{
+  "order": 1,
+  "series": "L1",
+  "name": "Linear 前向",
+  "question": "权重形状是 [2,3]，为什么输入最后一维要是 3？",
+  "options": [
+    "Linear(3,2)",
+    "Linear(3,2, bias=False)"
+  ],
+  "control": {
+    "label": "输入向量长度",
+    "min": 1,
+    "max": 5,
+    "initial": 3
+  },
+  "predict": "输入为 [1,2,…] 时会得到什么？",
+  "answers": [
+    "形状不匹配",
+    "[4, 5]",
+    "[3, 6]"
+  ],
+  "hint": "每个输出取权重的一行与输入点乘，再选择是否加偏置。",
+  "boundary": "单样本，权重两行为 [1,1,0] 和 [0,0,2]，偏置为 [1,−1]，不模拟底层 kernel 选择。",
+  "code": [
+    "X = [1,…,width]",
+    "require width == W.size(1)",
+    "Y = X @ W.T",
+    "if bias: Y += b"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "order": 5,
+  "series": "L4",
+  "name": "显存块复用",
+  "question": "缓存里明明有 12 MiB，为什么还接不下 10 MiB 的申请？",
+  "options": [
+    "两块相邻且可合并",
+    "中间隔着活跃块",
+    "8 MiB 块等跨流事件"
+  ],
+  "control": {
+    "label": "申请大小（MiB）",
+    "min": 2,
+    "max": 14,
+    "initial": 10
+  },
+  "predict": "能直接从当前缓存分配吗？",
+  "answers": [
+    "命中缓存",
+    "没有合适的块"
+  ],
+  "hint": "先剔除尚不可复用的块，再看同段相邻块能否合并，最后找最小的足够大块。",
+  "boundary": "同池同分配流，两个空闲候选块为 4 和 8 MiB；假设允许拆分与合并。不模拟驱动申请、释放重试和尺寸取整，未命中不等于 OOM。",
+  "code": [
+    "blocks = [4,8]",
+    "exclude pending events",
+    "merge adjacent free blocks",
+    "choose smallest block ≥ request",
+    "split and return remainder"
+  ]
+}

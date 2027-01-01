@@ -1,0 +1,27 @@
+{
+  "order": 6,
+  "series": "L05",
+  "name": "行锁与等待",
+  "question": "A 持有 FOR UPDATE，B 的查询一定要等吗？",
+  "options": [
+    "普通 SELECT",
+    "FOR UPDATE",
+    "FOR UPDATE NOWAIT",
+    "FOR UPDATE SKIP LOCKED"
+  ],
+  "predict": "B 第一次尝试的结果？",
+  "answers": [
+    "读到一行",
+    "等待",
+    "立即报错",
+    "跳过此行"
+  ],
+  "hint": "普通快照读不请求冲突行锁；锁定读取还要看等待策略。",
+  "boundary": "READ COMMITTED，仅一行，A 只加锁未修改数据。假定表级锁兼容，不含锁超时或死锁。",
+  "code": [
+    "A: SELECT FOR UPDATE",
+    "B: read or try lock",
+    "if conflict: apply wait policy",
+    "A: COMMIT; wake waiter"
+  ]
+}

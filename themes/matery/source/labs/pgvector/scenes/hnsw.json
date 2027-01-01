@@ -1,0 +1,30 @@
+{
+  "order": 3,
+  "series": "L3",
+  "name": "HNSW 候选搜索",
+  "question": "最近的入口邻居是死路，ef_search 多留一项能绕过去吗？",
+  "options": [
+    "从 E 进入底层",
+    "上层已带到 B"
+  ],
+  "control": {
+    "label": "ef_search 候选上限",
+    "min": 1,
+    "max": 4,
+    "initial": 1
+  },
+  "predict": "搜索最终返回哪个点？",
+  "answers": [
+    "A",
+    "C"
+  ],
+  "hint": "按距离优先扩展，保留结果已满时，较远的桥接点可能进不了队列。",
+  "boundary": "只模拟第 0 层，查询 0，坐标 E=8、A=3、B=4、C=1；双向边 A–E–B–C。每点一行，不做过滤、迭代扫描和删除处理。",
+  "code": [
+    "queue = best = [entry]",
+    "pop nearest; stop if worse than worst(best)",
+    "visit unseen neighbors",
+    "if accepted: push; trim best to ef",
+    "return nearest(best)"
+  ]
+}

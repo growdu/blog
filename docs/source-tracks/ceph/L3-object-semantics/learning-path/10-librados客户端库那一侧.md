@@ -965,7 +965,7 @@ void Objecter::_maybe_request_map()
 
 持续订阅的理由很实在：**集群处于 full 或 pause 状态时，下一版 map 极可能还带着这些 flag**，一次性订阅会漏掉解除的那一刻。
 
-`sub_want` 是 `MonClient` 的模板内联函数（`src/mon/MonClient.h:MonClient`），只是往 `MonSub` 里记一笔「我要 osdmap，从 epoch X 开始」，真正的订阅消息由 `renew_subs` → `_renew_subs` 发给 MON。
+`sub_want` 是 `MonClient` 的模板内联函数（`src/mon/MonClient.h:sub_want`），只是往 `MonSub` 里记一笔「我要 osdmap，从 epoch X 开始」，真正的订阅消息由 `renew_subs` → `_renew_subs` 发给 MON。
 
 ### 10.8.2 `handle_osd_map`：增量还是全量
 
@@ -1149,7 +1149,7 @@ uint32_t pg_pool_t::hash_key(const string& key, const string& ns) const
 
 ### 10.9.3 hash 函数本身
 
-`object_hash` 是**池的属性**，存在 `pg_pool_t` 里（`src/osd/osd_types.h:pg_pool_t`）：
+`object_hash` 是**池的属性**，存在 `pg_pool_t` 里（`src/osd/osd_types.h:object_hash`）：
 
 ```cpp
   __u8 object_hash = 0;         ///< hash mapping object name to ps
@@ -1533,7 +1533,7 @@ typedef void (*rados_watchcb_t)(uint8_t opcode, uint64_t ver, void *arg);
 **这个错误回调是必需的**：订阅是长连接，OSD 可能重启、PG 可能迁移，客户端必须知道自己的订阅断了。
 
 底层在 `Objecter` 这一侧。
-`ObjectOperation` 的 watch 方法（`src/osdc/Objecter.h:ObjectOperation`）：
+`ObjectOperation` 的 watch 方法（`src/osdc/Objecter.h:watch`）：
 
 ```cpp
   void watch(uint64_t cookie, __u8 op, uint32_t timeout = 0) {
@@ -1899,7 +1899,7 @@ gcc -Wall -Wextra -o miniobj miniobj.c -lrados   # 或 $(pkg-config --cflags --l
 | `librados::IoCtxImpl::operate_read` | `src/librados/IoCtxImpl.cc:operate_read` | 读路径的对应位置 |
 | `librados::IoCtxImpl::aio_operate` | `src/librados/IoCtxImpl.cc:aio_operate` | 异步路径的入口 |
 | `librados::IoCtxImpl::C_aio_Complete::finish` | `src/librados/IoCtxImpl.cc:C_aio_Complete` | 异步路径的落点 |
-| `Objecter::prepare_mutate_op` | `src/osdc/Objecter.h:ObjectOperation` | `ObjectOperation` → `Objecter::Op` |
+| `Objecter::prepare_mutate_op` | `src/osdc/Objecter.h:prepare_mutate_op` | `ObjectOperation` → `Objecter::Op` |
 
 看 map 和定位的断点：
 

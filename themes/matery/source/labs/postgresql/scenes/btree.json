@@ -1,0 +1,25 @@
+{
+  "order": 8,
+  "series": "L07",
+  "name": "B-tree 页分裂",
+  "question": "父页还没更新，读者怎样找到刚移到右页的键？",
+  "options": [
+    "查 20",
+    "查 50",
+    "查 60"
+  ],
+  "predict": "从旧父页出发，在哪里命中？",
+  "answers": [
+    "左页",
+    "右页",
+    "未命中"
+  ],
+  "hint": "单列唯一键示例中，目标严格大于左页 high key 时向右移动。",
+  "boundary": "演示已有叶页的非最右侧并发查找规则。简化为等长键、示意分裂点，不模拟真实页容量、重复键或后缀截断。",
+  "code": [
+    "leaf = descend(oldParent)",
+    "split; install high key and right link",
+    "if target > highKey: move right",
+    "search leaf; finish parent insertion"
+  ]
+}

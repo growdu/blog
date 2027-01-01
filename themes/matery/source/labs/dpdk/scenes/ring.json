@@ -1,0 +1,31 @@
+{
+  "order": 1,
+  "series": "L2",
+  "name": "ring 批量入队",
+  "question": "队列只剩三个名额，提交四个对象会接收几个？",
+  "options": [
+    "enqueue_bulk",
+    "enqueue_burst"
+  ],
+  "control": {
+    "label": "提交对象数",
+    "min": 1,
+    "max": 6,
+    "initial": 4
+  },
+  "predict": "这次入队成功几个？",
+  "answers": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "hint": "bulk 要么全收要么全退，burst 可以只收空位能容纳的部分。",
+  "boundary": "普通 8 槽 rte_ring，未启用精确容量，可用 7 槽，当前已有 4 个对象。单生产者，消费者不动，指针使用递增序号。",
+  "code": [
+    "free = 7 - (prod_head - cons_tail)",
+    "reserve all or min(free, count)",
+    "copy at (head + i) & 7",
+    "publish prod_tail = prod_head"
+  ]
+}

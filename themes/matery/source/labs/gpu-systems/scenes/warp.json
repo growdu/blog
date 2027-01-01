@@ -1,0 +1,29 @@
+{
+  "order": 1,
+  "series": "L1",
+  "name": "warp 分支",
+  "question": "同样数量的线程做重活，分到几个 warp 有区别吗？",
+  "options": [
+    "重活排在前面",
+    "两个 warp 交替分配重活"
+  ],
+  "control": {
+    "label": "64 个线程中做重活的个数",
+    "min": 0,
+    "max": 64,
+    "initial": 32
+  },
+  "predict": "有几个 warp 同时含两条路径？",
+  "answers": [
+    "0",
+    "1",
+    "2"
+  ],
+  "hint": "逐个检查 32 个 lane 的条件，不要只数整个 block。",
+  "boundary": "两个满 warp，各有两条互斥的非空路径。只数路径和活跃 lane，不推断编译器谓词化或硬件耗时。",
+  "code": [
+    "split block into two warps",
+    "mask = heavy(lane, warp)",
+    "paths += any(mask) + any(!mask)"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "order": 4,
+  "series": "L3",
+  "name": "KV 块预算",
+  "question": "同样是 32 层，改成 GQA 后能同时放下几条 1025 token 的序列？",
+  "options": [
+    "MHA：32 个 KV 头",
+    "GQA：8 个 KV 头"
+  ],
+  "control": {
+    "label": "可用 KV 池（MiB）",
+    "min": 128,
+    "max": 1024,
+    "step": 16,
+    "initial": 512
+  },
+  "predict": "至少能放两条完整序列吗？",
+  "answers": [
+    "能",
+    "不能"
+  ],
+  "hint": "K 和 V 各一份，按 KV 头数而非查询头数算。每条序列单独按块向上取整。",
+  "boundary": "单卡全注意力，32 层，头维 128，FP16，每块 16 个位置。只算 KV 数据，已扣除非 KV 开销，不含分片、前缀共享和保留水位。",
+  "code": [
+    "tokenKiB = 2 * layers * kvHeads * dim * 2 / 1024",
+    "blockMiB = tokenKiB * 16 / 1024",
+    "blocks = floor(pool / blockMiB)",
+    "capacity = floor(blocks / ceil(1025 / 16))"
+  ]
+}

@@ -405,8 +405,8 @@ virtual std::string_view get_type_name() const = 0;
 MOSDFastDispatchOp(CEPH_MSG_OSD_OP, HEAD_VERSION, COMPAT_VERSION)
 ```
 
-在 `src/messages/MOSDOp.h:MOSDOp`。`HEAD_VERSION` 是 9，
-`COMPAT_VERSION` 是 3（`src/messages/MOSDOp.h:HEAD_VERSION`）。
+在 `src/messages/MOSDOp.h:HEAD_VERSION`。`HEAD_VERSION` 是 9，
+`COMPAT_VERSION` 是 3。
 
 `get_type_name()` 返回 `"osd_op"`（`src/messages/MOSDOp.h:MOSDOp`），
 这个字符串会出现在日志里，`ms_dump_on_send` 打开时还会打 payload 的十六进制。
@@ -598,7 +598,7 @@ virtual int send_msg(MessageRef&& m) = 0;
 ```
 
 `Connection` 用引用计数（`RefCountedObjectSafe`），
-`ConnectionRef` 就是 `ceph::ref_t<Connection>`（`src/msg/Connection.h:Connection`）。
+`ConnectionRef` 就是 `ceph::ref_t<Connection>`（`src/msg/Connection.h:ConnectionRef`）。
 
 ### 9.5.3 `AsyncConnection::send_msg`
 
@@ -1139,7 +1139,7 @@ virtual void ms_fast_dispatch(Message *m) { ceph_abort(); }
 | `dispatchers` | `std::vector<PriorityDispatcher>` | 普通派发，按优先级排序 |
 | `fast_dispatchers` | 同上 | 快派，只有 `ms_can_fast_dispatch_any()` 为 true 的才进 |
 
-`PriorityDispatcher` 结构在 `src/msg/Messenger.h:Messenger`：
+`PriorityDispatcher` 结构在 `src/msg/Messenger.h:PriorityDispatcher`：
 
 ```cpp
 struct PriorityDispatcher {
@@ -1232,7 +1232,7 @@ bool ms_can_fast_dispatch(const Message& m) {
 
 | 成员 | 位置 | 作用 |
 | --- | --- | --- |
-| `mqueue` | `DispatchQueue.h:DispatchQueue` | 待派发消息队列 |
+| `mqueue` | `DispatchQueue.h:mqueue` | 待派发消息队列 |
 | `dispatch_thread` | 同上 | 主派发线程 |
 | `local_delivery_thread` | 同上 | 本地投递线程 |
 | `dispatch_throttler` | 同上 | 派发限流器 |

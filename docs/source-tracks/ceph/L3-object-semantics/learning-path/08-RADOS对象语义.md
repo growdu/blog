@@ -131,7 +131,7 @@ o->onode.clear_omap_flag();
 ### 8.1.3 一次 clone 复制全部四部分
 
 这四个部分在**读**的时候是分开的，在**克隆**的时候又必须一起搬过去。
-`ObjectStore::Transaction::clone` 的契约（`src/os/Transaction.h:Transaction`）：
+`ObjectStore::Transaction::clone` 的契约（`src/os/Transaction.h:clone`）：
 
 > Low-cost (e.g., O(1)) cloning (if supported) is best, but
 > fallback to an O(n) copy is allowed. All four parts of the
@@ -199,7 +199,7 @@ int BlueStore::_setattr(TransContext *txc, CollectionRef& c, OnodeRef& o,
 
 就三件事：往 `o->onode.attrs` 里塞一个键值对，然后 `txc->write_onode(o)`。
 
-`o->onode.attrs` 的类型在 `src/os/bluestore/bluestore_types.h:bluestore_onode_t`：
+`o->onode.attrs` 的类型在 `src/os/bluestore/bluestore_types.h:attrs`：
 
 ```cpp
 /// onode: per-object metadata
@@ -1192,7 +1192,7 @@ flowchart LR
 右边那半纯内存，重启后**连接全断**，客户端得发
 `CEPH_OSD_WATCH_OP_RECONNECT` 重新挂上。
 
-`object_info_t::watchers` 在 `src/osd/osd_types.h:object_info_t`：
+`object_info_t::watchers` 在 `src/osd/osd_types.h:watchers`：
 
 ```cpp
 std::map<std::pair<uint64_t, entity_name_t>, watch_info_t> watchers;
@@ -1588,7 +1588,7 @@ ceph osd dump | grep -i watch
 | omap 存在对象的元数据里 | **独立的 KV key**，一条 entry 一个（`BlueStore.cc:_omap_setheader`） |
 | omap 是一次性读出来的 | **支持范围查询**，靠 `head/tail` 区间（`BlueStore.cc:omap_get_header`） |
 | omap 只有一个前缀 | **四个**：`M` / `m` / `p` / `P`（`BlueStore.cc:PREFIX_OMAP`） |
-| omap 布局只有一种 | **三种**：`OMAP_BULK` / `OMAP_PER_POOL` / `OMAP_PER_PG`（`BlueStore.h:BlueStore`） |
+| omap 布局只有一种 | **三种**：`OMAP_BULK` / `OMAP_PER_POOL` / `OMAP_PER_PG`（`BlueStore.h:OMAP_BULK`） |
 | 新对象一定用 per-pool omap | **取决于超级块里的 `per_pool_omap`**（`BlueStore.cc:_open_statfs`） |
 | per-pool omap 是可选的优化 | **有健康告警**：`bluestore_warn_on_no_per_pool_omap` 默认 true |
 | 存储层支持快照（`ObjectStore::snapshot()`） | **死接口，永远 `-EOPNOTSUPP`**，没有任何实现覆盖它（`ObjectStore.h:snapshot`） |

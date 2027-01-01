@@ -1,0 +1,27 @@
+{
+  "order": 14,
+  "series": "L13",
+  "name": "同步复制",
+  "question": "备库收到了 WAL，主库就能向客户端返回吗？",
+  "options": [
+    "local",
+    "remote_write",
+    "on",
+    "remote_apply"
+  ],
+  "predict": "提交最早在哪一步返回？",
+  "answers": [
+    "本地刷盘",
+    "备库写入",
+    "备库刷盘",
+    "备库回放"
+  ],
+  "hint": "写入、持久化和回放是不同进度。只有 remote_apply 要等到回放。",
+  "boundary": "假设已配置一个正常的同步备库，各进度依次到达并及时反馈，事务有写入。示例不含跨时间线切换。",
+  "code": [
+    "flush primary WAL",
+    "standby write → OS",
+    "standby fsync",
+    "standby replay"
+  ]
+}

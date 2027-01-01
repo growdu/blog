@@ -1,0 +1,28 @@
+{
+  "order": 4,
+  "series": "L3",
+  "name": "Hash 编码转换",
+  "question": "只有一个新字段，为什么整个 Hash 换了编码？",
+  "options": [
+    "已有 511 对",
+    "已有 512 对"
+  ],
+  "control": {
+    "label": "新值字节数",
+    "min": 60,
+    "max": 68,
+    "initial": 64
+  },
+  "predict": "新增后用什么编码？",
+  "answers": [
+    "listpack",
+    "hashtable"
+  ],
+  "hint": "字段数量和单值长度任一越界就足够。",
+  "boundary": "示例仅新增一对短字段名和字符串值，不含字段过期，假定 listpack 总体大小安全。",
+  "code": [
+    "fields += 1",
+    "tooLong = bytes > 64",
+    "if fields > 512 || tooLong: convert()"
+  ]
+}

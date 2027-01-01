@@ -1,0 +1,30 @@
+{
+  "order": 6,
+  "series": "L4",
+  "name": "Attention 槽映射",
+  "question": "序列位置加一，写入 KV 的物理地址也只加一吗？",
+  "options": [
+    "连续块表 [2,3,4]",
+    "离散块表 [2,5,1]"
+  ],
+  "control": {
+    "label": "新 token 的逻辑位置（从 0 起）",
+    "min": 1,
+    "max": 11,
+    "initial": 4
+  },
+  "predict": "与前一枚相比，物理槽号怎样变化？",
+  "answers": [
+    "加一",
+    "向前跳过多个槽",
+    "减小"
+  ],
+  "hint": "先在逻辑空间做商和余数，用商查表，余数仍然是块内偏移。",
+  "boundary": "块长 4，三块都已分配，槽号按 token 计，不涉及单个头内部的字节布局。",
+  "code": [
+    "load block_table",
+    "logical, offset = divmod(pos, 4)",
+    "physical = table[logical]",
+    "slot = physical * 4 + offset"
+  ]
+}

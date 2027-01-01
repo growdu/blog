@@ -861,7 +861,7 @@ chooseleaf firstn 0 type host
 
 ### 5.10.1 ① pg_temp：`OSDMap::_get_temp_osds`
 
-`src/osd/OSDMap.cc:OSDMap`。从 `pg_temp`（`src/osd/OSDMap.h:OSDMap`，
+`src/osd/OSDMap.cc:OSDMap`。从 `pg_temp`（`src/osd/OSDMap.h:pg_temp`，
 `std::shared_ptr<PGTempMap>`）取临时映射，primary 从 `primary_temp`
 （`h`）取。
 
@@ -1080,7 +1080,7 @@ CrushWrapper OSDMonitor::_get_pending_crush()
 
 > **别把两个「location」搞混**：
 > - `CrushLocation` = **本机（单个 OSD 进程）**的位置，来自 config/hook；
-> - `CrushWrapper::get_full_location(int id)`（`src/crush/CrushWrapper.h:CrushWrapper`）
+> - `CrushWrapper::get_full_location(int id)`（`src/crush/CrushWrapper.h:get_full_location`）
 >   = **从 crush map 里查某个 item 的路径**。
 
 ## 5.12 动手：把 CRUSH 看得见
@@ -1222,7 +1222,7 @@ GDB 里：
 | `crush_hash` / `crush_hash_position_1` / `crush_uniform_bucket_hash` / `crush_bucket_choose_position` / `crush_choose_leaf` / `crush_get_item` | **全不存在**。真身见 §5.7 / §5.8 / §5.4 |
 | `crush_weight_item` / `in_bucket_weight` | **不存在**。来自 2017 年未合入上游的 CRUSH C++ 重写分支 |
 | `crush_do_rule` 已改名 | **没改名**，只是搬到 `src/crush/mapper.c:crush_do_rule`，且现在是个分派器 |
-| `struct crush_rule` 有 mask 数组 | **错**。字段叫 `__unused_was_rule_mask_ruleset`（`crush.h:crush_rule`） |
+| `struct crush_rule` 有 mask 数组 | **错**。字段叫 `__unused_was_rule_mask_ruleset`（`crush.h:__unused_was_rule_mask_ruleset`） |
 | `OSDMap::crush_rules` | **不存在**。规则在 `CrushWrapper` → `crush_map.rules`（`crush.h:max_rules`） |
 | `OSDMap::calc_pg_acting` / `build_pg_mapping` / `_raw_osd_map` | **全不存在**。真身是 `_pg_to_up_acting_osds`（`OSDMap.cc:_pg_to_up_acting_osds`）、（无）、`_pg_to_raw_osds`（`OSDMap.cc:_pg_to_raw_osds`） |
 | `OSDMap` 里有 `pg_up` / `pg_acting`（`vector<pg_osd_item_t>`） | **不存在**。`pg_osd_item_t` 全树零命中；v22 按需计算，常驻的只有 `pg_temp` / `pg_upmap` |

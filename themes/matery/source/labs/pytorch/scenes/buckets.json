@@ -1,0 +1,28 @@
+{
+  "order": 6,
+  "series": "L5",
+  "name": "DDP 桶顺序",
+  "question": "第二个梯度桶先就绪，它能先发起归约吗？",
+  "options": [
+    "桶 0 在第 3 ms 就绪",
+    "桶 0 在第 6 ms 就绪"
+  ],
+  "control": {
+    "label": "桶 1 就绪时刻（ms）",
+    "min": 1,
+    "max": 8,
+    "initial": 2
+  },
+  "predict": "桶 1 会因桶序等待吗？",
+  "answers": [
+    "等待",
+    "不等待"
+  ],
+  "hint": "就绪只是条件之一。各 rank 必须以一致的桶序发起集合通信。",
+  "boundary": "固定两个桶，各 rank 就绪时刻一致。只看主机发起，不计通信本身耗时；同一毫秒内先处理桶 0。",
+  "code": [
+    "next = 0",
+    "on ready(i): mark i",
+    "while ready(next): launch(next++)"
+  ]
+}

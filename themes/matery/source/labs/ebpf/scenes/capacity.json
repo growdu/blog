@@ -1,0 +1,29 @@
+{
+  "order": 2,
+  "series": "L2",
+  "name": "map 容量与装载",
+  "question": "把容量从 4 调到 8，已创建的 map 会跟着变大吗？",
+  "options": [
+    "装载前重设",
+    "装载后只改配置"
+  ],
+  "control": {
+    "label": "不同统计键的个数",
+    "min": 1,
+    "max": 10,
+    "initial": 6
+  },
+  "predict": "这些键能全部放入吗？",
+  "answers": [
+    "全部容纳",
+    "容量不足"
+  ],
+  "hint": "max_entries 在创建 map 时确定。改配置不会原地改变已创建的 map。",
+  "boundary": "普通非 LRU 哈希 map，初始为空，只插入互异的计数键，不删除。数值为教学示例，不模拟内存申请失败、复用或重新装载。",
+  "code": [
+    "configure max_entries before load",
+    "create map using current value",
+    "later config changes do not resize map",
+    "insert distinct keys until full"
+  ]
+}

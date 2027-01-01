@@ -1,0 +1,30 @@
+{
+  "order": 2,
+  "series": "L3",
+  "name": "短写与输出链",
+  "question": "一次写出只接受一部分数据，下次从哪个 buffer 继续？",
+  "options": [
+    "A 4 B，B 6 B",
+    "A 7 B，B 3 B"
+  ],
+  "control": {
+    "label": "本轮成功写出的字节数",
+    "min": 0,
+    "max": 10,
+    "initial": 5
+  },
+  "predict": "下一次还要处理哪个缓冲区？",
+  "answers": [
+    "A",
+    "B",
+    "链已空"
+  ],
+  "hint": "只推进实际写出的字节数；pos 到达 last 后跳过当前缓冲区。",
+  "boundary": "两个普通内存 buffer，初始 pos 为零，0 表示本轮不可写。忽略特殊标记和文件缓冲。",
+  "code": [
+    "pending = bytes written",
+    "advance = min(pending, last - pos)",
+    "pos += advance; pending -= advance",
+    "return first unfinished buffer"
+  ]
+}

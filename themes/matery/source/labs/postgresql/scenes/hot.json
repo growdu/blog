@@ -1,0 +1,29 @@
+{
+  "order": 4,
+  "series": "L04",
+  "name": "HOT 更新",
+  "question": "更新的列没有索引，新版本一定能走 HOT 吗？",
+  "options": [
+    "改备注",
+    "改 B-tree 键"
+  ],
+  "control": {
+    "label": "原页可用空间（字节）",
+    "min": 72,
+    "max": 120,
+    "initial": 96
+  },
+  "predict": "这次要给普通索引新增条目吗？",
+  "answers": [
+    "需要",
+    "不需要"
+  ],
+  "hint": "原页能容纳新版本，且未改变阻止 HOT 的索引属性，才可沿原索引入口查找。",
+  "boundary": "假设新版本含对齐和行指针共需 96 字节，可用空间已考虑清理及保留空间；只有一个普通 B-tree 索引，不含表达式和部分索引。",
+  "code": [
+    "old = (7,1)",
+    "samePage = free ≥ 96",
+    "hot = samePage && !indexedChange",
+    "if !hot: insert index entry"
+  ]
+}

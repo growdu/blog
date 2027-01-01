@@ -1,0 +1,32 @@
+{
+  "order": 1,
+  "series": "L1",
+  "name": "距离算子",
+  "question": "只放大一个向量的长度，最近邻会变吗？",
+  "options": [
+    "L2 <->",
+    "负内积 <#>",
+    "余弦距离 <=>",
+    "L1 <+>"
+  ],
+  "control": {
+    "label": "B 的横坐标 s",
+    "min": 1,
+    "max": 5,
+    "initial": 3
+  },
+  "predict": "按距离升序，A 和 B 谁在前？",
+  "answers": [
+    "A",
+    "B",
+    "并列"
+  ],
+  "hint": "比较与 [1,0] 的距离。内积取负后才能用升序找最大值，余弦会消掉正比例缩放。",
+  "boundary": "A = [1,1]，B = [s,0]，均非零。逐点精确计算，不模拟浮点舍入或索引扫描；相等时保留并列。",
+  "code": [
+    "q = [1,0]; points = [[1,1],[s,0]]",
+    "compute dot, norms, differences",
+    "apply selected distance",
+    "compare ascending"
+  ]
+}

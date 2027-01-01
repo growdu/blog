@@ -1,0 +1,28 @@
+{
+  "order": 2,
+  "series": "L2",
+  "name": "HNSW 维度上限",
+  "question": "列能存下 3072 维向量，为什么建 HNSW 索引还会失败？",
+  "options": [
+    "vector",
+    "halfvec"
+  ],
+  "control": {
+    "label": "声明维度",
+    "min": 1900,
+    "max": 4100,
+    "initial": 3072
+  },
+  "predict": "只看维度检查，能否建立这个索引？",
+  "answers": [
+    "可以",
+    "超过索引上限"
+  ],
+  "hint": "类型上限和访问方法上限分开检查。半精度的每个元素只需两字节。",
+  "boundary": "按文中版本的稠密类型和 HNSW 适配表，列声明有效，上限分别为 2000 和 4000 维。只列数据区字节数，不推算页内元组布局。",
+  "code": [
+    "check dimension ≤ 16000",
+    "payload = dimension * elementBytes",
+    "check dimension ≤ typeInfo.maxDimensions"
+  ]
+}

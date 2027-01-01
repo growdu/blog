@@ -1,0 +1,31 @@
+{
+  "order": 3,
+  "series": "L3",
+  "name": "反向图与梯度累加",
+  "question": "对 y = x² + 3x 做反向，两条边的梯度如何汇合？",
+  "options": [
+    "普通反向",
+    "第二项用 x.detach()",
+    "反向前 x.grad = 5"
+  ],
+  "control": {
+    "label": "叶张量 x",
+    "min": -5,
+    "max": 5,
+    "initial": -2
+  },
+  "predict": "backward 后 x.grad 的符号是什么？",
+  "answers": [
+    "负",
+    "零",
+    "正"
+  ],
+  "hint": "先把本轮到达叶节点的梯度相加，再累加进已有的 .grad。",
+  "boundary": "单个标量，输出梯度为 1。固定展示平方项先返回，不代表引擎的必然调度顺序。",
+  "code": [
+    "y = square(x) + 3 * other",
+    "pending += 2*x",
+    "if connected: pending += 3",
+    "x.grad += pending"
+  ]
+}
