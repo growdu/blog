@@ -1,0 +1,31 @@
+{
+  "order": 1,
+  "series": "L1",
+  "name": "系统调用字节计数",
+  "question": "请求写 8 KiB，统计时应该累加 8 KiB 吗？",
+  "options": [
+    "入口参数已保存",
+    "入口记录未保存"
+  ],
+  "control": {
+    "label": "write 返回值（KiB，−1 表示错误）",
+    "min": -1,
+    "max": 8,
+    "initial": 3
+  },
+  "predict": "本次能计入哪种写入？",
+  "answers": [
+    "完整写入",
+    "部分写入",
+    "没有新增",
+    "无法配对"
+  ],
+  "hint": "入口记录的是请求量，返回时才知道成功写了多少；缺少入口记录不能归因。",
+  "boundary": "只做匿名字节计数，单线程单次调用，不采集内容。正返回值按整 KiB 缩放，忽略协议分类、过滤与事件传输损耗。",
+  "code": [
+    "save request size by thread",
+    "look up matching entry on return",
+    "if matched: add max(ret, 0)",
+    "delete temporary entry"
+  ]
+}
