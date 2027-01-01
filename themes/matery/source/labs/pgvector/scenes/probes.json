@@ -1,0 +1,29 @@
+{
+  "order": 4,
+  "series": "L4",
+  "name": "IVFFlat 探测列表",
+  "question": "最近的质心所在列表，一定包含最近的向量吗？",
+  "options": [
+    "查询 49（靠近分界）",
+    "查询 79（靠近质心）"
+  ],
+  "control": {
+    "label": "probes",
+    "min": 1,
+    "max": 3,
+    "initial": 1
+  },
+  "predict": "扫描结果里的第一名是哪个坐标？",
+  "answers": [
+    "40",
+    "51"
+  ],
+  "hint": "先按到质心的距离选择列表，再比较选中列表里的所有原向量。",
+  "boundary": "一维 L2，三个列表 [0,40]、[51,109]、[130,150]。固定用索引路径模拟，不考虑规划器在 probes 等于列表数时改选全表扫描。",
+  "code": [
+    "centers = mean(each list)",
+    "rank lists by |q − center|",
+    "scan points in first probes lists",
+    "return argmin |q − point|"
+  ]
+}

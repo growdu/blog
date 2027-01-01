@@ -1,0 +1,30 @@
+{
+  "order": 5,
+  "series": "L5",
+  "name": "并行向量平均",
+  "question": "两个 worker 各算一次平均，再把结果除以二，哪里会出错？",
+  "options": [
+    "A 有 1 行",
+    "A 有 3 行"
+  ],
+  "control": {
+    "label": "B 的行数",
+    "min": 1,
+    "max": 5,
+    "initial": 2
+  },
+  "predict": "合并后的正确均值，第一维相对 3 是多少？",
+  "answers": [
+    "小于 3",
+    "等于 3",
+    "大于 3"
+  ],
+  "hint": "并行合并的是计数和逐维累加值，不是局部均值。",
+  "boundary": "A 的每行是 [1,4]，B 的每行是 [5,0]。只算非空输入，不模拟浮点舍入和 PostgreSQL 的并行计划选择。",
+  "code": [
+    "left = [count, sumX, sumY]",
+    "right = [count, sumX, sumY]",
+    "combined = left + right",
+    "avg = sums / combined.count"
+  ]
+}
