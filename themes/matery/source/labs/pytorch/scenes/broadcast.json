@@ -1,0 +1,31 @@
+{
+  "order": 2,
+  "series": "L2",
+  "name": "张量广播与步长",
+  "question": "给 [2,3] 张量加一个向量，需要把向量复制两份吗？",
+  "options": [
+    "行向量 [1,n]",
+    "列向量 [n,1]"
+  ],
+  "control": {
+    "label": "向量长度 n",
+    "min": 1,
+    "max": 5,
+    "initial": 3
+  },
+  "predict": "结果右下角会读向量存储中的哪个下标？",
+  "answers": [
+    "0",
+    "1",
+    "2",
+    "无法广播"
+  ],
+  "hint": "从尾维对齐，长度 1 可扩展，扩展维的步长为 0。",
+  "boundary": "连续存储，起始偏移为 0，步长按元素计。只推演逻辑广播，不模拟 TensorIterator 后续的维度重排与合并。",
+  "code": [
+    "B = contiguous(shape)",
+    "for axis in [1,0]: check size or 1",
+    "if size == 1: stride[axis] = 0",
+    "offset = 1 * stride[0] + 2 * stride[1]"
+  ]
+}

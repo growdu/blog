@@ -1,0 +1,30 @@
+{
+  "order": 4,
+  "series": "L3",
+  "name": "view 版本检查",
+  "question": "前向结束后改动 view，为什么有时反向还能成功？",
+  "options": [
+    "x²，改 view",
+    "x²，改 clone",
+    "3x，改 view"
+  ],
+  "control": {
+    "label": "no_grad 内原地更新次数",
+    "min": 0,
+    "max": 4,
+    "initial": 1
+  },
+  "predict": "反向会触发保存张量的版本错误吗？",
+  "answers": [
+    "报错",
+    "正常"
+  ],
+  "hint": "只有反向需要取回保存张量时，才会检查它的版本。clone 不共享计数器。",
+  "boundary": "单元素叶张量 x 初值 2，view 为 x 的切片；每次在 no_grad 中加 1，排除叶张量原地写本身的限制。",
+  "code": [
+    "save x if square",
+    "target.add_(1); bump version",
+    "if saved: check version",
+    "return derivative"
+  ]
+}
