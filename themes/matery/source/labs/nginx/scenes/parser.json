@@ -1,0 +1,31 @@
+{
+  "order": 4,
+  "series": "L5",
+  "name": "分段请求行",
+  "question": "读到了 HTTP/1.1 后面的回车，请求行解析结束了吗？",
+  "options": [
+    "CR 后跟 LF",
+    "CR 后跟 X"
+  ],
+  "control": {
+    "label": "累计收到的字节数",
+    "min": 12,
+    "max": 16,
+    "initial": 16
+  },
+  "predict": "当前请求行的解析结果是什么？",
+  "answers": [
+    "等待更多数据",
+    "请求行完成",
+    "请求行非法"
+  ],
+  "hint": "读完 CR 后还需检查下一字节；输入不足不同于语法错误。",
+  "boundary": "固定 GET / HTTP/1.1 前缀，只跟踪版本尾部到行结束，不判断后续请求头、消息体和连接复用。",
+  "code": [
+    "resume after HTTP/",
+    "read version bytes",
+    "if CR: expect LF",
+    "if next != LF: invalid",
+    "return OK or AGAIN"
+  ]
+}

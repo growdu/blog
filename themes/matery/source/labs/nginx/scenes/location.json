@@ -1,0 +1,30 @@
+{
+  "order": 3,
+  "series": "L4",
+  "name": "location 查找",
+  "question": "请求 /img/7.png，最长前缀与正则谁会胜出？",
+  "options": [
+    "普通前缀 /img/",
+    "^~ /img/"
+  ],
+  "control": {
+    "label": "文件名中的数字",
+    "min": 0,
+    "max": 9,
+    "initial": 7
+  },
+  "predict": "最终使用哪条规则？",
+  "answers": [
+    "精确匹配",
+    "前缀匹配",
+    "正则匹配"
+  ],
+  "hint": "先看精确命中；最长前缀带 ^~ 时跳过同层正则。",
+  "boundary": "只有一层：= /img/0.png、/img/ 前缀以及正则 /[5-9]\\.png$。无内部跳转、查询参数或嵌套 location。",
+  "code": [
+    "if uri == /img/0.png: return exact",
+    "remember longest prefix",
+    "unless ^~: try regex",
+    "return winner"
+  ]
+}

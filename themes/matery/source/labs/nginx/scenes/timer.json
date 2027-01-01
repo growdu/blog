@@ -1,0 +1,29 @@
+{
+  "order": 1,
+  "series": "L2",
+  "name": "事件循环与定时器",
+  "question": "距离最近的定时器还有 5 ms，超时回调会按时开始吗？",
+  "options": [
+    "就绪回调耗时 1 ms",
+    "就绪回调耗时 4 ms"
+  ],
+  "control": {
+    "label": "连接到达时刻（ms）",
+    "min": 0,
+    "max": 8,
+    "initial": 3
+  },
+  "predict": "定时器回调会晚于 5 ms 吗？",
+  "answers": [
+    "按时",
+    "延迟"
+  ],
+  "hint": "等待时限不限制文件事件回调能运行多久。",
+  "boundary": "单 worker 直接运行就绪回调，按实时时钟判断到期，忽略 nginx 缓存时间更新、延后事件与调度开销。时间相同时假设也取到就绪事件。",
+  "code": [
+    "timeout = earliest timer",
+    "now = min(arrival, timeout)",
+    "if ready: run handler",
+    "expire timers or poll again"
+  ]
+}

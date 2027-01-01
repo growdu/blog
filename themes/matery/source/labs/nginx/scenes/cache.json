@@ -1,0 +1,30 @@
+{
+  "order": 6,
+  "series": "L7",
+  "name": "响应缓存过期",
+  "question": "缓存文件还在磁盘上，是否一定可以直接返回？",
+  "options": [
+    "过期后回源",
+    "更新中允许使用旧副本"
+  ],
+  "control": {
+    "label": "当前秒数 now",
+    "min": 7,
+    "max": 14,
+    "initial": 11
+  },
+  "predict": "请求如何处理？",
+  "answers": [
+    "返回新鲜副本",
+    "回源更新",
+    "返回旧副本"
+  ],
+  "hint": "先比较 valid_sec 与当前秒数；过期后再看是否正在更新以及能否使用旧副本。",
+  "boundary": "同一缓存键，valid_sec=10，缓存文件可读。第二分支有其他请求正在更新并配置 use_stale updating；忽略重验证、锁等待和后台更新。",
+  "code": [
+    "open cached file",
+    "expired = valid_sec < now",
+    "if expired: use stale while updating or fetch",
+    "else: HIT"
+  ]
+}
