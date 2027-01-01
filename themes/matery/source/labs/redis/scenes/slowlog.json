@@ -1,0 +1,30 @@
+{
+  "order": 11,
+  "series": "L8",
+  "name": "慢日志",
+  "question": "客户端等了很久，SLOWLOG 一定有记录吗？",
+  "options": [
+    "慢在传输",
+    "慢在命令",
+    "关闭记录"
+  ],
+  "control": {
+    "label": "命令耗时阈值（μs）",
+    "min": 500,
+    "max": 2000,
+    "step": 100,
+    "initial": 1000
+  },
+  "predict": "这次会记入慢日志吗？",
+  "answers": [
+    "记录",
+    "不记录"
+  ],
+  "hint": "命令执行达到阈值才入列，传输时间不计入。负阈值禁用记录。",
+  "boundary": "单条可记录命令，慢日志容量非零。端到端耗时用传输与执行两项相加，不模拟排队。",
+  "code": [
+    "total = network + execution",
+    "threshold = enabled ? setting : -1",
+    "log if threshold ≥ 0 && execution ≥ threshold"
+  ]
+}

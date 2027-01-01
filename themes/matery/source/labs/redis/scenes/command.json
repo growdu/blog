@@ -1,0 +1,28 @@
+{
+  "order": 5,
+  "series": "L4",
+  "name": "命令执行",
+  "question": "INCR 到了服务端，计数器一定会增加吗？",
+  "options": [
+    "正常执行",
+    "参数缺失",
+    "ACL 拒绝",
+    "值不是整数"
+  ],
+  "predict": "在哪一步结束？",
+  "answers": [
+    "参数检查",
+    "权限检查",
+    "整数解析",
+    "写入成功"
+  ],
+  "hint": "通过命令分派检查之后，命令实现仍然可能拒绝数据。",
+  "boundary": "单机、已认证、非事务，只跟踪一条 INCR 的参数、权限、数值和传播资格。",
+  "code": [
+    "lookup(INCR)",
+    "check argc",
+    "check ACL",
+    "parse integer",
+    "save(value+1); dirty++"
+  ]
+}

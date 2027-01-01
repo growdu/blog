@@ -1,0 +1,26 @@
+{
+  "order": 7,
+  "series": "L6",
+  "name": "RDB 与 AOF",
+  "question": "写入已经返回，整机掉电后还能读到新值吗？",
+  "options": [
+    "仅旧 RDB",
+    "AOF always",
+    "AOF everysec · 同步前",
+    "AOF everysec · 同步后"
+  ],
+  "predict": "从现有持久化文件恢复，值是多少？",
+  "answers": [
+    "10",
+    "11"
+  ],
+  "hint": "区分写入系统缓存、完成同步和应用收到回复。",
+  "boundary": "只考虑成功写入和一次掉电，假定未同步的尾部全部丢失。真实系统也可能保留部分尚未显式同步的写入。",
+  "code": [
+    "load initial value",
+    "SET k 11",
+    "if AOF: write()",
+    "fsync completed",
+    "recover from durable image"
+  ]
+}
